@@ -1,0 +1,42 @@
+# The body of make single and make release. Turns every build option on, builds, packages, and
+# always switches back to everyday_config (PDF off), including when a step fails. A failed flutter
+# build or dist used to stop the Makefile before that switch.
+param(
+  [Parameter(Mandatory)][ValidateSet('single', 'release')][string]$Mode,
+  [Parameter(Mandatory)][string]$Version,
+  [Parameter(Mandatory)][string]$Flutter
+)
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+function Invoke-Native([string]$File, [string[]]$Args) {
+  & $File @Args
+  if ($LASTEXITCODE -ne 0) { throw "$File failed: $LASTEXITCODE" }
+}
+
+try {
+  & "$PSScriptRoot/configure.ps1" -Pdf on -Markdown on -Html on -Flutter $Flutter
+  Invoke-Native $Flutter @('build', 'windows', '--release')
+  $dist = @('-Single')
+  if ($Mode -eq 'release') { $dist = @('-Zip', '-Single') }
+  & "$PSScriptRoot/dist.ps1" -Version $Version @dist
+  if ($Mode -eq 'single') {
+    $exe = Join-Path $root "dist/ops-windows-x64-$Version-single.exe"
+    $destDir = Join-Path $env:USERPROFILE '.local/bin'
+    New-Item -ItemType Directory -Force $destDir | Out-Null
+    Copy-Item -Force $exe (Join-Path $destDir 'ops.exe')
+    'installed {0}\.local\bin\ops.exe' -f $env:USERPROFILE
+  } else {
+    Invoke-Native 'gh' @(
+      'release', 'create', "v$Version",
+      "dist/ops-windows-x64-$Version.zip",
+      "dist/ops-windows-x64-$Version-single.exe",
+      '--repo', 'nvimos/ops',
+      '--title', "ops $Version",
+      '--generate-notes'
+    )
+  }
+} finally {
+  & "$PSScriptRoot/configure.ps1" -Pdf off -Flutter $Flutter
+}

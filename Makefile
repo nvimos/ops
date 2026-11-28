@@ -17,7 +17,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release test test-fast analyze icon nvim timings measure configure release-configure snappy snappy-app snappy-baseline snapshot
+.PHONY: help run live build dev single release test test-fast analyze icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -39,8 +39,9 @@ live: ## run the app, hot-reload on save (restart=1)
 
 ##@ build
 
-# Everyday builds have PDF off (fast); single and release turn every option on (release_config) and
-# switch PDF back off when done (everyday_config). The release workflow does the same.
+# Everyday builds have PDF off (fast); single and release turn every option on and switch PDF back
+# off when done, including when a later step fails (tool/release_steps.ps1). The release workflow
+# does the same configure step; its runner is thrown away, so a failed job there leaves nothing on.
 
 # build/windows/x64/runner/Debug, the exe run and live use.
 dev: ## debug exe (fast, PDF off)
@@ -50,30 +51,17 @@ version ?= $(shell pwsh -NoProfile -Command "Get-Date -Format yyyy-MM-dd")
 
 # dist/ops-windows-x64-<version>-single.exe (version= defaults to today), copied to
 # ~/.local/bin/ops.exe; needs Enigma Virtual Box. A bare Release ops.exe would need its dll and data/.
-single: release-configure build
 single: ## one-file exe, all options, installed to ~/.local/bin
-	pwsh -NoProfile -File tool/dist.ps1 -Single -Version '$(version)'
-	Copy-Item -Force 'dist/ops-windows-x64-$(version)-single.exe' "$$env:USERPROFILE/.local/bin/ops.exe"
-	@'installed {0}\.local\bin\ops.exe' -f $$env:USERPROFILE
-	pwsh -NoProfile -File tool/configure.ps1 $(everyday_config) -Flutter "$(flutter)"
+	pwsh -NoProfile -File tool/release_steps.ps1 -Mode single -Version '$(version)' -Flutter '$(flutter)'
 
 # The zip and the one-file exe from one build, uploaded as GitHub release v<version> of nvimos/ops.
-release: release-configure build
 release: ## GitHub release: zip + one-file exe, all options
-	pwsh -NoProfile -File tool/dist.ps1 -Zip -Single -Version '$(version)'
-	gh release create 'v$(version)' dist/ops-windows-x64-$(version).zip dist/ops-windows-x64-$(version)-single.exe --repo nvimos/ops --title 'ops $(version)' --generate-notes
-	pwsh -NoProfile -File tool/configure.ps1 $(everyday_config) -Flutter "$(flutter)"
+	pwsh -NoProfile -File tool/release_steps.ps1 -Mode release -Version '$(version)' -Flutter '$(flutter)'
 
-# Steps of single and release, not in the help: the Release folder (build/windows/x64/runner/Release)
-# and the option sets.
+# The Release folder (build/windows/x64/runner/Release), with whatever options are configured now.
+# Not a step of single or release: those turn every option on themselves.
 build:
 	$(flutter) build windows --release
-
-release_config := -Pdf on -Markdown on -Html on
-everyday_config := -Pdf off
-
-release-configure:
-	pwsh -NoProfile -File tool/configure.ps1 $(release_config) -Flutter "$(flutter)"
 
 ##@ test
 
