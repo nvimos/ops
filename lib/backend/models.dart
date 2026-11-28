@@ -134,10 +134,14 @@ class GraphCommit {
       author = str(m['author']),
       date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
       subject = str(m['subject']),
-      refs = asList(m['refs']).map(str).where((r) => r.isNotEmpty).toList();
+      refs = asList(m['refs']).map(str).where((r) => r.isNotEmpty).toList(),
+      committed = intOr(m['cdate'], intOr(m['date']));
   final String sha, author, subject;
   final List<String> parents, refs;
   final DateTime date;
+
+  /// The committer date (unix seconds): the order of commits merged from two loads.
+  final int committed;
 
   String get short => shortSha(sha);
 }
@@ -157,11 +161,29 @@ class CommitInfo {
       committer = str(m['committer']),
       committerDate = DateTime.fromMillisecondsSinceEpoch(intOr(m['committer_date']) * 1000),
       message = str(m['message']),
+      combined = m['combined'] == true,
       files = asList(m['files']).map((e) => DiffFile(asMap(e))).toList();
+
+  /// The same commit with other [files] (a combined diff parsed on this side).
+  CommitInfo.withFiles(CommitInfo o, this.files, {required this.combined})
+    : sha = o.sha,
+      parents = o.parents,
+      author = o.author,
+      email = o.email,
+      date = o.date,
+      committer = o.committer,
+      committerDate = o.committerDate,
+      message = o.message;
+
   final String sha, author, email, committer, message;
   final List<String> parents;
   final DateTime date, committerDate;
   final List<DiffFile> files;
+
+  /// [files] are the combined diff of a merge (what it did), not everything against the first parent.
+  final bool combined;
+
+  bool get isMerge => parents.length > 1;
 }
 
 class StatusFile {

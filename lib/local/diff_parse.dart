@@ -101,6 +101,72 @@ List<DiffFile> parseDiff(String text) {
   return [for (final f in files) DiffFile(f)];
 }
 
+final _ccHeader = RegExp(r'^diff --(?:cc|combined) (.+)$');
+final _ccHunk = RegExp(r'^(@{3,}) (.*?) @{3,} ?(.*)$');
+
+/// A merge's combined diff (`git show --cc`, one prefix column per parent) as [DiffFile]s against
+/// the first parent: only the hunks git keeps (where the result differs from every parent, what
+/// the merge itself had to do). A line only another parent had is left out; a line the result has
+/// and the first parent had too is context.
+List<DiffFile> parseCombinedDiff(String text) => parseDiff(combinedToUnified(text));
+
+/// The text of [parseCombinedDiff]: `diff --cc` turned into `diff --git` against the first parent.
+String combinedToUnified(String text) {
+  final out = <String>[];
+  var parents = 0;
+  var hunk = <String>[];
+  var oldStart = 0, newStart = 0;
+  String section = '';
+
+  void flush() {
+    if (parents == 0) return;
+    final oldN = hunk.where((l) => l.startsWith(' ') || l.startsWith('-')).length;
+    final newN = hunk.where((l) => l.startsWith(' ') || l.startsWith('+')).length;
+    out.add('@@ -$oldStart,$oldN +$newStart,$newN @@${section.isEmpty ? '' : ' $section'}');
+    out.addAll(hunk);
+    hunk = [];
+    parents = 0;
+  }
+
+  for (final line in text.split('\n')) {
+    final file = _ccHeader.firstMatch(line);
+    if (file != null) {
+      flush();
+      out.add('diff --git a/${file.group(1)} b/${file.group(1)}');
+      continue;
+    }
+    final h = _ccHunk.firstMatch(line);
+    if (h != null) {
+      flush();
+      parents = h.group(1)!.length - 1;
+      final ranges = h.group(2)!.split(' ');
+      int start(String r) => int.tryParse(r.substring(1).split(',').first) ?? 0;
+      oldStart = start(ranges.firstWhere((r) => r.startsWith('-'), orElse: () => '-0'));
+      newStart = start(ranges.firstWhere((r) => r.startsWith('+'), orElse: () => '+0'));
+      section = h.group(3) ?? '';
+      continue;
+    }
+    if (parents > 0) {
+      if (line.startsWith('\\')) {
+        hunk.add(line);
+        continue;
+      }
+      if (line.length < parents) continue;
+      final cols = line.substring(0, parents), body = line.substring(parents);
+      if (cols.contains('-')) {
+        if (cols[0] == '-') hunk.add('-$body');
+      } else {
+        hunk.add('${cols[0] == '+' ? '+' : ' '}$body');
+      }
+      continue;
+    }
+    if (line.startsWith('index ') || line.startsWith('mode ')) continue;
+    out.add(line);
+  }
+  flush();
+  return out.join('\n');
+}
+
 /// A missing or empty group takes [fallback], as the Lua `num` helper does.
 int _num(String? s, int fallback) {
   if (s == null || s.isEmpty) return fallback;

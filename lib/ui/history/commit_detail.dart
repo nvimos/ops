@@ -20,6 +20,9 @@ class CommitDetail extends StatelessWidget {
     required this.filesActive,
     required this.onParent,
     required this.onFile,
+    required this.combined,
+    required this.onCombined,
+    required this.onPathFilter,
   });
 
   final HistoryGraph graph;
@@ -31,6 +34,15 @@ class CommitDetail extends StatelessWidget {
   final bool filesActive;
   final ValueChanged<String> onParent;
   final ValueChanged<int> onFile;
+
+  /// On a merge: the files are what the merge itself did, not everything it brought in.
+  final bool combined;
+  final VoidCallback onCombined;
+
+  /// A file's right-click menu: only the commits that touched it (or its folder).
+  final ValueChanged<String> onPathFilter;
+
+  bool get _merge => row.commit.parents.length > 1;
 
   @override
   Widget build(BuildContext context) {
@@ -44,14 +56,48 @@ class CommitDetail extends StatelessWidget {
         if (i != null) SelectableText(i.message, style: T.code),
         const SizedBox(height: 12),
         if (i != null) ...[
-          Text('FILES CHANGED · ${i.files.length}', style: T.section.copyWith(color: filesActive ? C.text : C.muted)),
+          _filesHeader(i),
           const SizedBox(height: 4),
           for (final (n, f) in i.files.indexed)
-            CommitFileRow(file: f, selected: n == file, active: filesActive, onTap: () => onFile(n)),
+            CommitFileRow(
+              file: f,
+              selected: n == file,
+              active: filesActive,
+              onTap: () => onFile(n),
+              onPathFilter: onPathFilter,
+            ),
         ],
       ],
     );
   }
+
+  Widget _filesHeader(CommitInfo i) {
+    final what = !_merge ? 'FILES CHANGED' : (combined ? 'WHAT THE MERGE DID' : 'FILES BROUGHT IN');
+    return Row(
+      children: [
+        Expanded(child: Text('$what · ${i.files.length}', style: T.section.copyWith(color: filesActive ? C.text : C.muted))),
+        if (_merge) MergeDiffToggle(combined: combined, onPressed: onCombined),
+      ],
+    );
+  }
+}
+
+/// On a merge commit: switch the files between everything it brought in (against the first parent)
+/// and what the merge itself did (the combined diff).
+class MergeDiffToggle extends StatelessWidget {
+  const MergeDiffToggle({super.key, required this.combined, required this.onPressed});
+
+  final bool combined;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Tooltip(
+      message: combined ? 'Show everything the merge brought in (m)' : 'Show only what the merge itself did (m)',
+      child: SmallButton(combined ? 'Everything brought in' : 'What the merge did', icon: Icons.call_merge, onPressed: onPressed),
+    ),
+  );
 }
 
 class _Facts extends StatelessWidget {
@@ -172,13 +218,37 @@ class ParentLink extends StatelessWidget {
   );
 }
 
-/// One changed file: status letter, path, + and − counts. Plain cursor, as file rows elsewhere.
+/// One changed file: status letter, path, + and − counts. Plain cursor, as file rows elsewhere; a
+/// right click offers the path filter for the file or its folder.
 class CommitFileRow extends StatelessWidget {
-  const CommitFileRow({super.key, required this.file, required this.selected, required this.active, required this.onTap});
+  const CommitFileRow({
+    super.key,
+    required this.file,
+    required this.selected,
+    required this.active,
+    required this.onTap,
+    required this.onPathFilter,
+  });
 
   final DiffFile file;
   final bool selected, active;
   final VoidCallback onTap;
+  final ValueChanged<String> onPathFilter;
+
+  Future<void> _menu(BuildContext context, Offset at) async {
+    final slash = file.path.lastIndexOf('/');
+    final folder = slash > 0 ? '${file.path.substring(0, slash)}/' : null;
+    final picked = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(at.dx, at.dy, at.dx + 1, at.dy + 1),
+      items: [
+        PopupMenuItem(value: file.path, mouseCursor: SystemMouseCursors.click, child: const Text('Only commits that touched this file')),
+        if (folder != null)
+          PopupMenuItem(value: folder, mouseCursor: SystemMouseCursors.click, child: Text('Only commits that touched $folder')),
+      ],
+    );
+    if (picked != null) onPathFilter(picked);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -195,6 +265,7 @@ class CommitFileRow extends StatelessWidget {
       pointer: false,
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       onTap: onTap,
+      onContextMenu: (at) => _menu(context, at),
       child: Row(
         children: [
           SizedBox(width: 16, child: Text(letter, style: T.code.copyWith(color: color, fontSize: 11.5))),

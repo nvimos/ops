@@ -204,17 +204,6 @@ Add and Ignore
 | `Shift+Up/Down`    | extend the highlight                                    |
 | `Ctrl+A`           | highlight every row                                     |
 | `r`                | reload the list                                         |
-
-History
-
-| Key                | Action                                                  |
-|--------------------|---------------------------------------------------------|
-| `j` / `k`          | next / previous commit (the files, in the file list; scroll, in the diff) |
-| `l` / `h`          | graph → files → diff, and back; from the graph, `h` goes to the rail |
-| `Enter`            | in the files: show the diff                             |
-| `gg` / `G`         | first / last commit                                     |
-| `y`                | copy the commit's hash                                  |
-| `r`                | reload the graph                                        |
 | `gi`, `/`          | focus the filter field                                  |
 | `1 2 3` / `f x d`  | Ignore dialog: scope this file / extension / folder     |
 | `j` / `k`          | Ignore dialog: the file the rule goes into              |
@@ -226,6 +215,23 @@ History
 | `Enter`            | Ignore panes: open the file, or the line, in the editor |
 | `Delete`           | Ignore panes: delete the line (Undo in the notice)      |
 | `Shift+wheel`      | Ignore panes: scroll the lines                          |
+
+History
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| `j` / `k`          | next / previous commit (the files, in the file list; scroll, in the diff) |
+| `l` / `h`          | graph → files → diff, and back; from the graph, `h` goes to the rail |
+| `Enter`            | in the files: show the diff                             |
+| `gg` / `G`         | first / last commit                                     |
+| `t`                | the next wider range (from the full history back to 30 days), as the range label |
+| `c`                | the timeline / grouped by stack                         |
+| `f`                | only this commit's stack (and where it starts); again: everything |
+| `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
+| `Esc`              | clear the filters                                       |
+| `m`                | on a merge: what the merge itself did / everything it brought in |
+| `y`                | copy the commit's hash                                  |
+| `r`                | reload the graph                                        |
 
 Repos
 
@@ -1466,7 +1472,34 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   parents (a click jumps to one), the message, the files with +/− counts
 - the diff (right, bottom): the selected file against the first parent (a merge: what it brought
   in; a root commit: against nothing), Unified / Split from the view bar
+- a merge commit's detail has a switch (`m`): what the merge itself did, its combined diff
+  (`git show --cc`, as a diff against the first parent: only the hunks where the result differs
+  from every parent), and back; a clean merge has none ("A clean merge")
 - loads when the mode first gets the keys, again on a git change; a commit's detail is fetched once
+- the range (round 2, 2026-11-28): a split button in the header, "30 days ▾"
+  - the label (or `t`) steps 30 days → 6 months → 1 year → 3 years → full history → 30 days; ▾
+    lists all five
+  - kept per repo in the state file (`historyRange:<root>`)
+  - a first visit starts at 30 days and widens on its own until the range has a commit (and keeps
+    that); a saved range with nothing in it widens too, without saving; only a repo without any
+    commit says "No commits yet"
+  - pages of 500 (`--skip`), the next one when the list reaches its end; the title says `500+`
+    while more is left
+  - a local branch whose tip is in the range pulls in its older commits back to where it leaves
+    the default branch (`git log ^main <branches>`, at most 2000), merged into the list in
+    topological order (newest committer date first)
+- the grouped view (`c`, the tree button in the header): one foldable heading per stack ("stack:
+  PR-a → PR-b, 3 commits"; a stack is a branch off the default branch with the ones stacked on it),
+  under it a heading per branch and its commits; the commits in no stack under a last heading,
+  folded at first; `j` / `k` walk the unfolded commits in that order
+- filters, to try out (Esc clears all three)
+  - only this stack (`f` on a commit; `f` again, or the chip's ×, for everything): its commits
+    and the commit it starts from
+  - text over subjects, authors and hashes (the loaded commits; the full message body is not
+    searched)
+  - a path (typed, on Enter; or a file's right-click menu in the detail: the file or its folder):
+    git's own path-limited log with rewritten parents, in the current range, one page
+  - a filtered list is laid out anew: a hidden parent's line goes on to its nearest shown ancestor
 <!-- }}} -->
 
 #### Settings mode
