@@ -14,12 +14,15 @@ import 'model.dart';
 import 'parse.dart';
 import '../timing/ui_timing.dart';
 
-/// Every planning file of the repo, parsed and linked. Files are read through Neovim (the backend's
-/// files.*), so unsaved edits in Neovim show up too. Reloads on git hints for the planning dirs.
+/// Every planning file of the repo, parsed and linked. Files are read through the backend (Neovim's
+/// files.*, so unsaved edits there show up too, or the disk), kept in memory, and read again file by
+/// file as the backend's planning watcher reports them (see Reloading).
 class Workspace extends ChangeNotifier {
   Workspace(this.session) {
     session.gitChanged.addListener(_onGit);
+    _watchPlanning();
     load();
+    _statTimer = Timer.periodic(statEvery, (_) => statCheck());
   }
 
   final Session session;
@@ -96,14 +99,188 @@ class Workspace extends ChangeNotifier {
 
   static const dirs = ['backlog', 'openspec', 'legacy'];
 
-  void _onGit() {
-    final paths = session.changedPaths.value;
-    final relevant =
-        !loaded || paths.isEmpty || paths.any((p) => dirs.any((d) => p.startsWith('$d/') || p.contains('/$d/')));
-    if (!relevant || (loaded && paths.isNotEmpty && paths.every(_isOwnWrite))) return;
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 200), load);
+  // Reloading ---------------------------------------------------------------------------------
+  //
+  // The planning is kept in memory; a change costs what it changed (OpenSpec change
+  // ops-tasks-incremental-reload). The backend's planning watcher names the files that changed and
+  // only those are read again ([loadPaths]). A git hint (index, refs) reads no planning file: it
+  // refreshes the branches and ahead counts and runs the stat check, which reads only files whose
+  // mtime moved (a watcher event that got lost). So does a timer every 5 minutes. A full [load]
+  // is for opening, a new backend, a watcher that can't say what changed, and the refresh by hand.
+
+  /// The backend the planning watcher listens to, by [Session.epoch].
+  late int _epoch = session.epoch;
+  StreamSubscription<PlanningChange>? _planningSub;
+  Timer? _statTimer, _gitDebounce, _pathsDebounce;
+  final _pending = <String>{};
+
+  /// How often the stat check runs on its own.
+  static const statEvery = Duration(minutes: 5);
+
+  void _watchPlanning() {
+    _planningSub?.cancel();
+    _planningSub = session.backend?.planningChanges.listen(_onPlanning);
   }
+
+  void _onPlanning(PlanningChange c) {
+    if (c.all) return _soon(load);
+    final rel = {for (final p in c.paths) ?_relative(p)};
+    if (rel.isEmpty) return;
+    _pending.addAll(rel);
+    _pathsDebounce?.cancel();
+    _pathsDebounce = Timer(const Duration(milliseconds: 200), _flushPending);
+  }
+
+  void _flushPending() {
+    if (_pending.isEmpty || _disposed) return;
+    final paths = {..._pending};
+    _pending.clear();
+    loadPaths(paths);
+  }
+
+  /// [p] relative to the planning folder, if it is a planning path (the relay's write hints are
+  /// absolute).
+  String? _relative(String p) {
+    var rel = p.replaceAll(r'\', '/');
+    final root = tracking?.root.replaceAll(r'\', '/');
+    if (root != null && rel.toLowerCase().startsWith('${root.toLowerCase()}/')) rel = rel.substring(root.length + 1);
+    return isPlanning(rel) ? rel : null;
+  }
+
+  /// A path (relative to the planning folder) the Tasks mode reads, or a folder under one.
+  static bool isPlanning(String rel) => rel == 'index.tsv' || dirs.any((d) => rel == d || rel.startsWith('$d/'));
+
+  static bool _wanted(String p) => p.endsWith('.md') || p.endsWith('.yml');
+
+  void _soon(void Function() f) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 200), f);
+  }
+
+  void _onGit() {
+    if (session.epoch != _epoch) {
+      // Connected, reconnected or another folder opened: a new backend, a new watcher.
+      _epoch = session.epoch;
+      _watchPlanning();
+      return _soon(load);
+    }
+    if (!loaded) return _soon(load);
+    final hint = session.gitHint;
+    final why = asList(hint['why']).map(str).toSet();
+    final moved = hint['refs'] == true || hint['index'] == true || why.contains('fs');
+    if (!moved) return;
+    _gitDebounce?.cancel();
+    _gitDebounce = Timer(const Duration(milliseconds: 200), _gitMoved);
+  }
+
+  /// The index or a ref moved: the branches and the ahead counts may have, the planning files not
+  /// (the watcher names those); the stat check catches what a watcher missed.
+  Future<void> _gitMoved() async {
+    final b = session.backend;
+    if (b == null || loading || _disposed) return;
+    final span = UiTiming.instance.span('tasks.git');
+    try {
+      branches = await b.branches();
+      await _countAhead();
+    } catch (_) {
+      // A git error leaves the last branches; the next hint tries again.
+    }
+    _notify();
+    await statCheck();
+    span.end();
+  }
+
+  /// Compare every planning file's mtime with the one read, and read only those that moved, are
+  /// new or are gone. One listing, no file contents unless something moved.
+  Future<void> statCheck() async {
+    final b = session.backend;
+    if (b == null || !loaded || loading || _disposed) return;
+    final List<FileEntry> entries;
+    try {
+      entries = await UiTiming.instance.time('tasks.statCheck', () => b.listFiles(dirs));
+    } catch (_) {
+      return;
+    }
+    if (loading || _disposed) return;
+    final moved = <String, DateTime>{};
+    final seen = <String>{};
+    for (final e in entries) {
+      if (!_wanted(e.path)) continue;
+      seen.add(e.path);
+      if (!_files.containsKey(e.path) || _mtimes[e.path] != e.mtime) moved[e.path] = e.mtime;
+    }
+    final gone = [
+      for (final p in _files.keys)
+        if (p != 'index.tsv' && !seen.contains(p)) p,
+    ];
+    if (moved.isEmpty && gone.isEmpty) return;
+    await loadPaths({...moved.keys, ...gone}, mtimes: moved);
+  }
+
+  /// Read [paths] (relative to the planning folder) again and re-parse only them; a path that is
+  /// gone drops its task, change or spec, a folder (moved or deleted whole) is listed again.
+  /// [mtimes] from a listing win over the read's own. While a full load runs, they wait for it.
+  Future<void> loadPaths(Set<String> paths, {Map<String, DateTime> mtimes = const {}}) async {
+    final b = session.backend;
+    if (b == null || _disposed) return;
+    if (loading || !loaded) {
+      _pending.addAll(paths);
+      if (!loading) _soon(load);
+      return;
+    }
+    final mine = paths.where((p) => !_isOwnWrite(p)).toSet();
+    if (mine.isEmpty) return;
+    final span = UiTiming.instance.span('tasks.loadPaths');
+    final gen = _gen;
+    final edits = _edits;
+    final when = {...mtimes};
+    try {
+      final read = <String>{for (final p in mine) if (_wanted(p) || p == 'index.tsv') p};
+      final folders = [for (final p in mine) if (!_wanted(p) && p != 'index.tsv') p];
+      if (folders.isNotEmpty) {
+        for (final f in folders) {
+          read.addAll(_files.keys.where((k) => k.startsWith('$f/')));
+        }
+        for (final e in await b.listFiles(folders)) {
+          if (!_wanted(e.path)) continue;
+          read.add(e.path);
+          when[e.path] = e.mtime;
+        }
+      }
+      if (read.isEmpty) return;
+      final texts = await b.readFiles([...read]);
+      if (gen != _gen || _disposed) return; // a full load started meanwhile: it has them
+      var changed = false;
+      for (final t in texts) {
+        final p = t.path;
+        if ((_editedAt[p] ?? 0) > edits) continue; // edited in Ops meanwhile: the edit is newer
+        if (!t.exists) {
+          if (_files.remove(p) != null) {
+            _mtimes.remove(p);
+            _forget(p);
+            changed = true;
+          }
+          continue;
+        }
+        _mtimes[p] = when[p] ?? t.mtime ?? _wholeSeconds(DateTime.now());
+        final old = _files[p];
+        if (old != null && listEquals(old, t.lines)) continue;
+        _files[p] = t.lines;
+        _forget(p);
+        changed = true;
+      }
+      if (changed) {
+        _rebuild();
+        _notify();
+      }
+    } catch (_) {
+      // The files can't be read now; the stat check or the next change tries again.
+    } finally {
+      span.end();
+    }
+  }
+
+  static DateTime _wholeSeconds(DateTime t) => DateTime.fromMillisecondsSinceEpoch(t.millisecondsSinceEpoch ~/ 1000 * 1000);
 
   /// A path the app itself wrote in the last few seconds (the hint may name it absolute).
   bool _isOwnWrite(String p) {
@@ -164,6 +341,9 @@ class Workspace extends ChangeNotifier {
         if (_again) {
           _again = false;
           load();
+        } else if (_pending.isNotEmpty) {
+          // Changed while the load read: it may have read the older text.
+          _flushPending();
         }
       }
     }
@@ -719,6 +899,10 @@ class Workspace extends ChangeNotifier {
     _disposed = true;
     _gen++;
     _debounce?.cancel();
+    _gitDebounce?.cancel();
+    _pathsDebounce?.cancel();
+    _statTimer?.cancel();
+    _planningSub?.cancel();
     session.gitChanged.removeListener(_onGit);
     autoStatus.dispose();
     super.dispose();

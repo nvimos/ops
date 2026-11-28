@@ -96,7 +96,8 @@ class LocalFiles {
       // vim.fn.readfile never rejects bytes, so malformed UTF-8 is replaced
       // rather than thrown.
       final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
-      out.add(FileText({'path': path, 'exists': true, 'lines': _lines(text)}));
+      final mtime = (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
+      out.add(FileText({'path': path, 'exists': true, 'lines': _lines(text), 'mtime': mtime}));
     }
     return out;
   }

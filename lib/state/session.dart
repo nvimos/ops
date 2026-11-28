@@ -96,6 +96,9 @@ class Session extends ChangeNotifier {
   /// Paths named by the last git hints (planning files for the Tasks mode).
   final changedPaths = ValueNotifier<Set<String>>({});
 
+  /// The last git hint as the backend sent it: `refs` / `index` (local), `why` (the relay).
+  Map<String, Object?> gitHint = const {};
+
   StreamSubscription<NvimEvent>? _sub;
   StreamSubscription<Cursor>? _cursorSub;
   bool _disposed = false;
@@ -336,6 +339,7 @@ class Session extends ChangeNotifier {
         }
       case 'git':
         repo = RepoInfo(ev.data);
+        gitHint = ev.data;
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
         _notify();

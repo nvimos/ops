@@ -194,10 +194,15 @@ class FileText {
     : path = str(m['path']),
       exists = m['exists'] == true,
       buffer = m['buffer'] == true,
-      lines = asList(m['lines']).map(str).toList();
+      lines = asList(m['lines']).map(str).toList(),
+      mtime = m['mtime'] is int ? DateTime.fromMillisecondsSinceEpoch((m['mtime'] as int) * 1000) : null;
   final String path;
   final bool exists, buffer;
   final List<String> lines;
+
+  /// When the file was last written, in whole seconds as [FileEntry.mtime]; null when the backend
+  /// doesn't say (the relay).
+  final DateTime? mtime;
 }
 
 class FileEntry {
