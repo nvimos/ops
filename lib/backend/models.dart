@@ -36,6 +36,48 @@ class MergeStart {
   final List<String> files;
 }
 
+/// A buffer with unsaved changes on a file a merge changes: the merge refuses while it is there.
+class UnsavedBuffer {
+  const UnsavedBuffer(this.path, this.buf);
+  UnsavedBuffer.from(Map<String, Object?> m) : path = str(m['path']), buf = intOr(m['buf']);
+
+  final String path;
+  final int buf;
+}
+
+/// What a merge would run into in the main checkout (`nvimos.merge.check`), read before it runs:
+/// whether base is checked out here (only then does the folder move), the merged files with
+/// uncommitted changes, and the unsaved buffers on them.
+class MergeCheck {
+  const MergeCheck({this.here = false, this.files = const [], this.unsaved = const []});
+  MergeCheck.from(Map<String, Object?> m)
+    : here = m['here'] == true,
+      files = asList(m['files']).map(str).toList(),
+      unsaved = asList(m['unsaved']).map((e) => UnsavedBuffer.from(asMap(e))).toList();
+
+  final bool here;
+  final List<String> files;
+  final List<UnsavedBuffer> unsaved;
+}
+
+/// What a merge did in the main checkout: the merge commit, what happened to a stash of my edits
+/// ('dropped', 'kept' when they clashed and the files got markers, null when none was made), and
+/// whether only base moved and the folder stayed behind.
+class MergeOutcome {
+  const MergeOutcome(this.commit, {this.stash, this.behind = false});
+
+  /// A relay result: a map, or a bare sha from a relay without the choices.
+  factory MergeOutcome.from(Object? v) {
+    if (v is! Map) return MergeOutcome(str(v));
+    final m = asMap(v);
+    return MergeOutcome(str(m['commit']), stash: m['stash'] is String ? m['stash'] as String : null, behind: m['behind'] == true);
+  }
+
+  final String commit;
+  final String? stash;
+  final bool behind;
+}
+
 /// One conflict hunk of a file: the lines of each side, between the markers.
 class ConflictHunk {
   ConflictHunk(Map<String, Object?> m)

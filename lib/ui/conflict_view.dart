@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../backend/models.dart';
 import '../state/merge_conflict.dart';
 import 'error_view.dart';
+import 'merge_dialogs.dart';
 import 'widgets.dart';
 
 /// The conflict layout, in Changes and Pull request alike: the open merge's files on the left, the
@@ -66,6 +67,24 @@ Future<void> _run(BuildContext context, Future<String?> Function() action) async
   if (context.mounted) showActionError(context, err);
 }
 
+/// Finish the open merge with the same questions as Merge (lib/ui/merge_dialogs.dart). When base
+/// moved meanwhile, the rebase is followed by a fresh merge: this worktree is thrown away first.
+Future<void> finishMerge(BuildContext context, ConflictController controller, MergeConflict c) => mergeWithChoices(
+  context,
+  MergeFlow(
+    base: c.base,
+    head: c.head,
+    controller: controller,
+    check: () => controller.check(c.base, c.head, c.path),
+    run: (how) => controller.finish(how: how),
+    rebase: () => controller.rebaseBeside(c.base, c.head),
+    again: (how) async {
+      await controller.abort();
+      return controller.merge(c.base, c.head, how: how);
+    },
+  ),
+);
+
 void _note(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
@@ -95,7 +114,7 @@ class _ConflictBar extends StatelessWidget {
               'finish',
               icon: Icons.check,
               primary: true,
-              onPressed: left == 0 ? () => _run(context, controller.finish) : null,
+              onPressed: left == 0 ? () => finishMerge(context, controller, conflict) : null,
             ),
           ),
           const SizedBox(width: 8),

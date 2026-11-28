@@ -180,6 +180,7 @@ class SmallButton extends StatelessWidget {
         backgroundColor: onPressed == null ? C.surface : bg,
         foregroundColor: fg,
         disabledForegroundColor: C.faint,
+        enabledMouseCursor: SystemMouseCursors.click,
         minimumSize: const Size(0, 28),
         padding: const EdgeInsets.symmetric(horizontal: 10),
         shape: RoundedRectangleBorder(

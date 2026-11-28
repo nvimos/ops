@@ -31,13 +31,38 @@ class MergeConflict {
   List<ConflictHunk> hunks = const [];
 }
 
-/// What a merge did: an error, a note for the user, and whether a conflict view is now open.
+/// What a merge did: an error, a note for the user, and the conflict it stopped on (the conflict
+/// view is then open).
 class MergeResult {
-  const MergeResult({this.error, this.note});
+  const MergeResult({this.error, this.note, this.conflict});
 
   final String? error;
   final String? note;
+  final MergeConflict? conflict;
+
+  /// Base moved while the merge ran (the backends' move_base): nothing was saved, a rebase helps.
+  bool get baseMoved => error?.contains(baseMovedText) ?? false;
 }
+
+/// The text the backends' merge error carries when base moved during the merge.
+const baseMovedText = 'base moved during the merge';
+
+/// The note after a merge: what happened to the folder and to my edits in the merged files.
+String mergedNote(String head, String base, MergeOutcome o) {
+  final merged = 'Merged $head into $base';
+  if (o.behind) return '$merged. Your folder was left behind: $base moved, its files were not brought forward';
+  return switch (o.stash) {
+    'kept' => '$merged. Your edits clashed with it: the files have conflict markers, the stash '
+        '"ops: merge $head" is kept',
+    'dropped' => '$merged; your edits are back on top',
+    _ => merged,
+  };
+}
+
+/// The note when a merge stopped on a conflict: which files, and where the merge waits.
+String conflictNote(MergeConflict c) =>
+    'The merge of ${c.head} into ${c.base} stopped on a conflict in ${c.files.join(', ')}. '
+    'It waits in ${c.path}; ${c.base} and your folder are as before';
 
 /// The merges of the app, with conflicts: the pre-flight, the merge worktree, and the open conflict
 /// that the conflict layout shows (in Changes and Pull request alike).
@@ -54,30 +79,46 @@ class ConflictController extends ChangeNotifier {
   String? loadError;
 
   /// Merge head into base. The pre-flight looks for conflicts first: without one the merge runs at
-  /// once; with one, the merge is started in its worktree and the conflict layout opens.
-  Future<MergeResult> merge(String base, String head) async {
+  /// once; with one, the merge is started in its worktree and the conflict layout opens. [how]
+  /// says what happens to my edits in the merged files when base is checked out here.
+  Future<MergeResult> merge(String base, String head, {MergeHow how = MergeHow.refuse}) async {
     String? note;
+    MergeConflict? stopped;
     final err = await _run((x) async {
       if ((await x.mergePreflight(base, head)).isEmpty) {
-        await x.merge(base, head);
-        note = 'Merged $head into $base';
+        note = mergedNote(head, base, await x.merge(base, head, how: how));
         return;
       }
       final s = await x.mergeStart(base, head);
       if (s.files.isEmpty) {
-        await x.mergeFinish(base, head, s.path); // clean after all: commit it, and say so
-        note = 'Merged $head into $base: no conflicts after all';
+        // clean after all: commit it, and say so
+        note = '${mergedNote(head, base, await x.mergeFinish(base, head, s.path, how: how))}: no conflicts after all';
         return;
       }
-      current = MergeConflict(base: base, head: head, path: s.path, files: s.files);
+      stopped = current = MergeConflict(base: base, head: head, path: s.path, files: s.files);
     });
-    if (current != null) {
+    if (stopped != null) {
       _prefs.setLayout(DiffLayout.conflict);
-      await openFile(current!.files.first);
+      await openFile(stopped!.files.first);
+      note = conflictNote(stopped!);
     }
     notifyListeners();
-    return MergeResult(error: err, note: note);
+    return MergeResult(error: err, note: note, conflict: stopped);
   }
+
+  /// What merging head into base (or finishing the open merge, with [path]) would run into in the
+  /// main checkout; a failed check reads as nothing in the way (the merge itself still refuses).
+  Future<MergeCheck> check(String base, String head, [String? path]) async {
+    var result = const MergeCheck();
+    await _run((x) async => result = await x.mergeCheck(base, head, path));
+    return result;
+  }
+
+  /// Rebase head onto base beside the checkout, for a merge whose base moved; the error text or null.
+  Future<String?> rebaseBeside(String base, String head) => _run((x) => x.mergeRebase(base, head));
+
+  /// Show the unsaved buffer a merge refused on in a new editor tab.
+  Future<String?> openBuffer(int buf) => _run((x) => x.openBufferInTab(buf));
 
   /// Run again when the conflict view opens: a conflict that is gone turns the merge into a plain one
   /// (the worktree is thrown away), and the user is told so.
@@ -128,16 +169,17 @@ class ConflictController extends ChangeNotifier {
     c.unresolved = await x.mergeUnmerged(c.path);
   });
 
-  /// Complete the merge: commit in the worktree, move base, remove the worktree.
-  Future<String?> finish() async {
+  /// Complete the merge: commit in the worktree, move base, remove the worktree. [how] as for [merge].
+  Future<MergeResult> finish({MergeHow how = MergeHow.refuse}) async {
     final c = current;
+    String? note;
     final err = await _action((x, _) async {
-      await x.mergeFinish(c!.base, c.head, c.path);
+      note = mergedNote(c!.head, c.base, await x.mergeFinish(c.base, c.head, c.path, how: how));
       current = null;
     });
     if (current == null) _prefs.setLayout(DiffLayout.unified);
     notifyListeners();
-    return err;
+    return MergeResult(error: err, note: note);
   }
 
   /// Throw the merge away: the worktree is removed, base is not touched.

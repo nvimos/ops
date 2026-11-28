@@ -11,9 +11,10 @@ import 'action_queue.dart';
 import 'session.dart';
 import 'status_store.dart';
 
-/// The panes of the Changes view, in visual order: STAGED, CHANGES, the diff (the commit message
-/// is a text field between CHANGES and the diff; Tab visits it too).
-enum ChangesPane { branch, staged, unstaged, diff }
+/// The panes of the Changes view, in visual order: the branch switcher, CONFLICTS (files git marks
+/// unmerged in this checkout; only while there are some), STAGED, CHANGES, the diff (the commit
+/// message is a text field between CHANGES and the diff; Tab visits it too).
+enum ChangesPane { branch, conflicts, staged, unstaged, diff }
 
 /// State of the Changes view: working tree vs HEAD, the selected file's diff, and actions.
 class ChangesState extends ChangeNotifier {
@@ -98,16 +99,30 @@ class ChangesState extends ChangeNotifier {
     return _unstaged!;
   }
 
-  List<StatusFile>? _staged, _unstaged;
+  /// The files git marks unmerged in this checkout (a merge or rebase run elsewhere stopped on
+  /// conflicts): their own group above STAGED, out of CHANGES; stage, unstage and discard skip them.
+  List<StatusFile> get conflicted {
+    _sortLists();
+    return _conflicted!;
+  }
+
+  List<StatusFile>? _staged, _unstaged, _conflicted;
   Status? _listsOf;
 
   void _sortLists() {
     final s = status;
     if (_staged != null && identical(s, _listsOf)) return;
     _listsOf = s;
-    _staged = _inTreeOrder(s?.files.where((f) => f.staged));
-    _unstaged = _inTreeOrder(s?.files.where((f) => f.unstaged || f.untracked || f.conflicted));
+    _staged = _inTreeOrder(s?.files.where((f) => f.staged && !f.conflicted));
+    _unstaged = _inTreeOrder(s?.files.where((f) => (f.unstaged || f.untracked) && !f.conflicted));
+    _conflicted = _inTreeOrder(s?.files.where((f) => f.conflicted));
   }
+
+  /// Whether [path] is in the CONFLICTS group: the actions leave it alone.
+  bool isConflicted(String? path) => path != null && conflicted.any((f) => f.path == path);
+
+  /// The files of the unstaged side as the selection sees them: CONFLICTS, then CHANGES.
+  List<StatusFile> get _unstagedSide => [...conflicted, ...unstaged];
 
   static List<StatusFile> _inTreeOrder(Iterable<StatusFile>? files) =>
       (files?.toList() ?? [])..sort((a, b) => compareTreeOrder(a.path, b.path));
@@ -172,9 +187,9 @@ class ChangesState extends ChangeNotifier {
     try {
       _handOverRoom();
       // Keep the selection if the file still has changes on that side; else pick another.
-      final side = selectedStaged ? staged : unstaged;
+      final side = selectedStaged ? staged : _unstagedSide;
       if (selected == null || !side.any((f) => f.path == selected)) {
-        final other = selectedStaged ? unstaged : staged;
+        final other = selectedStaged ? _unstagedSide : staged;
         if (selected != null && other.any((f) => f.path == selected)) {
           selectedStaged = !selectedStaged;
         } else if (unstaged.isNotEmpty) {
@@ -183,6 +198,9 @@ class ChangesState extends ChangeNotifier {
         } else if (staged.isNotEmpty) {
           selected = staged.first.path;
           selectedStaged = true;
+        } else if (conflicted.isNotEmpty) {
+          selected = conflicted.first.path;
+          selectedStaged = false;
         } else {
           selected = null;
         }
@@ -237,8 +255,26 @@ class ChangesState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Files in list order: staged first, then the rest, each with its side.
-  List<(String, bool)> get _order => [for (final f in staged) (f.path, true), for (final f in unstaged) (f.path, false)];
+  /// Files in list order: the conflicts, staged, then the rest, each with its side.
+  List<(String, bool)> get _order => [
+    for (final f in conflicted) (f.path, false),
+    for (final f in staged) (f.path, true),
+    for (final f in unstaged) (f.path, false),
+  ];
+
+  /// The files of a list pane, and the side its selection is on; null for the other panes.
+  (List<StatusFile>, bool)? _listOf(ChangesPane p) => switch (p) {
+    ChangesPane.conflicts => (conflicted, false),
+    ChangesPane.staged => (staged, true),
+    ChangesPane.unstaged => (unstaged, false),
+    ChangesPane.diff || ChangesPane.branch => null,
+  };
+
+  /// Bump the "select the lowest visible file" signal of a list with a file tree (STAGED, CHANGES).
+  void _selectBottom(ChangesPane p) {
+    if (p == ChangesPane.staged) selectBottom[0].value++;
+    if (p == ChangesPane.unstaged) selectBottom[1].value++;
+  }
 
   /// The part of the Changes view the up / down keys act on; Left / Right and Tab switch.
   ChangesPane _pane = ChangesPane.staged;
@@ -249,6 +285,7 @@ class ChangesState extends ChangeNotifier {
   /// The panes the keys can reach, in visual order: empty and folded lists are left out.
   List<ChangesPane> get panes => [
     ChangesPane.branch,
+    if (conflicted.isNotEmpty) ChangesPane.conflicts,
     if (staged.isNotEmpty && !lists.collapsed[0]) ChangesPane.staged,
     if (unstaged.isNotEmpty && !lists.collapsed[1]) ChangesPane.unstaged,
     ChangesPane.diff,
@@ -298,7 +335,7 @@ class ChangesState extends ChangeNotifier {
     if (to < 0 || to > lists.length) return fromMessage;
     if (to == lists.length) return true;
     goTo(lists[to]);
-    if (dir < 0 && lists[to] != ChangesPane.branch) selectBottom[lists[to] == ChangesPane.staged ? 0 : 1].value++;
+    if (dir < 0) _selectBottom(lists[to]);
     return false;
   }
 
@@ -317,9 +354,7 @@ class ChangesState extends ChangeNotifier {
     final at = fromMessage ? slots.indexOf(null) : slots.indexOf(pane);
     final to = slots[(at + delta) % slots.length];
     if (to != null) goTo(to);
-    if (to != null && to != ChangesPane.diff && to != ChangesPane.branch && fromMessage && delta < 0) {
-      selectBottom[to == ChangesPane.staged ? 0 : 1].value++; // up from the message: the lowest visible
-    }
+    if (to != null && fromMessage && delta < 0) _selectBottom(to); // up from the message: the lowest visible
     return to;
   }
 
@@ -327,23 +362,21 @@ class ChangesState extends ChangeNotifier {
   /// its files is selected ([force]: select it anyway).
   void goTo(ChangesPane p, {bool last = false, bool force = false}) {
     _pane = p;
-    final side = switch (p) {
-      ChangesPane.staged => true,
-      ChangesPane.unstaged => false,
-      ChangesPane.diff || ChangesPane.branch => null,
-    };
-    final files = side == null ? const <StatusFile>[] : (side ? staged : unstaged);
-    final inside = selectedStaged == side && files.any((f) => f.path == selected);
-    if (side != null && files.isNotEmpty && (force || !inside)) {
-      select((last ? files.last : files.first).path, staged: side);
-      return;
+    final list = _listOf(p);
+    if (list != null) {
+      final (files, side) = list;
+      final inside = selectedStaged == side && files.any((f) => f.path == selected);
+      if (files.isNotEmpty && (force || !inside)) {
+        select((last ? files.last : files.first).path, staged: side);
+        return;
+      }
     }
     notifyListeners();
   }
 
   /// A click on a file row: select it and make its list the active pane.
   void pick(String path, {required bool staged}) {
-    _pane = staged ? ChangesPane.staged : ChangesPane.unstaged;
+    _pane = staged ? ChangesPane.staged : (isConflicted(path) ? ChangesPane.conflicts : ChangesPane.unstaged);
     select(path, staged: staged);
   }
 
@@ -365,19 +398,23 @@ class ChangesState extends ChangeNotifier {
       diffScroll.byLines(delta * (big ? DiffScroll.bigStep : DiffScroll.step));
       return false;
     }
-    final side = pane == ChangesPane.staged;
-    final files = side ? staged : unstaged;
+    final (files, side) = _listOf(pane)!;
     if (files.isEmpty) return false;
     final i = selectedStaged == side ? files.indexWhere((f) => f.path == selected) : -1;
-    final ps = panes;
+    // the list panes of the column, top to bottom: past an end, the neighbouring one
+    final column = _column.where((p) => p != ChangesPane.branch).toList();
+    final at = column.indexOf(pane);
     if (delta == 1 && i == files.length - 1) {
-      if (side && ps.contains(ChangesPane.unstaged)) goTo(ChangesPane.unstaged, last: false, force: true);
-      return !side || !ps.contains(ChangesPane.unstaged);
+      if (at + 1 < column.length) {
+        goTo(column[at + 1], force: true);
+        return false;
+      }
+      return true;
     }
     if (delta == -1 && i == 0) {
-      if (!side && ps.contains(ChangesPane.staged)) {
-        goTo(ChangesPane.staged, last: true, force: true); // without a tree on screen: the last file
-        selectBottom[0].value++;
+      if (at > 0) {
+        goTo(column[at - 1], last: true, force: true); // without a tree on screen: the last file
+        _selectBottom(column[at - 1]);
       } else {
         goTo(ChangesPane.branch);
       }
@@ -437,7 +474,7 @@ class ChangesState extends ChangeNotifier {
   /// `-`: stage or unstage the current hunk, or the whole file when no hunk is current.
   Future<String?> toggleCurrent() {
     final h = currentHunk, path = selected;
-    if (path == null) return Future.value(null);
+    if (path == null || isConflicted(path)) return Future.value(null);
     return h != null ? toggleHunk(h) : moveFile(path, staged: selectedStaged);
   }
 
@@ -499,7 +536,7 @@ class ChangesState extends ChangeNotifier {
   }
 
   /// Stage an unstaged file, or unstage a staged one. The file moves to the other list at once.
-  Future<String?> moveFile(String path, {required bool staged}) => act(
+  Future<String?> moveFile(String path, {required bool staged}) async => isConflicted(path) ? null : act(
     staged ? 'unstage' : 'stage',
     (b) => staged ? b.unstage(path) : b.stage(path),
     predict: (files) => _moved(files, {path}, toStaged: !staged),
@@ -531,20 +568,23 @@ class ChangesState extends ChangeNotifier {
     (b) => b.checkout(branch, how: how),
   );
 
-  Future<String?> discardFile(String path) => act('discard', (b) => b.discard(path));
+  /// The actions below leave a file of the CONFLICTS group alone (null: nothing happened).
+  Future<String?> discardFile(String path) async => isConflicted(path) ? null : act('discard', (b) => b.discard(path));
 
   /// Stage a hunk of the selected unstaged file, or unstage one of the selected staged file. Not
   /// optimistic: the other hunks' line numbers shift, only git knows them.
-  Future<String?> toggleHunk(Hunk h) {
+  Future<String?> toggleHunk(Hunk h) async {
     final path = selected!;
+    if (isConflicted(path)) return null;
     return act(
       selectedStaged ? 'unstageHunk' : 'stageHunk',
       (b) => selectedStaged ? b.unstageHunk(path, h) : b.stageHunk(path, h),
     );
   }
 
-  Future<String?> discardHunk(Hunk h) {
+  Future<String?> discardHunk(Hunk h) async {
     final path = selected!;
+    if (isConflicted(path)) return null;
     return act('discardHunk', (b) => b.discardHunk(path, h));
   }
 

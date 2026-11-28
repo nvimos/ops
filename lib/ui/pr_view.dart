@@ -8,12 +8,12 @@ import '../state/pr.dart';
 import '../state/session.dart';
 import '../tasks/model.dart';
 import '../tasks/workspace.dart';
-import 'confirm_dialog.dart';
 import 'conflict_view.dart';
 import 'diff_view.dart';
 import 'error_view.dart';
 import 'file_tree.dart';
 import 'list_pair_view.dart';
+import 'merge_dialogs.dart';
 import 'resizable_pane.dart';
 import 'reveal.dart';
 import 'tasks/review_panel.dart';
@@ -260,42 +260,21 @@ Future<void> rebaseBranch(BuildContext context, PrState pr) async {
     );
 }
 
-/// Merge head into base at once; say what happened. When base moved meanwhile, nothing was saved:
-/// offer to rebase head onto the new base, then merge it (the history stays one straight line).
-Future<void> mergeBranches(BuildContext context, PrState pr) async {
-  final (base, head) = (pr.base!, pr.head!);
-  final r = await pr.merge();
-  if (!context.mounted) return;
-  final err = r.error;
-  if (err == null) {
-    if (r.note != null) _noteMerged(context, r.note!);
-    return;
-  }
-  if (!err.contains(baseMovedText)) return showActionError(context, err);
-  final ok = await confirm(
-    context,
-    title: 'Rebase $head onto $base, then merge?',
-    text:
-        '$base moved while the merge ran, so nothing was saved.\n'
-        'The rebase checks $head out: the folder moves to it. The branch you were on is left as it is.',
-    okLabel: 'Rebase and merge',
-  );
-  if (!ok || !context.mounted) return;
-  final rb = await pr.rebase();
-  if (!context.mounted) return;
-  if (rb.error != null) return showActionError(context, rb.error!);
-  final again = await pr.merge();
-  if (!context.mounted) return;
-  if (again.error != null) return showActionError(context, again.error);
-  _noteMerged(context, 'Rebased $head onto $base and merged');
-}
-
-/// The text the backend's merge error carries when base moved during the merge (git.lua, move_base).
-const baseMovedText = 'base moved during the merge';
-
-void _noteMerged(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
+/// Merge head into base (lib/ui/merge_dialogs.dart): asks first when the merge changes files I am
+/// editing or that have unsaved buffers, offers a rebase beside the checkout when base moved
+/// meanwhile, says what happened.
+Future<void> mergeBranches(BuildContext context, PrState pr) => mergeWithChoices(
+  context,
+  MergeFlow(
+    base: pr.base!,
+    head: pr.head!,
+    controller: pr.conflicts,
+    check: pr.mergeCheck,
+    run: (how) => pr.merge(how: how),
+    rebase: pr.rebaseBeside,
+    again: (how) => pr.merge(how: how),
+  ),
+);
 
 class PrPickers extends StatelessWidget {
   const PrPickers({super.key, required this.pr});
@@ -410,6 +389,7 @@ class _Files extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (pr.conflictFiles.isNotEmpty) _ConflictGroup(files: pr.conflictFiles),
+      if (pr.conflictError case final err?) ConflictCheckFailed(error: err),
       Expanded(child: _tree()),
     ],
   );
@@ -435,6 +415,31 @@ class _Files extends StatelessWidget {
 }
 
 /// The files that would conflict when merged. Not selectable: the merge opens them in the conflict view.
+/// Where the Conflicts group goes when the check failed: its short text, Details for the full one.
+class ConflictCheckFailed extends StatelessWidget {
+  const ConflictCheckFailed({super.key, required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+    child: Row(
+      children: [
+        const Icon(Icons.error_outline, size: 13, color: C.red),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('Conflict check failed: ${shortError(error)}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+        ),
+        Tooltip(
+          message: 'Show the full error of the conflict check',
+          child: SmallButton('details', onPressed: () => showErrorDetails(context, error)),
+        ),
+      ],
+    ),
+  );
+}
+
 class _ConflictGroup extends StatelessWidget {
   const _ConflictGroup({required this.files});
 

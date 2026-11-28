@@ -262,7 +262,8 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     active list, in the order the list shows them (file trees: top-level files, then folders)
   - past the last item, one more Down goes to the pane visually below the list, past the first item
     Up goes to the pane visually above it; never to the diff
-    (PR: head picker < FILES < COMMITS; Changes: STAGED < CHANGES < commit message)
+    (PR: head picker < FILES < COMMITS; Changes: CONFLICTS (while any) < STAGED < CHANGES < commit
+    message)
   - Right / `l` goes from a list to the pane on its right (the diff); Left / `h` comes back to the
     list it came from
   - in a diff, Up / Down scroll 3 lines, Shift (or `J` / `K`) 10; `]c` / `[c` jump hunks

@@ -35,10 +35,16 @@ class PrState extends ChangeNotifier {
   /// the file tree. Empty when the merge is clean or the check fails.
   List<String> conflictFiles = const [];
 
+  /// Why the conflict check failed (no such branch, a git error), or null: the group shows it, and
+  /// the lists stay as they are.
+  String? conflictError;
+
   Future<List<String>> _conflictsIfMerged(RepoBackend b, String base, String head) async {
     try {
+      conflictError = null;
       return await b.mergePreflight(base, head);
-    } catch (_) {
+    } catch (e) {
+      conflictError = '$e';
       return const [];
     }
   }
@@ -153,7 +159,9 @@ class PrState extends ChangeNotifier {
       }
       merged = base == null ? const {} : await _mergedInto(b, base!);
       if (gen != _gen) return;
-      // The files that would conflict if head were merged into base (read only; a hint, not an error).
+      // The files that would conflict if head were merged into base (read only; a failure is shown
+      // in the group, the lists stay).
+      conflictError = null;
       conflictFiles = base != null && head != null && base != head && narrowed == null
           ? await _conflictsIfMerged(b, base!, head!)
           : const [];
@@ -191,12 +199,29 @@ class PrState extends ChangeNotifier {
 
   /// Merge head into base, through the session's conflict controller (a pre-flight first; with
   /// conflicts the conflict layout opens). Refreshes the lists afterwards.
-  Future<MergeResult> merge() async {
+  /// [how] says what happens to my edits in the files the merge changes (see [mergeCheck]).
+  Future<MergeResult> merge({MergeHow how = MergeHow.refuse}) async {
     final (b, h) = (base, head);
     if (b == null || h == null) return const MergeResult(error: 'pick a base and a head first');
-    final r = await session.conflicts.merge(b, h);
+    final r = await session.conflicts.merge(b, h, how: how);
     await refresh();
     return r;
+  }
+
+  /// What the merge of head into base would run into in the main checkout: asked before Merge.
+  Future<MergeCheck> mergeCheck() async {
+    final (b, h) = (base, head);
+    if (b == null || h == null) return const MergeCheck();
+    return session.conflicts.check(b, h);
+  }
+
+  /// Rebase head onto base beside the checkout (base moved during a merge); the error text or null.
+  Future<String?> rebaseBeside() async {
+    final (b, h) = (base, head);
+    if (b == null || h == null) return 'pick a base and a head first';
+    final err = await session.conflicts.rebaseBeside(b, h);
+    await refresh();
+    return err;
   }
 
   /// Whether head can be put on top of base: both sides are picked and they differ.

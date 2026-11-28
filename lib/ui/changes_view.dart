@@ -385,6 +385,14 @@ class ChangesViewState extends State<ChangesView> {
         onPick: _switchBranch,
         openList: _openBranches,
       ),
+      conflicts: st.conflicted.isEmpty
+          ? null
+          : ConflictsGroup(
+              files: [for (final f in st.conflicted) f.path],
+              active: st.pane == ChangesPane.conflicts,
+              selected: st.selectedStaged ? null : st.selected,
+              onSelect: (path) => st.pick(path, staged: false),
+            ),
       sections: [
         FileSectionData('STAGED', st.staged, staged: true, collapsedDirs: st.collapsedDirs[0], active: st.pane == ChangesPane.staged, selectBottom: st.selectBottom[0]),
         FileSectionData('CHANGES', st.unstaged, staged: false, collapsedDirs: st.collapsedDirs[1], active: st.pane == ChangesPane.unstaged, selectBottom: st.selectBottom[1]),
@@ -499,10 +507,14 @@ class ChangesSidebar extends StatelessWidget {
     required this.onToggleDir,
     required this.onFoldAll,
     required this.commitBox,
+    this.conflicts,
     this.wheelStep = 1,
   });
 
   final Widget branchPicker;
+
+  /// The CONFLICTS group under the branch switcher, while there are unmerged files.
+  final Widget? conflicts;
   final List<FileSectionData> sections;
   final ListPair pair;
   final bool clean;
@@ -527,6 +539,7 @@ class ChangesSidebar extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       branchPicker,
+      ?conflicts,
       Expanded(
         child: ListPairColumn(
           pair: pair,
@@ -563,6 +576,70 @@ class ChangesSidebar extends StatelessWidget {
       wheelStep: wheelStep,
     );
   }
+}
+
+/// CONFLICTS: the files git marks unmerged in this checkout (a merge or rebase run elsewhere
+/// stopped on conflicts), above STAGED. A click selects a file and shows its diff; stage, unstage
+/// and discard leave these files alone. File rows keep the plain cursor, as in STAGED and CHANGES.
+class ConflictsGroup extends StatelessWidget {
+  const ConflictsGroup({super.key, required this.files, required this.active, required this.selected, required this.onSelect});
+
+  final List<String> files;
+
+  /// The keys act on this list.
+  final bool active;
+  final String? selected;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+        child: Text(
+          'CONFLICTS  ${files.length}',
+          style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: active ? C.text : C.muted),
+        ),
+      ),
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 160),
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: files.length,
+          itemBuilder: (context, i) => ConflictRow(path: files[i], selected: files[i] == selected, onTap: () => onSelect(files[i])),
+        ),
+      ),
+      const Divider(height: 1),
+    ],
+  );
+}
+
+/// One unmerged file: the warning mark and its path.
+class ConflictRow extends StatelessWidget {
+  const ConflictRow({super.key, required this.path, required this.selected, required this.onTap});
+
+  final String path;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'Unmerged here: resolve it, then mark it resolved with git add. Stage, unstage and discard skip it',
+    child: HoverRow(
+      pointer: false,
+      selected: selected,
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      child: Row(
+        children: [
+          const Icon(Icons.warning_amber, size: 13, color: C.red),
+          const SizedBox(width: 6),
+          Expanded(child: Text(path, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))),
+        ],
+      ),
+    ),
+  );
 }
 
 /// STAGED or CHANGES: chevron, count, "Stage all" / "Unstage all", fold all, most room.
