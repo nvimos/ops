@@ -118,8 +118,8 @@ Global
 | `Tab` / `S-Tab`    | next / previous stop, in visual order (left column top  |
 |                    | to bottom, then the right), wrapping round, as in a     |
 |                    | Windows or HTML page. PR: base, head, files, commits,   |
-|                    | diff. Changes: branch switcher, STAGED, CHANGES, commit |
-|                    | message, diff.                                          |
+|                    | diff. Changes: branch switcher, CONFLICTS (only while   |
+|                    | there are any), STAGED, CHANGES, commit message, diff.  |
 |                    | Tasks and Repos: filter, list. The mode rail is one     |
 |                    | stop in front of the first (not each mode in it)        |
 | `/`                | filter the list (Tasks, Repos)                          |
@@ -141,8 +141,8 @@ Any list (files, commits, branches, dirs, tasks)
 | `h` / `l`, `Left` / `Right` | from a list to the diff / back (PR, Changes)    |
 | `Down` past the last item | the pane visually below the list; `Up` past the    |
 |                    | first item: the pane above (PR: head picker, FILES,     |
-|                    | COMMITS; Changes: branch switcher, STAGED, CHANGES,    |
-|                    | commit message)                                         |
+|                    | COMMITS; Changes: branch switcher, CONFLICTS, STAGED,   |
+|                    | CHANGES, commit message)                                |
 | `gg` / `G`         | first / last item                                       |
 | `Ctrl+D` / `Ctrl+U`| half a page down / up                                   |
 | `Enter`            | open or pick the item                                   |
@@ -1163,6 +1163,13 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     Cancel or Esc leaves the field as it was; it does not commit
 - STAGED over CHANGES behave like the Pull request files and commits: foldable headers,
   the most-room button (CHANGES have it at start), expand / collapse all folders (zR / zM)
+- CONFLICTS, between the branch switcher and STAGED: the files git marks unmerged in this checkout
+  (a merge or rebase run in a terminal stopped on conflicts); no branch is picked for it
+  - hidden when there are none; they are not in STAGED or CHANGES then
+  - a list like the others for the keys (motion order: branch switcher, CONFLICTS, STAGED,
+    CHANGES, commit message); a click selects a file and shows its diff
+  - stage, unstage and discard (keys, hunks, Stage all) skip them: resolve the file, then mark it
+    resolved with git add; each row's tooltip says so
 - unified and side-by-side diffs, like the Pull request mode
   - the view bar above all the panes has a button per view: Unified, Split (side by side) and
     Merge (dimmed unless a merge with conflicts is open); `v` toggles Unified and Split, `Z` steps
