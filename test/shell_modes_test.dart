@@ -65,6 +65,38 @@ void main() {
     );
   });
 
+  testWidgets('? opens Help and remembers where it came from; ? in Help goes back there', (t) async {
+    final s = Session(port: 1);
+    addTearDown(s.dispose);
+    await t.pumpWidget(shell(s));
+    await t.pump();
+    await alt(t, LogicalKeyboardKey.digit3);
+    expect(rail(t).mode, Mode.addIgnore);
+    // a place to come back to that is not the mode's default: the rail has the keyboard
+    final place = t
+        .widget<Focus>(find.byWidgetPredicate((w) => w is Focus && w.focusNode?.debugLabel == 'rail'))
+        .focusNode!;
+    place.requestFocus();
+    await t.pump();
+
+    Future<void> question() async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+      await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await t.pump();
+      await t.pump();
+    }
+
+    expect(rail(t).mode, Mode.addIgnore);
+    await question();
+    expect(rail(t).mode, Mode.help);
+    await question();
+    expect(rail(t).mode, Mode.addIgnore, reason: 'back to the mode ? came from');
+    expect(place.hasPrimaryFocus, isTrue, reason: 'and to the element that had the keyboard');
+    await question();
+    expect(rail(t).mode, Mode.help, reason: 'and again to Help');
+  });
+
   testWidgets('hiding the shown mode goes to its nearest visible neighbour', (t) async {
     final s = Session(port: 1);
     addTearDown(s.dispose);

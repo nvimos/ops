@@ -104,7 +104,7 @@ Global
 |                    | on that mode's item, as `M-]` does                      |
 | `Ctrl+B`           | expand / collapse the sidebar                           |
 | `Ctrl+K`           | command palette: every action and record (Tasks)        |
-| `?`                | the Help mode: this key table                           |
+| `?`                | the Help mode: this key table; it remembers the mode and the element that had the keyboard (the list, pane or field, with the cursor the mode keeps), and `?` again in Help goes back there (Help reached from the rail or Alt+9 has nowhere to go back to: `?` stays) |
 | `Shift+P`          | the Pull request mode with the head picker focused and  |
 |                    | its list of branches open (any mode, Help too; not while|
 |                    | typing in a field)                                      |

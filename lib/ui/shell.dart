@@ -206,6 +206,30 @@ class _ShellState extends State<Shell> {
   /// The rail's right-click menu: hide a mode; the listener shows another if it was the current one.
   void _hideMode(Mode mode) => _rail?.hide(mode);
 
+  /// Where `?` came from: the mode and the element that had the keyboard (a list, a pane, a field;
+  /// the cursor in it is kept by the mode's state). `?` in Help goes back there.
+  ({Mode mode, FocusNode? focus})? _beforeHelp;
+
+  /// `?`: the Help mode, remembering where it came from; `?` again in Help goes back to that mode
+  /// and gives the keyboard back to the element that had it. Help reached another way (the rail,
+  /// Alt+9) has nothing to go back to: `?` stays.
+  void _toggleHelp() {
+    final back = _beforeHelp;
+    if (_mode != Mode.help) {
+      _beforeHelp = (mode: _mode, focus: FocusManager.instance.primaryFocus);
+      _setMode(Mode.help);
+      return;
+    }
+    if (back == null) return;
+    _beforeHelp = null;
+    _setMode(back.mode);
+    // after _setMode's own focus step: the exact element, if it is still there
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final f = back.focus;
+      if (f != null && f.context?.mounted == true && f.canRequestFocus) f.requestFocus();
+    });
+  }
+
   /// Switch modes and give the keyboard to the new one (Tasks and Directories have their own keys).
   /// Shows [m]; [record] puts the mode being left on the back stack (a composite jump records the
   /// whole place itself, once). The keyboard goes to the mode's own pane, or with [onRail] to its
@@ -314,7 +338,7 @@ class _ShellState extends State<Shell> {
         _run(_focusRail),
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed || _typing() => false,
       _ when _railFocus.hasFocus && _railKeys.press(e.character) => true,
-      _ when e.character == '?' => _run(() => _setMode(Mode.help)),
+      _ when e.character == '?' => _run(_toggleHelp),
       // Shift+C: also in Help (a capital C is not search text there); Help's own search field is typing.
       _ when e.character == 'C' => _run(_openBranchSwitcher),
       _ when e.character == 'P' => _run(_openHeadPicker),
