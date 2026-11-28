@@ -326,6 +326,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     return [
       PaletteEntry('New task', 'c', Icons.add, createTask),
       PaletteEntry('New change (an agent drafts it)', 'agent', Icons.auto_awesome, newChange),
+      PaletteEntry('Read every planning file again', 'r', Icons.refresh, refresh),
       for (final n in browser.navTasks()) PaletteEntry(n.label, 'view', Icons.task_alt, () => browser.go(n)),
       for (final n in browser.navSources()) PaletteEntry(n.label, 'view', Icons.description_outlined, () => browser.go(n)),
       if (t != null) ...[
@@ -364,6 +365,9 @@ class TasksViewState extends State<TasksView> implements TaskActions {
 
   /// a: this project's tasks / every project's in the shared planning folder.
   void toggleProjectOnly() => ws.setProjectOnly(!ws.projectOnly);
+
+  /// Read every planning file again, for a list that looks stale (`r`, the button by the project).
+  void refresh() => ws.load();
 
   /// Open a file in the connected Neovim; with Ctrl held (Ctrl+click), in a new nvim-qt instead.
   @override
@@ -486,6 +490,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       LogicalKeyboardKey.keyC when !hw.isShiftPressed => createTask,
       LogicalKeyboardKey.keyT => cycleStatus,
       LogicalKeyboardKey.keyP => cyclePriority,
+      LogicalKeyboardKey.keyR when !hw.isShiftPressed => refresh,
       LogicalKeyboardKey.keyA when ws.project != null && hw.isShiftPressed => toggleProjectOnly,
       _ => null,
     };
@@ -622,6 +627,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     loading: ws.loading,
     jobs: session.jobs.value.values.where((j) => j.running).toList(),
     onCancelJob: _cancelJob,
+    onRefresh: refresh,
   );
 
   Widget _list(List<ListRow> rows) => Column(

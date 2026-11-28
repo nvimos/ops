@@ -17,9 +17,13 @@ class TasksNav extends StatelessWidget {
     required this.loading,
     required this.jobs,
     required this.onCancelJob,
+    this.onRefresh,
     this.active = false,
     this.scrolls = true,
   });
+
+  /// Read every planning file again (the button by the project name, `r`).
+  final VoidCallback? onRefresh;
 
   /// The mouse wheel scrolls the pane; false: the wheel steps through the entries instead (the
   /// owner does that), so the pane does not scroll.
@@ -67,7 +71,7 @@ class TasksNav extends StatelessWidget {
       physics: scrolls ? null : const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.symmetric(vertical: 10),
       children: [
-        ProjectHeader(name: projectName, loading: loading),
+        ProjectHeader(name: projectName, loading: loading, onRefresh: onRefresh),
         if (scope.shown) ProjectScope(scope),
         for (final j in jobs) JobRow(job: j, onCancel: () => onCancelJob(j)),
         _item(inbox, icon: Icons.notifications_none),
@@ -194,12 +198,14 @@ class LabelsHeader extends StatelessWidget {
   );
 }
 
-/// The project's initial in an accent square, its name, and a spinner while loading.
+/// The project's initial in an accent square, its name, and a spinner while loading, else the
+/// refresh button (every planning file read again).
 class ProjectHeader extends StatelessWidget {
-  const ProjectHeader({super.key, required this.name, required this.loading});
+  const ProjectHeader({super.key, required this.name, required this.loading, this.onRefresh});
 
   final String name;
   final bool loading;
+  final VoidCallback? onRefresh;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -218,7 +224,13 @@ class ProjectHeader extends StatelessWidget {
         ),
         const SizedBox(width: 9),
         Expanded(child: Text(name.isEmpty ? 'Folio' : name, style: T.title, overflow: TextOverflow.ellipsis)),
-        if (loading) const Spinner(),
+        if (loading)
+          const Spinner()
+        else if (onRefresh != null)
+          Semantics(
+            container: true,
+            child: IconAction(icon: Icons.refresh, tooltip: 'Read every planning file again (r)', onPressed: onRefresh),
+          ),
       ],
     ),
   );

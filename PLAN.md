@@ -124,6 +124,7 @@ Global
 |                    | stop in front of the first (not each mode in it)        |
 | `/`                | filter the list (Tasks, Repos)                          |
 | `.`                | widen or narrow the detail panel (Tasks)                |
+| `r`                | Tasks: read every planning file again (the button by the project name too) |
 | `Shift`+wheel      | over a list: the cursor moves Settings' wheel step (5 rows by default) |
 | middle click       | over a list: the wheel steps the cursor one row (like Up / Down) or scrolls |
 | back button        | the previous place: a task link, a review, a mode switch, a markdown link |

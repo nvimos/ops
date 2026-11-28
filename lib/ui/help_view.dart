@@ -77,6 +77,7 @@ const keyTable = [
       ('Esc', 'close the detail panel'),
       ('.', 'widen or narrow the detail panel'),
       ('c  t  p', 'new task, cycle status, cycle priority'),
+      ('r', 'read every planning file again (also the button by the project name)'),
       ('Ctrl+K', 'command palette'),
       ('Shift+A', 'filter only this or all projects'),
     ],
