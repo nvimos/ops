@@ -389,6 +389,7 @@ class _Files extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       if (pr.conflictFiles.isNotEmpty) _ConflictGroup(files: pr.conflictFiles),
+      if (pr.conflictError case final err?) ConflictCheckFailed(error: err),
       Expanded(child: _tree()),
     ],
   );
@@ -414,6 +415,31 @@ class _Files extends StatelessWidget {
 }
 
 /// The files that would conflict when merged. Not selectable: the merge opens them in the conflict view.
+/// Where the Conflicts group goes when the check failed: its short text, Details for the full one.
+class ConflictCheckFailed extends StatelessWidget {
+  const ConflictCheckFailed({super.key, required this.error});
+
+  final String error;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+    child: Row(
+      children: [
+        const Icon(Icons.error_outline, size: 13, color: C.red),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text('Conflict check failed: ${shortError(error)}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
+        ),
+        Tooltip(
+          message: 'Show the full error of the conflict check',
+          child: SmallButton('details', onPressed: () => showErrorDetails(context, error)),
+        ),
+      ],
+    ),
+  );
+}
+
 class _ConflictGroup extends StatelessWidget {
   const _ConflictGroup({required this.files});
 

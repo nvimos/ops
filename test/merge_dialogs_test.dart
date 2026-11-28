@@ -9,6 +9,7 @@ import 'package:nvimos_poc/state/diff_prefs.dart';
 import 'package:nvimos_poc/state/merge_conflict.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/ui/merge_dialogs.dart';
+import 'package:nvimos_poc/ui/pr_view.dart' show ConflictCheckFailed;
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/tooltip_semantics.dart';
@@ -130,6 +131,18 @@ void main() {
     expect(find.textContaining('waits in C:/Temp/nvimos-ops/merge.r.feature'), findsOneWidget);
     expect(find.text('open'), findsOneWidget);
     expect(find.text('throw away'), findsOneWidget);
+    await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('a failed conflict check shows its short text, with details', (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(body: ConflictCheckFailed(error: 'nvimos: git merge-tree: fatal: refusing to merge unrelated histories')),
+      ),
+    );
+    expect(find.textContaining('Conflict check failed:'), findsOneWidget);
+    expect(find.text('details'), findsOneWidget);
     await expectTooltipsInSemantics(t);
   });
 

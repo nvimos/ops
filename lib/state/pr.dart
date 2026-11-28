@@ -35,10 +35,16 @@ class PrState extends ChangeNotifier {
   /// the file tree. Empty when the merge is clean or the check fails.
   List<String> conflictFiles = const [];
 
+  /// Why the conflict check failed (no such branch, a git error), or null: the group shows it, and
+  /// the lists stay as they are.
+  String? conflictError;
+
   Future<List<String>> _conflictsIfMerged(RepoBackend b, String base, String head) async {
     try {
+      conflictError = null;
       return await b.mergePreflight(base, head);
-    } catch (_) {
+    } catch (e) {
+      conflictError = '$e';
       return const [];
     }
   }
@@ -153,7 +159,9 @@ class PrState extends ChangeNotifier {
       }
       merged = base == null ? const {} : await _mergedInto(b, base!);
       if (gen != _gen) return;
-      // The files that would conflict if head were merged into base (read only; a hint, not an error).
+      // The files that would conflict if head were merged into base (read only; a failure is shown
+      // in the group, the lists stay).
+      conflictError = null;
       conflictFiles = base != null && head != null && base != head && narrowed == null
           ? await _conflictsIfMerged(b, base!, head!)
           : const [];

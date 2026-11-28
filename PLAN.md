@@ -958,6 +958,9 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
             runs as above; with one, nothing is merged and the conflict layout opens (see "merge conflict
             view" below); the same check runs again when the view opens, and a conflict that is gone
             merges as a plain merge with a note
+          - the same check runs on every load of the pair: the files that would conflict show above the
+            file tree as "Conflicts (n)", kept out of the tree; a check that fails (a git error) shows
+            "Conflict check failed" with its short text and Details there, and the lists stay as they are
           - done: a short note "Merged head into base" (or "no conflicts after all"); with a kept stash
             or a folder left behind, the note says that too; the lists refresh
           - stopped on a conflict: a note names the files and the merge worktree it waits in
