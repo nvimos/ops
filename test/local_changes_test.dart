@@ -99,7 +99,7 @@ void main() {
     expect(await git(repo, ['stash', 'list']), contains('before switching to other'));
   });
 
-  test('Pull request: a clean merge works locally; a conflicting merge is aborted and reported', () async {
+  test('Pull request: a clean merge works locally; a conflicting merge waits in its own worktree', () async {
     final repo = await makeRepo();
     await git(repo, ['checkout', '-q', '-b', 'feature']);
     await File('${repo.path}/f.txt').writeAsString('feature\n');
@@ -122,7 +122,7 @@ void main() {
     expect((await git(repo, ['log', '-1', '--format=%s'])).trim(), contains('Merge'));
     expect(await File('${repo.path}/f.txt').exists(), isTrue);
 
-    // a conflicting merge leaves the repository as it was
+    // a conflicting merge waits in a worktree of its own; the repository stays as it was
     await git(repo, ['checkout', '-q', '-b', 'clash', 'HEAD~1']);
     await File('${repo.path}/f.txt').writeAsString('clash\n');
     await git(repo, ['add', '.']);
@@ -132,9 +132,14 @@ void main() {
     pr.pick(base: 'main', head: 'clash');
     await until(() => !pr.loading && pr.diff != null && pr.head == 'clash');
     final clashed = await pr.merge();
-    expect(clashed.error, isNotNull);
-    expect(clashed.error, contains('conflict'));
+    final conflict = clashed.conflict;
+    expect(clashed.error, isNull, reason: clashed.error);
+    expect(conflict?.files, ['f.txt']);
+    if (conflict != null) addTearDown(() => Directory(conflict.path).exists().then((e) => e ? Directory(conflict.path).delete(recursive: true) : null));
+    expect(clashed.note, contains('waits in'));
     expect((await git(repo, ['rev-parse', 'HEAD'])).trim(), before);
-    expect((await git(repo, ['status', '--porcelain'])).trim(), isEmpty, reason: 'the merge was aborted');
+    expect((await git(repo, ['status', '--porcelain'])).trim(), isEmpty, reason: 'the main checkout is untouched');
+    expect(await pr.conflicts.abort(), isNull);
+    expect(Directory(conflict!.path).existsSync(), isFalse);
   });
 }
