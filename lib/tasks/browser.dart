@@ -6,6 +6,7 @@ import 'milestones.dart';
 import 'model.dart';
 import 'sorter.dart';
 import 'workspace.dart';
+import '../timing/ui_timing.dart';
 
 export 'milestones.dart' show openMilestone;
 
@@ -280,13 +281,17 @@ class TaskBrowser extends ChangeNotifier {
     return n.byLabel != null ? labelFilter == n.byLabel : labelFilter == null && statusFilter == n.status;
   }
 
+  /// A facet switch (a sidebar entry): `tasks.go` to the painted frame.
   void go(NavTarget n) {
+    final span = UiTiming.instance.span('tasks.go');
     view = n.view;
     if (n.view == TView.tasks) {
       statusFilter = n.byLabel != null ? null : n.status;
       labelFilter = n.byLabel;
     }
     notifyListeners();
+    span.markPainted();
+    span.end();
   }
 
   void showView(TView v) {
@@ -299,9 +304,13 @@ class TaskBrowser extends ChangeNotifier {
   /// Something outside changed what the rows show (e.g. the inbox was marked seen).
   void refresh() => notifyListeners();
 
+  /// A keystroke in the filter: `tasks.query` to the painted frame.
   void setQuery(String q) {
+    final span = UiTiming.instance.span('tasks.query');
     query = q;
     notifyListeners();
+    span.markPainted();
+    span.end();
   }
 
   void setGroupBy(String g) {

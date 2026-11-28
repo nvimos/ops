@@ -128,10 +128,12 @@ class Workspace extends ChangeNotifier {
     loading = true;
     _notify();
     try {
-      tracking = await _tracking(b);
-      final entries = await b.listFiles(dirs);
-      final wanted = entries.where((e) => e.path.endsWith('.md') || e.path.endsWith('.yml')).toList();
-      final texts = await b.readFiles([...wanted.map((e) => e.path), 'index.tsv']);
+      final (entries, texts) = await UiTiming.instance.time('tasks.load/read', () async {
+        tracking = await _tracking(b);
+        final entries = await b.listFiles(dirs);
+        final wanted = entries.where((e) => e.path.endsWith('.md') || e.path.endsWith('.yml')).toList();
+        return (entries, await b.readFiles([...wanted.map((e) => e.path), 'index.tsv']));
+      });
       if (gen != _gen) return;
       final fresh = {
         for (final t in texts)
@@ -145,8 +147,10 @@ class Workspace extends ChangeNotifier {
       _invalidate(fresh);
       _files = fresh;
       _rebuild();
-      branches = await b.branches();
-      await _countAhead();
+      await UiTiming.instance.time('tasks.load/git', () async {
+        branches = await b.branches();
+        await _countAhead();
+      });
       if (gen != _gen) return;
       error = null;
       loaded = true;
