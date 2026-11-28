@@ -23,6 +23,20 @@ class NvimEvent {
   String toString() => 'NvimEvent($domain#$seq $reason)';
 }
 
+/// Planning files that changed (a save, a write by another program, a pull), from the backend's
+/// file watcher. Paths are relative to the planning folder or absolute, forward slashes; a path may
+/// name a folder (moved or deleted as a whole). [all]: the watcher can't say what changed (it failed
+/// or restarted, the tracking folder moved), so everything is read again.
+class PlanningChange {
+  const PlanningChange(this.paths) : all = false;
+  const PlanningChange.all() : paths = const {}, all = true;
+  final Set<String> paths;
+  final bool all;
+
+  @override
+  String toString() => all ? 'PlanningChange(all)' : 'PlanningChange($paths)';
+}
+
 class StartDirs {
   StartDirs(Map<String, Object?> m) : source = str(m['source']), dirs = asList(m['dirs']).map(str).toList();
 
@@ -87,6 +101,10 @@ abstract interface class RepoBackend {
 
   Future<List<FileEntry>> listFiles(List<String> dirs);
   Future<List<FileText>> readFiles(List<String> paths);
+
+  /// The planning files that change, as the backend's watcher sees them (see [PlanningChange]):
+  /// the Tasks mode reads only those again. Broadcast; the watch starts with the first listener.
+  Stream<PlanningChange> get planningChanges;
   Future<void> setLines(String path, List<LineEdit> edits);
   Future<void> move(String from, String to);
   Future<void> create(String path, List<String> lines);

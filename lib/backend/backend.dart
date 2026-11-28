@@ -62,6 +62,22 @@ class NvimBackend implements RepoBackend, EditorSession {
       .where((e) => e.domain == 'windows' && e.reason != 'win_closed')
       .map((e) => Cursor(e.reason == 'snapshot' ? asMap(e.data['current']) : e.data));
 
+  /// The relay's planning watcher (`nvimos.domain.git`, libuv) sends its paths with the `git`
+  /// hint: reason `files` (relative to the planning folder) and `write` (a saved buffer, absolute).
+  /// A resync or a move to another repo may have lost some: everything.
+  @override
+  Stream<PlanningChange> get planningChanges =>
+      _events.stream.where((e) => e.domain == 'git').expand(planningOf);
+
+  /// The planning change a `git` event carries, if any. Public for tests.
+  static Iterable<PlanningChange> planningOf(NvimEvent e) {
+    if (e.reason == 'snapshot' || e.reason == 'repo') return const [PlanningChange.all()];
+    final why = asList(e.data['why']).map(str).toSet();
+    if (!why.contains('files') && !why.contains('write')) return const [];
+    final paths = asList(e.data['paths']).map(str).toSet();
+    return paths.isEmpty ? const [] : [PlanningChange(paths)];
+  }
+
   @override
   Future<void> get done => rpc.done;
 

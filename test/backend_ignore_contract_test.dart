@@ -162,6 +162,8 @@ class _FakeRemoteBackend implements RepoBackend {
   @override
   Stream<NvimEvent> get events => const Stream.empty();
   @override
+  Stream<PlanningChange> get planningChanges => const Stream.empty();
+  @override
   Future<void> get done => Completer<void>().future;
   @override
   Future<void> close() async {}

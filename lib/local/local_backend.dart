@@ -9,6 +9,7 @@ import 'files.dart';
 import 'git_repo.dart';
 import 'jobs.dart';
 import 'paths.dart';
+import 'planning_watcher.dart';
 import 'repo.dart';
 import 'repo_watcher.dart';
 import 'status.dart';
@@ -72,6 +73,7 @@ class LocalBackend implements RepoBackend {
     final w = _watcher = watcher ?? RepoWatcher(root);
     _watchSub = w.changes.listen((c) {
       if (_closed) return;
+      _planningFromRepo(c.paths);
       _events.add(NvimEvent('git', 'changed', ++_gitSeq, {
         'cwd': root,
         'root': root,
@@ -83,6 +85,64 @@ class LocalBackend implements RepoBackend {
     });
   }
 
+  // Planning watcher ----------------------------------------------------------------------------
+
+  late final _planning = StreamController<PlanningChange>.broadcast(onListen: () => unawaited(_watchPlanning()));
+  PlanningWatcher? _planningWatcher;
+  StreamSubscription<PlanningChange>? _planningSub;
+
+  /// The planning folder being watched; null while it is the repo itself (the repo watcher's paths
+  /// serve) or before the first listener.
+  String? _planningRoot;
+  bool _planningInRepo = false;
+
+  /// Makes the planning watcher; for tests.
+  PlanningWatcher Function(String root) makePlanningWatcher = PlanningWatcher.new;
+
+  /// The planning folders where `.nvimos` puts them (`../nvimos-meta`), watched on their own: the
+  /// repo watcher sees only this repo. In the repo itself, the repo watcher's paths serve.
+  @override
+  Stream<PlanningChange> get planningChanges => _planning.stream;
+
+  Future<void> _watchPlanning() async {
+    final t = await files.tracking();
+    if (_closed) return;
+    await _stopPlanning();
+    _planningInRepo = t.root.toLowerCase() == root.toLowerCase();
+    if (_planningInRepo) return;
+    _planningRoot = t.root;
+    final w = _planningWatcher = makePlanningWatcher(t.root);
+    _planningSub = w.changes.listen((c) {
+      if (!_closed) _planning.add(c);
+    });
+  }
+
+  Future<void> _stopPlanning() async {
+    await _planningSub?.cancel();
+    _planningSub = null;
+    await _planningWatcher?.close();
+    _planningWatcher = null;
+    _planningRoot = null;
+  }
+
+  /// Repo watcher paths: planning paths when the planning is in the repo; `.nvimos` edited moves
+  /// the planning folder, so the watch starts again and everything is read again.
+  void _planningFromRepo(Set<String> paths) {
+    if (!_planning.hasListener) return;
+    if (paths.contains('.nvimos')) {
+      unawaited(_watchPlanning().then((_) {
+        if (!_closed) _planning.add(const PlanningChange.all());
+      }));
+      return;
+    }
+    if (!_planningInRepo) return;
+    final mine = paths.where(PlanningWatcher.isPlanning).toSet();
+    if (mine.isNotEmpty) _planning.add(PlanningChange(mine));
+  }
+
+  /// The planning folder the watcher is on (null: none, or the repo itself). For tests.
+  String? get planningRoot => _planningRoot;
+
   @override
   Future<void> close() async {
     if (_closed) return;
@@ -90,6 +150,8 @@ class LocalBackend implements RepoBackend {
     await _watchSub?.cancel();
     await _watcher?.close();
     _watcher = null;
+    await _stopPlanning();
+    await _planning.close();
     _cancelJobs();
     await _events.close();
     if (!_done.isCompleted) _done.complete();
@@ -674,6 +736,11 @@ class LocalBackend implements RepoBackend {
         ? jobs
         : LocalJobs(root, onEvent: _onJob);
     this.root = root;
+    if (_planning.hasListener) {
+      unawaited(_watchPlanning().then((_) {
+        if (!_closed) _planning.add(const PlanningChange.all());
+      }));
+    }
     return root;
   }
 
