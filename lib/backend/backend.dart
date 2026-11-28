@@ -166,11 +166,28 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> checkout(String branch, {CheckoutHow? how}) => _git('checkout', [branch, if (how != null) how.name]);
   @override
-  Future<String> merge(String base, String head) async => str(await _git('merge', [base, head]));
+  Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse}) async =>
+      MergeOutcome.from(await _git('merge', [base, head, how.name]));
   @override
   Future<String> rebase(String base, String head) async => str(await _git('rebase', [base, head]));
   @override
+  Future<String> mergeRebase(String base, String head) async => str(await _lua('nvimos.merge', 'rebase', [base, head]));
+  @override
   Future<String> commit(String message) async => str(await _git('commit', [message]));
+
+  /// A relay without `merge.check` (older than the merge choices): nothing to ask, the merge itself
+  /// refuses a dirty folder as it always did.
+  @override
+  Future<MergeCheck> mergeCheck(String base, String head, [String? path]) async {
+    try {
+      return MergeCheck.from(asMap(await _lua('nvimos.merge', 'check', [base, head, path])));
+    } catch (_) {
+      return const MergeCheck();
+    }
+  }
+
+  @override
+  Future<void> openBufferInTab(int buf) => _lua('nvimos.merge', 'open_buffer', [buf]);
 
   @override
   Future<List<String>> mergePreflight(String base, String head) async =>
@@ -190,8 +207,8 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> mergeAdd(String path, String file) => _lua('nvimos.merge', 'add', [path, file]);
   @override
-  Future<String> mergeFinish(String base, String head, String path) async =>
-      str(await _lua('nvimos.merge', 'finish', [base, head, path]));
+  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async =>
+      MergeOutcome.from(await _lua('nvimos.merge', 'finish', [base, head, path, how.name]));
   @override
   Future<void> mergeAbort(String path) => _lua('nvimos.merge', 'abort', [path]);
 

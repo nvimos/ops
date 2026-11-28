@@ -8,6 +8,7 @@ import 'diff_parse.dart';
 import 'files.dart';
 import 'git_repo.dart';
 import 'jobs.dart';
+import 'merge_beside.dart';
 import 'paths.dart';
 import 'repo.dart';
 import 'repo_watcher.dart';
@@ -27,6 +28,12 @@ class LocalBackend implements RepoBackend {
   LocalJobs jobs;
 
   final ProcessRunner _runner;
+
+  /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/merge.<repo>.<branch>`); null: `%TEMP%`.
+  /// Tests set a folder of their own.
+  String? mergeTemp;
+
+  LocalMerge get _merges => LocalMerge(root, _runner, tempRoot: mergeTemp);
   final _events = StreamController<NvimEvent>.broadcast();
   final _done = Completer<void>();
   int _jobSeq = 0;
@@ -322,9 +329,6 @@ class LocalBackend implements RepoBackend {
     ],
   };
 
-  /// The conflict flow (a merge finished in a worktree of its own) stays with the Neovim backend.
-  Never _todo() => throw UnimplementedError('resolving merge conflicts needs the Neovim backend');
-
   @override
   Future<void> stage(String path) => repo.track([path]);
 
@@ -445,18 +449,20 @@ class LocalBackend implements RepoBackend {
   }
 
   @override
-  Future<String> merge(String base, String head) async {
-    if (await repo.currentBranch() != base) {
-      throw GitException('nvimos: $base is not the checked-out branch; merge works only on it');
-    }
-    try {
-      await _git(['merge', '--no-ff', '-m', "Merge branch '$head' into $base", head]);
-    } on GitException {
-      await _git(['merge', '--abort'], ok: {0, 128});
-      throw GitException('nvimos: the merge conflicts; finish it in the conflict view or the Neovim backend');
-    }
-    return (await _git(['rev-parse', 'HEAD'])).stdout.trim();
-  }
+  Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse}) =>
+      _merges.merge(base, head, how);
+
+  /// Beside the checkout; a head checked out here is rebased in place ([rebase]).
+  @override
+  Future<String> mergeRebase(String base, String head) async =>
+      await repo.currentBranch() == head ? rebase(base, head) : _merges.rebase(base, head);
+
+  @override
+  Future<MergeCheck> mergeCheck(String base, String head, [String? path]) => _merges.check(base, head, path);
+
+  /// No editor here, so no buffer is ever unsaved: nothing to show.
+  @override
+  Future<void> openBufferInTab(int buf) async {}
 
   @override
   Future<String> rebase(String base, String head) async {
@@ -481,29 +487,30 @@ class LocalBackend implements RepoBackend {
   }
 
   @override
-  Future<List<String>> mergePreflight(String base, String head) async =>
-      const []; // no conflict flow here: a conflicting merge is aborted and reported by [merge]
+  Future<List<String>> mergePreflight(String base, String head) => _merges.preflight(base, head);
 
   @override
-  Future<MergeStart> mergeStart(String base, String head) async => _todo();
+  Future<MergeStart> mergeStart(String base, String head) => _merges.start(base, head);
 
   @override
-  Future<List<String>> mergeUnmerged(String path) async => _todo();
+  Future<List<String>> mergeUnmerged(String path) => _merges.unmerged(path);
 
   @override
-  Future<List<ConflictHunk>> mergeHunks(String path, String file) async => _todo();
+  Future<List<ConflictHunk>> mergeHunks(String path, String file) async => _merges.hunks(path, file);
 
   @override
-  Future<void> mergePick(String path, String file, int index, String side) async => _todo();
+  Future<void> mergePick(String path, String file, int index, String side) async =>
+      _merges.pick(path, file, index, side);
 
   @override
-  Future<void> mergeAdd(String path, String file) async => _todo();
+  Future<void> mergeAdd(String path, String file) => _merges.add(path, file);
 
   @override
-  Future<String> mergeFinish(String base, String head, String path) async => _todo();
+  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
+      _merges.finish(base, head, path, how);
 
   @override
-  Future<void> mergeAbort(String path) async => _todo();
+  Future<void> mergeAbort(String path) => _merges.abort(path);
 
   // Files (Tasks mode) ------------------------------------------------------------------------
 

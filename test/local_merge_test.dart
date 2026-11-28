@@ -1,0 +1,193 @@
+// Merging beside the checkout in the local backend (lib/local/merge_beside.dart): the same cases as
+// the relay's test_14_merge.lua.
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:nvimos_poc/backend/models.dart';
+import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/local/git_repo.dart';
+import 'package:nvimos_poc/local/local_backend.dart';
+
+import 'support/local_temp_repo.dart';
+import 'support/temp_dirs.dart';
+
+const _b = 'b1\nb2\nb3\nb4\nb5\n';
+
+void main() {
+  late TempRepo temp;
+  late LocalBackend backend;
+
+  Future<String> sha(String rev) async => (await temp.git(['rev-parse', rev])).stdout.toString().trim();
+  String read(String f) => File('${temp.path}/$f').readAsStringSync();
+
+  Future<void> commitAll(String msg) async {
+    await temp.git(['add', '.']);
+    await temp.git(['commit', '-q', '-m', msg]);
+  }
+
+  // A clean merge onto the checked-out main: feature changes line 1 of b.txt and adds c.txt. My
+  // edits: a.txt (not merged) and b.txt at [line] (1: feature's line, 5: another one).
+  Future<void> editing(int? line) async {
+    await temp.write('b.txt', _b);
+    await commitAll('five lines');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.write('b.txt', _b.replaceFirst('b1', 'feature'));
+    await temp.write('c.txt', 'new\n');
+    await commitAll('feature work');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('a.txt', 'my a\n');
+    if (line != null) await temp.write('b.txt', _b.replaceFirst('b$line', 'mine'));
+  }
+
+  // main and feature both change b.txt: a conflict.
+  Future<void> conflicting() async {
+    await temp.write('b.txt', 'bee\n');
+    await commitAll('b');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.write('b.txt', 'feature\n');
+    await temp.write('c.txt', 'new\n');
+    await commitAll('feature work');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('b.txt', 'main\n');
+    await commitAll('main work');
+  }
+
+  setUp(() async {
+    temp = await TempRepo.make();
+    await temp.write('a.txt', 'one\n');
+    await commitAll('a');
+    backend = await LocalBackend.open(temp.path);
+    backend.mergeTemp = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_merge_')).path;
+    addTearDown(backend.close);
+  });
+
+  test('check names the merged files I am editing; another branch checked out is not here', () async {
+    await editing(5);
+    final c = await backend.mergeCheck('main', 'feature');
+    expect(c.here, isTrue);
+    expect(c.files, ['b.txt']);
+    expect(c.unsaved, isEmpty);
+    await temp.git(['checkout', '-q', '-b', 'mine']);
+    expect((await backend.mergeCheck('main', 'feature')).here, isFalse);
+  });
+
+  test('an edit in a merged file refuses by default; nothing moves', () async {
+    await editing(5);
+    final before = await sha('main');
+    await expectLater(backend.merge('main', 'feature'), throwsA(isA<GitException>().having((e) => e.message, 'message', contains('uncommitted changes in b.txt'))));
+    expect(await sha('main'), before);
+  });
+
+  test('stash, apply, pop keeps my edit on top and drops the stash; an unrelated edit stays', () async {
+    await editing(5);
+    final r = await backend.merge('main', 'feature', how: MergeHow.stash);
+    expect(r.commit, await sha('main'));
+    expect(r.stash, 'dropped');
+    expect(read('b.txt'), 'feature\nb2\nb3\nb4\nmine\n');
+    expect(read('a.txt'), 'my a\n');
+    expect(read('c.txt'), 'new\n');
+    expect((await temp.git(['stash', 'list'])).stdout.toString().trim(), isEmpty);
+  });
+
+  test('stash, apply, pop on the same line leaves markers and keeps the stash', () async {
+    await editing(1);
+    final r = await backend.merge('main', 'feature', how: MergeHow.stash);
+    expect(r.stash, 'kept');
+    expect(read('b.txt'), contains('<<<<<<<'));
+    expect((await temp.git(['stash', 'list'])).stdout.toString(), contains('ops: merge feature'));
+  });
+
+  test('discard throws my edit in a merged file away; behind moves main only', () async {
+    await editing(5);
+    await backend.merge('main', 'feature', how: MergeHow.discard);
+    expect(read('b.txt'), _b.replaceFirst('b1', 'feature'));
+    expect(read('a.txt'), 'my a\n');
+
+    await temp.git(['reset', '-q', '--hard', 'main~1']);
+    await temp.write('b.txt', _b.replaceFirst('b5', 'mine'));
+    final r = await backend.merge('main', 'feature', how: MergeHow.behind);
+    expect(r.behind, isTrue);
+    expect(r.commit, await sha('main'));
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+    expect(File('${temp.path}/c.txt').existsSync(), isFalse);
+  });
+
+  test('a merge into a base that is not checked out moves only the branch', () async {
+    await editing(null);
+    await temp.git(['checkout', '-q', '-b', 'mine']);
+    final r = await backend.merge('main', 'feature');
+    expect(r.commit, await sha('main'));
+    expect(read('a.txt'), 'my a\n');
+    expect(File('${temp.path}/c.txt').existsSync(), isFalse);
+  });
+
+  test('a conflict waits in its worktree: hunks, pick, add, then finish brings the folder forward', () async {
+    await conflicting();
+    expect(await backend.mergePreflight('main', 'feature'), ['b.txt']);
+    final s = await backend.mergeStart('main', 'feature');
+    expect(s.files, ['b.txt']);
+    expect(read('b.txt'), 'main\n');
+    final hunks = await backend.mergeHunks(s.path, 'b.txt');
+    expect(hunks.single.ours, ['main']);
+    expect(hunks.single.theirs, ['feature']);
+    await expectLater(backend.mergeAdd(s.path, 'b.txt'), throwsA(isA<GitException>()));
+    await backend.mergePick(s.path, 'b.txt', 0, 'theirs');
+    await backend.mergeAdd(s.path, 'b.txt');
+    expect(await backend.mergeUnmerged(s.path), isEmpty);
+    await temp.write('a.txt', 'my edit\n');
+    final r = await backend.mergeFinish('main', 'feature', s.path);
+    expect(r.commit, await sha('main'));
+    expect((read('b.txt'), read('c.txt'), read('a.txt')), ('feature\n', 'new\n', 'my edit\n'));
+    expect(Directory(s.path).existsSync(), isFalse);
+  });
+
+  test('finish refuses when base moved meanwhile, and keeps the worktree; abort removes it', () async {
+    await conflicting();
+    await temp.git(['checkout', '-q', '-b', 'mine', 'main~1']);
+    final s = await backend.mergeStart('main', 'feature');
+    await backend.mergePick(s.path, 'b.txt', 0, 'theirs');
+    await backend.mergeAdd(s.path, 'b.txt');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('a.txt', 'agent fix\n');
+    await commitAll('agent fix');
+    final moved = await sha('main');
+    await temp.git(['checkout', '-q', 'mine']);
+    await expectLater(
+      backend.mergeFinish('main', 'feature', s.path),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', contains('base moved during the merge'))),
+    );
+    expect(await sha('main'), moved);
+    expect(Directory(s.path).existsSync(), isTrue);
+    await backend.mergeAbort(s.path);
+    expect(Directory(s.path).existsSync(), isFalse);
+  });
+
+  test('mergeRebase puts head on the moved base beside the checkout; the merge is then a fast-forward', () async {
+    await editing(null);
+    await temp.write('d.txt', 'agent fix\n');
+    await temp.git(['add', 'd.txt']);
+    await temp.git(['commit', '-q', '-m', 'agent fix']);
+    final next = await backend.mergeRebase('main', 'feature');
+    expect(next, await sha('feature'));
+    expect(await sha('feature~1'), await sha('main'));
+    expect(read('a.txt'), 'my a\n');
+    expect(await backend.mergeRebase('main', 'feature'), RepoBackend.upToDate);
+    expect((await backend.merge('main', 'feature')).commit, next);
+    expect(read('c.txt'), 'new\n');
+  });
+
+  test('a conflicting rebase is undone and names the files', () async {
+    await conflicting();
+    final before = await sha('feature');
+    await expectLater(
+      backend.mergeRebase('main', 'feature'),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', contains('rebase conflict in b.txt'))),
+    );
+    expect(await sha('feature'), before);
+  });
+
+  test('the outcome of an old relay (a bare sha) reads as a plain merge', () {
+    final o = MergeOutcome.from('abc');
+    expect((o.commit, o.stash, o.behind), ('abc', null, false));
+  });
+}

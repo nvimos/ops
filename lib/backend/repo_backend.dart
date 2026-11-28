@@ -11,6 +11,22 @@ enum CheckoutHow {
   force,
 }
 
+/// What a merge does with my uncommitted changes in the files it changes, when base is checked out
+/// in the main checkout and the folder is brought forward with it. The names go over the wire.
+enum MergeHow {
+  /// Nothing happens; the merge is not saved.
+  refuse,
+
+  /// Stash them, bring the folder forward, apply the stash on top (kept when it clashes).
+  stash,
+
+  /// Throw them away, then bring the folder forward.
+  discard,
+
+  /// Move base only; the folder stays where it was.
+  behind,
+}
+
 /// An event from a backend, in seq order per domain. A resync shows up as reason 'snapshot' with
 /// the domain's full snapshot in [data].
 class NvimEvent {
@@ -65,13 +81,26 @@ abstract interface class RepoBackend {
   /// Switch branches. With changes in the way, [how] says what to do with them (see [CheckoutHow]).
   Future<void> checkout(String branch, {CheckoutHow? how});
 
-  /// Merge [head] into the local branch [base] with a merge commit; returns the new HEAD's sha.
-  Future<String> merge(String base, String head);
+  /// Merge [head] into the local branch [base] with a merge commit. With base checked out here and
+  /// changes in the folder, it is merged beside them and the folder brought forward; [how] says
+  /// what happens to my changes in the files the merge changes (see [MergeHow]).
+  Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse});
 
   /// Rebase the local branch [head] onto [base]; returns the new HEAD's sha, or [upToDate] when
   /// there was nothing to do.
   Future<String> rebase(String base, String head);
+
+  /// Rebase [head] onto [base] without checking it out (a worktree of its own), for a merge whose
+  /// base moved meanwhile; returns the new head's sha, or [upToDate].
+  Future<String> mergeRebase(String base, String head);
   Future<String> commit(String message);
+
+  /// What merging [head] into [base] would run into in the main checkout; with [path], the merge
+  /// waiting in that merge worktree.
+  Future<MergeCheck> mergeCheck(String base, String head, [String? path]);
+
+  /// Show an editor buffer in a new tab (the unsaved buffer a merge refused on).
+  Future<void> openBufferInTab(int buf);
 
   /// Merges with conflicts, finished in a worktree of their own. Indexes are 0-based here.
   Future<List<String>> mergePreflight(String base, String head);
@@ -80,7 +109,7 @@ abstract interface class RepoBackend {
   Future<List<ConflictHunk>> mergeHunks(String path, String file);
   Future<void> mergePick(String path, String file, int index, String side);
   Future<void> mergeAdd(String path, String file);
-  Future<String> mergeFinish(String base, String head, String path);
+  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse});
   Future<void> mergeAbort(String path);
 
   // Files (Tasks mode) ------------------------------------------------------------------------

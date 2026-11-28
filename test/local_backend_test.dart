@@ -134,7 +134,7 @@ void main() {
     await temp.git(['checkout', '-q', 'main']);
 
     final merged = await backend.merge('main', 'feature');
-    expect(merged, hasLength(40));
+    expect(merged.commit, hasLength(40));
     expect(await File('${temp.path}/b.txt').readAsString(), 'b\n');
   });
 
@@ -297,14 +297,6 @@ void main() {
     expect(await backend.pluginRoot(), isNull);
   });
 
-  test('the conflict flow stays with Neovim: no preflight conflicts, no merge worktree', () async {
-    final temp = await TempRepo.make();
-    final backend = await LocalBackend.open(temp.path);
-    addTearDown(backend.close);
-
-    expect(await backend.mergePreflight('main', 'main'), isEmpty, reason: 'merge itself aborts and reports');
-    await expectLater(backend.mergeStart('main', 'main'), throwsUnimplementedError);
-  });
 }
 
 String _sha(ProcessResult result) => result.stdout.toString().trim();
