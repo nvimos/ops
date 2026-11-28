@@ -17,7 +17,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release test test-fast analyze icon nvim timings measure configure release-configure snappy snappy-app snappy-baseline snapshot
+.PHONY: help run live build dev single release test test-fast analyze pdf-check icon nvim timings measure configure release-configure snappy snappy-app snappy-baseline snapshot
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -86,6 +86,11 @@ test-fast: ## all tests, stop at the first failure
 
 analyze: ## static analysis
 	$(flutter) analyze
+
+# The release workflow's PDF check: PDF on (PDFium builds, slow), the sample's pages drawn in the
+# Windows app (a window opens), PDF off again, also on a failure.
+pdf-check: ## PDF build draws the sample's pages
+	pwsh -NoProfile -File tool/pdf_check.ps1 -Flutter "$(flutter)"
 
 ##@ timing
 

@@ -82,9 +82,31 @@ jobs:
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
 
+  # The PDF build must draw pages before a release ships with it (OpenSpec change ops-pdf-preview):
+  # PDF on (pdfrx builds PDFium), then integration_test/pdf_preview_test.dart in the Windows app
+  # renders the three pages of test/fixtures/sample.pdf. Only when a release is due: everyday test
+  # runs keep PDF off. A failure means no release.
+  pdf:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: PDF on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on
+      - name: the sample's pages drawn
+        run: flutter test integration_test/pdf_preview_test.dart -d windows
+
   # 3. Build the ordinary zip first, then the single-file exe from the same Release folder.
   build:
-    needs: [check, test]
+    needs: [check, test, pdf]
     if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
