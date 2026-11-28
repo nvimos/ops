@@ -196,6 +196,19 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     header and every row rebuilt (about 4,400 elements) to move one highlight
   - the detail panel keyed by the task's path: every move threw it away and built 950-1,180
     elements anew
+- Tasks facet switches with a filter typed, 2026-11-28 (OpenSpec change
+  `ops-tasks-incremental-reload`): the switch only filtered what was in memory; the time went into
+  reloads around it. Every relevant git hint, and every hint without paths (focus, gitsigns, an
+  index change), re-read all ~717 planning files (`tasks.load` p95 38 s), and in local mode nothing
+  watched the planning folder outside the repo at all
+  - the planning is read file by file from `RepoBackend.planningChanges`; a git hint refreshes
+    branches and ahead counts and runs the stat check; a full load only on opening, a watcher
+    `all` and `r`
+  - `make timings filter=tasks` shows `tasks.load` (with `/read` and `/git`), `tasks.loadPaths`,
+    `tasks.git`, `tasks.statCheck`, `tasks.go` and `tasks.query` (`/paint` each)
+  - a test drives the local backend for it (`test/workspace_reload_test.dart`): the untouched
+    `Task` objects stay `identical`, `tasks.load` doesn't move; the snappy test switches facets
+    with a query typed and fails if that reads or parses a file
 - How this project applies the general rules (_For future Flutter projects_, at the end)
   - model objects are replaced, never edited (the workspace makes a new `Task` / `Change` per
     parse), so what is parsed out of one is a `late final` field, computed once; a new derived

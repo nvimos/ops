@@ -31,6 +31,9 @@ class Task {
   late final List<String> labels = List.unmodifiable(front.list('labels'));
   late final List<String> dependencies = List.unmodifiable(front.list('dependencies'));
 
+  /// What the filter matches, lowercased once: id, title and labels.
+  late final String searchText = '$id $title ${labels.join(' ')}'.toLowerCase();
+
   /// Backlog.md's `milestone:`, the milestone the task is planned for; empty when none.
   String get milestone => front.str('milestone').trim();
 
@@ -150,6 +153,9 @@ class Change {
   // Never edited, replaced (see Task): parsed once.
 
   late final String title = proposal?.sections.where((s) => s.level == 1).firstOrNull?.title ?? id;
+
+  /// What the filter matches, lowercased once: id and title.
+  late final String searchText = '$id $title'.toLowerCase();
 
   /// The proposal's `Status: X (backlog TASK-n)` line.
   late final int statusLine = proposal?.lines.indexWhere((l) => l.startsWith('Status:')) ?? -1;

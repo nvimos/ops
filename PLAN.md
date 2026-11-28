@@ -389,8 +389,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
 - `tasks/`: the Tasks mode's data, pure Dart
   - `parse.dart`, `markdown.dart`, `model.dart`: Backlog.md tasks, OpenSpec changes,
     living specs, legacy notes, milestones
-  - `workspace.dart`: loads the planning files through the backend, links them,
-    reloads on git hints, filters them by project
+  - `workspace.dart`: loads the planning files through the backend, links them, keeps them in
+    memory and reads again only the files the planning watcher names, filters them by project
   - `sorter.dart`: the sorting modes and direction of a list (the buttons are `SortButtons` in `ui/tasks/tasks_nav.dart`)
   - `edits.dart`: line-level edits that refuse to apply if the file changed meanwhile; the checkbox
     mark cycle (open, x, ., ~, n) of the Neovim tilde plugin
@@ -1203,7 +1203,17 @@ keyboard J/K/Enter/Esc/C and /.
   (YAML header, sections, checklists), OpenSpec change (proposal, tasks.md Build/Verify, design,
   spec deltas split on ADDED/MODIFIED/REMOVED/RENAMED), living spec, legacy notes, `index.tsv`.
 - `tasks/workspace.dart`: loads the `backlog/`, `openspec/` and `legacy/` files through the
-  backend's `files.*` (unsaved Neovim edits show too), links tasks and changes, reloads on git hints.
+  backend's `files.*` (unsaved Neovim edits show too), links tasks and changes, and keeps them in
+  memory (OpenSpec change `ops-tasks-incremental-reload`)
+  - the backend's planning watcher names the files that changed (`RepoBackend.planningChanges`):
+    the local backend's `PlanningWatcher` on the planning folder `.nvimos` names (outside the repo
+    too), the relay's libuv watcher for Neovim; only those files are read and parsed again
+  - an index or ref change reads no planning file: it refreshes the branches and the commits-ahead
+    counts and runs the stat check, which reads only files whose mtime moved (a lost watcher
+    event); the stat check also runs every 5 minutes
+  - a full load on opening a repo or connecting, a moved tracking folder, a watcher that can't say
+    what changed, and `r` or the refresh button by the project name
+  - a facet switch or a filter keystroke filters what is in memory and reads no file
 - Changes and tasks: a change starts on its own, not from a task
   - a new change's proposal names no task; its Status line is just `Status: To Do`
   - a change can spawn tasks, and each names its change (`Change:`); the link goes from task to change

@@ -200,6 +200,9 @@ class TaskBrowser extends ChangeNotifier {
   String? labelFilter;
   String groupBy = 'status';
   String query = '';
+
+  /// [query] lowercased, once per keystroke rather than once per item.
+  String _q = '';
   /// Task id (String), ChangeKey, LegacyKey, SpecKey or MilestoneKey; setting it notifies [selection].
   Object? get selected => selection.value;
   set selected(Object? key) => selection.value = key;
@@ -308,6 +311,7 @@ class TaskBrowser extends ChangeNotifier {
   void setQuery(String q) {
     final span = UiTiming.instance.span('tasks.query');
     query = q;
+    _q = q.toLowerCase();
     notifyListeners();
     span.markPainted();
     span.end();
@@ -395,7 +399,10 @@ class TaskBrowser extends ChangeNotifier {
 
   static bool isOpen(Task t) => !t.archived && t.status != 'Done' && t.status != 'Dropped';
 
-  bool _matches(String text) => query.isEmpty || text.toLowerCase().contains(query.toLowerCase());
+  bool _matches(String text) => _q.isEmpty || text.toLowerCase().contains(_q);
+
+  /// [_matches] for text that is lowercased already (`Task.searchText`, `Change.searchText`).
+  bool _matchesLower(String lower) => _q.isEmpty || lower.contains(_q);
 
   List<Task> get visibleTasks {
     _byHint = creationSuspicious;
@@ -406,7 +413,7 @@ class TaskBrowser extends ChangeNotifier {
     if (labelFilter != null && !t.labels.contains(labelFilter)) return false;
     if (statusFilter == 'open' && !isOpen(t)) return false;
     if (statusFilter != null && statusFilter != 'open' && t.status != statusFilter) return false;
-    return _matches('${t.id} ${t.title} ${t.labels.join(' ')}');
+    return _matchesLower(t.searchText);
   });
 
   /// The list's rows for the current view, filters and sort; cached (see above).
@@ -507,7 +514,7 @@ class TaskBrowser extends ChangeNotifier {
   ];
 
   List<ListRow> _changeRows() {
-    final list = changeSort.sorted(ws.changes.where((c) => _matches('${c.id} ${c.title}')));
+    final list = changeSort.sorted(ws.changes.where((c) => _matchesLower(c.searchText)));
     return grouped(['Active', 'Draft', 'Completed'], groupBy_(list, (c) => [c.stage]), (c) => ChangeKey(c.dir));
   }
 

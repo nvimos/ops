@@ -226,6 +226,26 @@ void main() {
           '  move ${fmt(p50)} ms ${'$mostMove'.padLeft(5)}  click ${fmt(clicked.ms)} ms ${'${clicked.built}'.padLeft(5)}'
           '  detail ${fmt(detail.ms)} ms ${'${detail.built}'.padLeft(5)}');
     }
+    // Facet switches with a query typed (OpenSpec change ops-tasks-incremental-reload): the switch
+    // filters what is in memory; it reads no file, parses nothing, starts no load.
+    where = 'query';
+    await t.enterText(find.descendant(of: find.byType(TaskListHeader), matching: find.byType(EditableText)), 'ops');
+    await t.pump(const Duration(milliseconds: 300));
+    final count = UiTiming.instance.samples;
+    int n(String name) => count[name]?.length ?? 0;
+    for (final view in ['Open tasks', 'In Progress', 'All tasks', 'Inbox', 'Changes']) {
+      final entry = find.byWidgetPredicate((w) => w is NavItem && w.label == view);
+      if (entry.evaluate().isEmpty) continue;
+      where = '$view switch, query';
+      final (loads, parses, partial) = (n('tasks.load'), n('tasks.rebuild'), n('tasks.loadPaths'));
+      final st = await step(() => t.tap(entry.first));
+      check('$view, query', 'switch', st);
+      if (n('tasks.load') != loads || n('tasks.loadPaths') != partial) failures.add('$view switch with a query read files');
+      if (n('tasks.rebuild') != parses) failures.add('$view switch with a query parsed files');
+      table.add('${'$view, q'.padRight(12)} ${'${b.rows().where((r) => !r.isHeader).length}'.padLeft(4)}'
+          '  switch ${fmt(st.ms)} ms ${'${st.built}'.padLeft(5)}');
+    }
+
     // ignore: avoid_print
     print('snappy, ${fixture.source}, ${ws.tasks.length} tasks; ms and widgets built per interaction '
         '(move: p50 ms, most widgets)\n${table.join('\n')}'
