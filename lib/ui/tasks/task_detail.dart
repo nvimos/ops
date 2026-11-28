@@ -42,7 +42,8 @@ String priorityLabel(String p) => p.isEmpty ? 'No priority' : p[0].toUpperCase()
 ///
 /// Not keyed by the task in the view: the next task updates these elements in place. So the parts
 /// are keyed by what they are (a section by its title), a same section of the next task reuses its
-/// elements, and the state that belongs to one task (the folded original notes) is keyed by it.
+/// elements, and the state that belongs to one task (the folded original notes, a check row) is
+/// keyed by the file and, for a row, its line.
 class TaskDetail extends StatelessWidget {
   const TaskDetail({super.key, required this.task, required this.ws, required this.actions, this.scroll});
 
@@ -87,8 +88,11 @@ class TaskDetail extends StatelessWidget {
     final t = task;
     return [
       if (t.description.isNotEmpty)
-        DetailSection('Description', Blocks(t.description, onTask: actions.openTask, onCheck: _check),
-            key: const ValueKey('section Description')),
+        DetailSection(
+          'Description',
+          Blocks(t.description, onTask: actions.openTask, onCheck: _check, owner: t.path),
+          key: const ValueKey('section Description'),
+        ),
       for (final (title, checks) in [
         ('Acceptance criteria', t.acceptance),
         ('Verify', t.verify),
@@ -101,10 +105,14 @@ class TaskDetail extends StatelessWidget {
             checks: checks,
             onCheck: _check,
             onTask: actions.openTask,
+            owner: t.path,
           ),
       for (final s in t.otherSections)
-        DetailSection(s.title, Blocks(blocksIn(t.lines, s.start + 1, s.end), onTask: actions.openTask, onCheck: _check),
-            key: ValueKey('section ${s.title}')),
+        DetailSection(
+          s.title,
+          Blocks(blocksIn(t.lines, s.start + 1, s.end), onTask: actions.openTask, onCheck: _check, owner: t.path),
+          key: ValueKey('section ${s.title}'),
+        ),
       if (t.originalNotes.isNotEmpty) _OriginalNotes(t.originalNotes, key: ValueKey('notes ${t.path}')),
     ];
   }

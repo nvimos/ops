@@ -88,11 +88,15 @@ class RichLine extends StatelessWidget {
 
 /// Section body blocks as typed widgets: paragraphs, bullets, checks, code, sub-headings.
 class Blocks extends StatelessWidget {
-  const Blocks(this.blocks, {super.key, this.onTask, this.onCheck});
+  const Blocks(this.blocks, {super.key, this.onTask, this.onCheck, this.owner});
 
   final List<Block> blocks;
   final void Function(String id)? onTask;
   final void Function(Check c, bool cycle)? onCheck;
+
+  /// The file these blocks were read from. A check row is keyed by it and its line, so a panel that
+  /// updates in place cannot keep the previous file's row state.
+  final String? owner;
 
   @override
   Widget build(BuildContext context) {
@@ -120,6 +124,7 @@ class Blocks extends StatelessWidget {
                 ),
               ),
               CheckBlock(:final check) => CheckRow(
+                key: owner == null ? null : ValueKey('$owner:${check.line}'),
                 check,
                 onCheck: onCheck == null ? null : (cycle) => onCheck!(check, cycle),
                 onTask: onTask,
