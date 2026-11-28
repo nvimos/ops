@@ -347,6 +347,13 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
       that failed halfway leaves PDF on: `make configure pdf=off`
     - a new build option goes into `release_config`, the workflow's configure step and the table of
       `tool/configure.ps1`
+    - the release workflow checks the PDF build before it builds (OpenSpec change
+      `ops-pdf-preview`, 2026-11-28): its `pdf` job configures PDF on and runs
+      `integration_test/pdf_preview_test.dart` (`flutter test -d windows`), which draws the three
+      pages of `test/fixtures/sample.pdf` (written by `tool/sample_pdf.dart`); a failure means no
+      release that week. It runs only before a release, not on every push
+      - by hand: `make pdf-check` (PDF on, the test, PDF off again even on a failure); on GitHub
+        `gh workflow run release.yml -f pdf_only=true` runs only that job, no release
   - the checkout stays on PDF off; don't switch it on for a build or a test run
   - `pubspec.yaml` points at the off stub (a fresh clone builds without PDFium)
   - while PDF is on, `pubspec.lock` shows as modified; commit the lock from the off state

@@ -1454,6 +1454,10 @@ keyboard J/K/Enter/Esc/C and /.
   - 2 to 1000, 5 until chosen; a number out of the range is said under the field and not saved
 - PREVIEW: whether the Add and Ignore preview draws a PDF's first pages (off: a note and an Open
   button)
+  - PDF pages are drawn only in the release builds (`make single`, `make release`, the release
+    workflow); everyday builds show the note
+  - a release is built only after a CI check draws the pages of a sample PDF in the PDF build
+    (OpenSpec change `ops-pdf-preview`)
 - CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 5,
   see Repos); it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the

@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '17 13 * * 3' # wednesday just before 1337 o'clock
   workflow_dispatch:
+    inputs:
+      pdf_only:
+        description: only the PDF check (no tests, no build, no release)
+        type: boolean
+        default: false
 
 permissions:
   contents: write # create the release and its tag
@@ -23,9 +28,15 @@ jobs:
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
+          PDF_ONLY: ${{ inputs.pdf_only }}
         run: |
           today=$(date -u +%F)
           version="v$today"
+          if [ "$PDF_ONLY" = "true" ]; then
+            echo "pdf_only: only the PDF check runs"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "release $version already exists; nothing to do"
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -50,6 +61,7 @@ jobs:
 
   # 2. The tests must pass before anything gets built.
   test:
+    if: ${{ !inputs.pdf_only }}
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -85,10 +97,11 @@ jobs:
   # The PDF build must draw pages before a release ships with it (OpenSpec change ops-pdf-preview):
   # PDF on (pdfrx builds PDFium), then integration_test/pdf_preview_test.dart in the Windows app
   # renders the three pages of test/fixtures/sample.pdf. Only when a release is due: everyday test
-  # runs keep PDF off. A failure means no release.
+  # runs keep PDF off. A failure means no release. A manual run with pdf_only runs only this job
+  # (gh workflow run release.yml -f pdf_only=true).
   pdf:
     needs: check
-    if: needs.check.outputs.build == 'true'
+    if: needs.check.outputs.build == 'true' || inputs.pdf_only
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
