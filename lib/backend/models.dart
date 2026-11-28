@@ -125,6 +125,45 @@ class PrDiff {
   final List<DiffFile> files;
 }
 
+/// A commit of the History graph: its parents (first parent first) and git's decorations at it
+/// (`main`, `origin/main`, `tag: v1`).
+class GraphCommit {
+  GraphCommit(Map<String, Object?> m)
+    : sha = str(m['sha']),
+      parents = asList(m['parents']).map(str).where((p) => p.isNotEmpty).toList(),
+      author = str(m['author']),
+      date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
+      subject = str(m['subject']),
+      refs = asList(m['refs']).map(str).where((r) => r.isNotEmpty).toList();
+  final String sha, author, subject;
+  final List<String> parents, refs;
+  final DateTime date;
+
+  String get short => shortSha(sha);
+}
+
+/// The first 7 characters of a hash, as git abbreviates it.
+String shortSha(String sha) => sha.length > 7 ? sha.substring(0, 7) : sha;
+
+/// One commit in full, for the History detail: [files] against the first parent (what a merge
+/// brought in), or the empty tree for a root commit.
+class CommitInfo {
+  CommitInfo(Map<String, Object?> m)
+    : sha = str(m['sha']),
+      parents = asList(m['parents']).map(str).where((p) => p.isNotEmpty).toList(),
+      author = str(m['author']),
+      email = str(m['email']),
+      date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
+      committer = str(m['committer']),
+      committerDate = DateTime.fromMillisecondsSinceEpoch(intOr(m['committer_date']) * 1000),
+      message = str(m['message']),
+      files = asList(m['files']).map((e) => DiffFile(asMap(e))).toList();
+  final String sha, author, email, committer, message;
+  final List<String> parents;
+  final DateTime date, committerDate;
+  final List<DiffFile> files;
+}
+
 class StatusFile {
   StatusFile(Map<String, Object?> m)
     : path = str(m['path']),

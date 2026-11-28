@@ -215,6 +215,38 @@ void main() {
     expect(await backend.merged('main'), {'old'});
   });
 
+  test('graph lists the branches commits with parents and refs; commitInfo has message and files', () async {
+    final temp = await TempRepo.make();
+    Future<void> commit(String file, String text) async {
+      await temp.write(file, text);
+      await temp.git(['add', file]);
+      await temp.git(['commit', '-q', '-m', text.trim()]);
+    }
+
+    await commit('a.txt', 'one\n');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await commit('b.txt', 'two\n');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.git(['tag', 'v1']);
+
+    final backend = await LocalBackend.open(temp.path);
+    addTearDown(backend.close);
+    final g = await backend.graph();
+    expect(g.take(2).map((c) => c.subject), ['two', 'one']); // then TempRepo's first commit
+    expect(g[0].refs, ['feature']);
+    expect(g[1].refs, containsAll(['main', 'tag: v1']));
+    expect(g[0].parents, [g[1].sha]);
+    expect(g.last.parents, isEmpty);
+
+    final two = await backend.commitInfo(g[0].sha);
+    expect(two.message, 'two');
+    expect(two.parents, [g[1].sha]);
+    expect(two.files.map((f) => (f.path, f.status, f.additions)), [('b.txt', 'added', 1)]);
+    final root = await backend.commitInfo(g.last.sha);
+    expect(root.parents, isEmpty);
+    expect(root.files, isNotEmpty); // against the empty tree
+  });
+
   test('read-only queries answer from the repository', () async {
     final temp = await TempRepo.make();
     await temp.write('a.txt', 'one\ntwo\n');

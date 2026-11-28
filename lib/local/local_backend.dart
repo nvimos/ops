@@ -197,6 +197,75 @@ class LocalBackend implements RepoBackend {
     return commits;
   }
 
+  static const _emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+  @override
+  Future<List<GraphCommit>> graph({int limit = 500}) async {
+    final origin = [
+      for (final name in ['main', 'master'])
+        if ((await _git(['rev-parse', '--verify', '-q', 'refs/remotes/origin/$name'], ok: {0, 1})).exitCode == 0)
+          'refs/remotes/origin/$name',
+    ];
+    final result = await _git([
+      'log',
+      '--no-color',
+      '--topo-order',
+      '-n',
+      '$limit',
+      '--format=%H%x1f%P%x1f%an%x1f%at%x1f%s%x1f%D%x1e',
+      '--decorate-refs=refs/heads',
+      '--decorate-refs=refs/remotes/origin',
+      '--decorate-refs=refs/tags',
+      '--branches',
+      ...origin,
+      '--',
+    ]);
+    final commits = <GraphCommit>[];
+    for (final record in result.stdout.split('\u001e')) {
+      final fields = record.trim().split('\u001f');
+      if (fields.length < 6) continue;
+      commits.add(GraphCommit({
+        'sha': fields[0],
+        'parents': fields[1].split(' '),
+        'author': fields[2],
+        'date': int.tryParse(fields[3].trim()) ?? 0,
+        'subject': fields[4],
+        'refs': fields[5].split(', '),
+      }));
+    }
+    return commits;
+  }
+
+  @override
+  Future<CommitInfo> commitInfo(String sha) async {
+    final show = await _git(['show', '-s', '--no-color', '--format=%H%x1f%P%x1f%an%x1f%ae%x1f%at%x1f%cn%x1f%ct%x1f%B', sha, '--']);
+    final f = show.stdout.split('\u001f');
+    if (f.length < 8) throw GitException('git show $sha: unexpected output', detail: show.stdout);
+    final parents = f[1].split(' ').where((p) => p.isNotEmpty).toList();
+    final diff = await _git([
+      'diff',
+      '--no-ext-diff',
+      '--no-color',
+      '-M',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
+      parents.isEmpty ? _emptyTree : parents.first,
+      f[0],
+      '--',
+    ]);
+    return CommitInfo({
+      'sha': f[0],
+      'parents': parents,
+      'author': f[2],
+      'email': f[3],
+      'date': int.tryParse(f[4].trim()) ?? 0,
+      'committer': f[5],
+      'committer_date': int.tryParse(f[6].trim()) ?? 0,
+      'message': f.sublist(7).join('\u001f').trim(),
+      'files': [for (final file in parseDiff(diff.stdout)) _fileMap(file)],
+    });
+  }
+
   @override
   Future<PrDiff> diff(String base, String head) async {
     final mergeBase = await _git(['merge-base', base, head]);

@@ -30,6 +30,7 @@ const focusRoles = {
   'dirs': 'Directory list',
   'tasks': 'Task list',
   'task detail text': 'Task detail text',
+  'history': 'History',
   'changes': 'Changes',
   'shell': 'App',
   'rail': 'Mode rail',

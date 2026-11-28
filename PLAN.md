@@ -15,6 +15,7 @@ another machine or in WSL. See that repository's PLAN.md for the protocol.
 - **Pull request** — two local branches as a review.
 - **Changes** — the working tree against HEAD, with files, hunks and commit.
 - **Add and Ignore** — the file-first list: add, untrack, ignore and delete.
+- **History** — branches and commits as a graph, each commit's detail and diff (first cut).
 - **Tasks** — Backlog.md and OpenSpec as the planning database.
 - **Repos** — the repositories found around the current folder; start-dirs are hints.
 - **Settings**, **Log**, **Help**.
@@ -203,6 +204,17 @@ Add and Ignore
 | `Shift+Up/Down`    | extend the highlight                                    |
 | `Ctrl+A`           | highlight every row                                     |
 | `r`                | reload the list                                         |
+
+History
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| `j` / `k`          | next / previous commit (the files, in the file list; scroll, in the diff) |
+| `l` / `h`          | graph → files → diff, and back; from the graph, `h` goes to the rail |
+| `Enter`            | in the files: show the diff                             |
+| `gg` / `G`         | first / last commit                                     |
+| `y`                | copy the commit's hash                                  |
+| `r`                | reload the graph                                        |
 | `gi`, `/`          | focus the filter field                                  |
 | `1 2 3` / `f x d`  | Ignore dialog: scope this file / extension / folder     |
 | `j` / `k`          | Ignore dialog: the file the rule goes into              |
@@ -1430,6 +1442,31 @@ keyboard J/K/Enter/Esc/C and /.
   Neovim in a VM or over SSH works; no local absolute path, and no `ensureRepo()` on that path
 - the global ignore file (`core.excludesFile`, `~/.config/git/ignore`) is not offered anywhere: git
   reads it, but this app does not write rules into a file outside the repository
+<!-- }}} -->
+
+#### History mode
+<!-- {{{ history -->
+
+A first cut (2026-11-28, OpenSpec change `ops-history-graph`, TASK-234), to look at and work from;
+the Stack view of `history-mode` (TASK-190) is not built yet.
+
+- the graph (left): the commits of the local branches and of `origin/main` / `origin/master`, newest
+  first in topological order, the last 500
+  - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
+  - the labels at a commit: local branches, remote ones (muted), tags (◆)
+  - subject, author, relative date, short hash
+- the line of work a commit came on: the default branch claims its first-parent line first, then
+  each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
+  the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
+  "unnamed"
+- stacks: a branch whose nearest local ancestor branch is not the default branch has a coloured bar
+  on its rows, and its tip row says "on <parent> · N commits"
+- the detail (right, top): subject, the line of work (branch, deleted, on <parent>, merged into
+  <x> by <sha>), author with email and date, the committer when different, the hash (copy), the
+  parents (a click jumps to one), the message, the files with +/− counts
+- the diff (right, bottom): the selected file against the first parent (a merge: what it brought
+  in; a root commit: against nothing), Unified / Split from the view bar
+- loads when the mode first gets the keys, again on a git change; a commit's detail is fetched once
 <!-- }}} -->
 
 #### Settings mode

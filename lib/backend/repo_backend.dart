@@ -52,6 +52,14 @@ abstract interface class RepoBackend {
 
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.
   Future<Set<String>> merged(String base);
+
+  /// The History graph: the commits of the local branches and of `origin/main` / `origin/master`
+  /// (when there), newest first in topological order, at most [limit].
+  Future<List<GraphCommit>> graph({int limit = 500});
+
+  /// One commit in full: message, author, committer, parents and its files against the first
+  /// parent. (Not [commit], which makes one.)
+  Future<CommitInfo> commitInfo(String sha);
   Future<PrDiff> diff(String base, String head);
   Future<Status> status();
   Future<DiffFile?> diffFile(String path, {required bool staged});
