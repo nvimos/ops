@@ -409,6 +409,7 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     living specs, legacy notes, milestones
   - `workspace.dart`: loads the planning files through the backend, links them, keeps them in
     memory and reads again only the files the planning watcher names, filters them by project
+  - `commit_marks.dart`: the tasks and proposals commit messages name, and the branches that do
   - `sorter.dart`: the sorting modes and direction of a list (the buttons are `SortButtons` in `ui/tasks/tasks_nav.dart`)
   - `edits.dart`: line-level edits that refuse to apply if the file changed meanwhile; the checkbox
     mark cycle (open, x, ., ~, n) of the Neovim tilde plugin
@@ -1269,6 +1270,21 @@ keyboard J/K/Enter/Esc/C and /.
   - a full load on opening a repo or connecting, a moved tracking folder, a watcher that can't say
     what changed, and `r` or the refresh button by the project name
   - a facet switch or a filter keystroke filters what is in memory and reads no file
+- Commit marks (`tasks/commit_marks.dart`, OpenSpec change `ops-commit-task-marks`): a commit says
+  which task and proposal it belongs to, in its message, in any repository
+  - the trailers `Task: TASK-17` and `Proposal: invoice-schema`, in the last paragraph of the
+    message; when there is one, the hash tokens of its kind don't count
+  - a hash token, `#TASK-17` or `#invoice-schema`: exactly the id of a task or proposal loaded
+    here, ignoring case; a bare `#17` is a GitHub issue, never TASK-17
+  - an id that is not loaded here matches nothing; from a trailer it is kept as unresolved
+  - a task's branch: the one linked by hand, else the one whose commits (those the default branch
+    has not) name the task, else the name rule (`task-17` or its change's id in the branch name)
+    - several branches name it: the name rule picks among them, else there is no single branch
+    - a stacked branch has the commits of the branch under it too, so both name its task
+  - `RepoBackend.branchMessages` reads the messages of all local branches in one git call, at most
+    5000 commits; only when a branch tip moved, beside the load, not in it (`tasks.marks`)
+  - a message is parsed once; a planning change, an index change or a selection reads nothing
+  - a relay without `git.branch_messages` gives no marks: the hand link and the name rule work
 - Changes and tasks: a change starts on its own, not from a task
   - a new change's proposal names no task; its Status line is just `Status: To Do`
   - a change can spawn tasks, and each names its change (`Change:`); the link goes from task to change

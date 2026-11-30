@@ -93,9 +93,25 @@ class Commit {
       short = str(m['short']),
       author = str(m['author']),
       date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
-      subject = str(m['subject']);
+      subject = str(m['subject']),
+      message = str(m['message']);
   final String sha, short, author, subject;
   final DateTime date;
+
+  /// The full message, subject included; empty from a relay that sends only the subject.
+  final String message;
+}
+
+/// A commit some local branch has and the default branch has not, with its full message: what
+/// the branches' commit marks are read from. [branches]: the local branches whose tip it is.
+class BranchCommit {
+  BranchCommit(Map<String, Object?> m)
+    : sha = str(m['sha']),
+      parents = asList(m['parents']).map(str).where((p) => p.isNotEmpty).toList(),
+      branches = asList(m['branches']).map(str).where((b) => b.isNotEmpty).toList(),
+      message = str(m['message']);
+  final String sha, message;
+  final List<String> parents, branches;
 }
 
 enum LineKind { context, add, del }

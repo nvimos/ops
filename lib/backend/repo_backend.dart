@@ -83,6 +83,11 @@ abstract interface class RepoBackend {
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.
   Future<Set<String>> merged(String base);
 
+  /// The commits of every local branch that [base] has not, newest first, at most [limit], with
+  /// their full messages: one call for all branches (see [BranchCommit]). Throws on a relay
+  /// without it; the caller does without.
+  Future<List<BranchCommit>> branchMessages(String base, {int limit = 5000});
+
   /// The History graph: the commits of the local branches and of `origin/main` / `origin/master`
   /// (when there), newest first in topological order, at most [limit] after [skip] (pages).
   /// [since]: git's `--since` (`30.days.ago`; empty: all); [path]: only the commits that touched
