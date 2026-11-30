@@ -34,7 +34,11 @@ class StatusBar extends StatelessWidget {
           Expanded(child: cur == null ? const SizedBox() : _Cursor(cursor: cur, root: s.repo?.root)),
           BackendIndicator(kind: s.kind, connected: s.conn == Conn.connected),
           const SizedBox(width: 8),
-          _Connection(conn: s.conn, address: s.kind == BackendKind.local ? 'local' : s.address),
+          _Connection(
+            conn: s.conn,
+            address: s.kind == BackendKind.local ? 'local' : s.address,
+            remote: s.remoteUnencrypted,
+          ),
           if (const HotReload().available) ...[
             const SizedBox(width: 10),
             HotButtons(
@@ -143,10 +147,11 @@ class BackendIndicator extends StatelessWidget {
 }
 
 class _Connection extends StatelessWidget {
-  const _Connection({required this.conn, required this.address});
+  const _Connection({required this.conn, required this.address, this.remote = false});
 
   final Conn conn;
   final String address;
+  final bool remote;
 
   @override
   Widget build(BuildContext context) {
@@ -160,6 +165,13 @@ class _Connection extends StatelessWidget {
         Icon(Icons.circle, size: 8, color: color),
         const SizedBox(width: 6),
         Text(label, style: T.tiny),
+        if (remote) ...[
+          const SizedBox(width: 6),
+          const Tooltip(
+            message: 'Anyone on the path can read and change this Neovim session; use SSH port forwarding',
+            child: Pill('remote, unencrypted', color: C.yellow),
+          ),
+        ],
       ],
     );
   }

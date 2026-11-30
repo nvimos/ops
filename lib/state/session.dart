@@ -15,11 +15,13 @@ import 'action_queue.dart';
 import 'diff_prefs.dart';
 import 'merge_conflict.dart';
 import 'notices.dart';
+import 'loopback.dart';
 import 'nvim_launcher.dart';
 import 'prefs.dart';
 import 'status_store.dart';
 
 export 'diff_prefs.dart';
+export 'loopback.dart';
 
 enum Conn { disconnected, connecting, connected }
 
@@ -105,6 +107,9 @@ class Session extends ChangeNotifier {
 
   String get address => '$_host:$_port';
 
+  /// True while connected to a Neovim that is not on loopback: the wire is unencrypted.
+  bool get remoteUnencrypted => kind == BackendKind.nvim && conn == Conn.connected && !isLoopbackHost(_host);
+
   /// Try to connect once; on failure [error] says why and the user retries.
   Future<void> connect({String? address, Duration? timeout}) async {
     final limit = timeout ?? connectTimeout;
@@ -136,7 +141,12 @@ class Session extends ChangeNotifier {
       b.done.then((_) => _lost());
       kind = BackendKind.nvim;
       epoch++;
-      _prefs.addRecent(Recent(BackendKind.nvim, this.address));
+      // A remote address is not remembered: anyone on the path can read and change the session.
+      if (shouldRememberNvimAddress(this.address)) {
+        _prefs.addRecent(Recent(BackendKind.nvim, this.address));
+      } else {
+        notice = 'remote, unencrypted: anyone on the path can read and change this session; not saved in Recent';
+      }
       gitChanged.value++;
     } catch (e) {
       b?.close();
