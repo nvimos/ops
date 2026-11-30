@@ -91,6 +91,20 @@ abstract interface class RepoBackend {
   Future<void> move(String from, String to);
   Future<void> create(String path, List<String> lines);
 
+  /// True when a file or a directory is at [path] (relative to the planning folder).
+  Future<bool> pathExists(String path);
+
+  /// The file's exact bytes, or null when it is missing. Not a re-serialized copy of its lines.
+  Future<List<int>?> readBytes(String path);
+
+  /// Write [bytes] as they are, creating parent directories. A loaded buffer with no unsaved
+  /// changes is reloaded; one with unsaved changes is refused, and nothing is written.
+  Future<void> writeBytes(String path, List<int> bytes);
+
+  /// Remove the file. Missing is fine. A loaded unmodified buffer is wiped; unsaved changes are
+  /// refused and the file stays.
+  Future<void> deleteFile(String path);
+
   // Ignore files ------------------------------------------------------------------------------
 
   /// The first load of the Ignore panes: the tracked `.gitignore` files, plus the project

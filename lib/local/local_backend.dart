@@ -563,6 +563,35 @@ class LocalBackend implements RepoBackend {
     }
   }
 
+  @override
+  Future<bool> pathExists(String path) async =>
+      await FileSystemEntity.type(await _trackingPath(path)) != FileSystemEntityType.notFound;
+
+  @override
+  Future<List<int>?> readBytes(String path) async {
+    final full = await _trackingPath(path);
+    final type = await FileSystemEntity.type(full);
+    if (type == FileSystemEntityType.notFound) return null;
+    if (type != FileSystemEntityType.file) throw GitException('nvimos: cannot read $path');
+    return File(full).readAsBytes();
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    final file = File(await _trackingPath(path));
+    await file.parent.create(recursive: true);
+    await file.writeAsBytes(bytes, flush: true);
+  }
+
+  @override
+  Future<void> deleteFile(String path) async {
+    final full = await _trackingPath(path);
+    final type = await FileSystemEntity.type(full);
+    if (type == FileSystemEntityType.notFound) return;
+    if (type == FileSystemEntityType.directory) throw GitException('nvimos: $path is a folder');
+    await File(full).delete();
+  }
+
   Future<String> _trackingPath(String path) async =>
       pathIn((await files.tracking()).root, path);
 

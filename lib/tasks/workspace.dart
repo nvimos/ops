@@ -1,11 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../backend/repo_backend.dart';
 import '../backend/models.dart';
-import '../local/paths.dart';
 import '../state/session.dart';
 import 'archive.dart';
 import 'auto_status.dart';
@@ -440,14 +438,12 @@ class Workspace extends ChangeNotifier {
 
   /// The fallback when `openspec` is missing. Done is never the first write: the specs are merged
   /// and the folder moved before the task or the proposal status changes. A failed spec write or a
-  /// failed move puts the original spec bytes back (a spec that did not exist is removed) and leaves
-  /// the task and the change folder as they were. The proposal lives in the change folder, so its
-  /// Status line is written after the move, at the archived path.
+  /// failed move puts the original spec bytes back through the same backend (a spec that did not
+  /// exist is removed) and leaves the task and the change folder as they were. The proposal lives
+  /// in the change folder, so its Status line is written after the move, at the archived path.
   Future<String?> _archiveWithoutCli(Change c, DateTime date) async {
-    final root = tracking?.root ?? session.repo?.root;
-    if (root == null || root.isEmpty) return 'no planning folder';
-    final planning = root;
-    String abs(String path) => pathIn(planning, path);
+    final b = session.backend;
+    if (b == null) return 'not connected';
 
     final byCap = <String, List<Delta>>{};
     for (final d in c.deltas) {
@@ -462,25 +458,22 @@ class Workspace extends ChangeNotifier {
 
     final dest = archiveDir(c, date);
     // An existing destination is an error, not an overwrite, and nothing is written yet.
-    if (await FileSystemEntity.type(abs(dest)) != FileSystemEntityType.notFound) {
+    if (await b.pathExists(dest)) {
       return 'nvimos: move failed: $dest already exists';
     }
 
-    // Original bytes, not the lines the backend would write back: a restore must not re-serialize.
+    // Original bytes, not the lines setLines would write back: a restore must not re-serialize.
     final snaps = <({String path, List<int>? bytes})>[];
     for (final m in merges) {
-      final f = File(abs(m.path));
-      snaps.add((path: m.path, bytes: await f.exists() ? await f.readAsBytes() : null));
+      snaps.add((path: m.path, bytes: await b.readBytes(m.path)));
     }
 
     Future<void> restore(int count) async {
       for (final s in snaps.take(count)) {
-        final f = File(abs(s.path));
         if (s.bytes == null) {
-          if (await f.exists()) await f.delete();
+          await b.deleteFile(s.path);
         } else {
-          await f.parent.create(recursive: true);
-          await f.writeAsBytes(s.bytes!, flush: true);
+          await b.writeBytes(s.path, s.bytes!);
         }
       }
     }
