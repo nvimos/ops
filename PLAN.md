@@ -970,71 +970,110 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
         - the Swap button (swaps base and head) in the label column, between the "base" and
           "head" labels
         - the merge actions in line with the fields, on the same line; more can follow
-        - "merge" button: head into base, a merge commit (`--no-ff`) on base, local only, nothing is pushed
+        - "merge" button: head into base, local only, nothing is pushed
           - enabled when both sides are picked, differ and the diff has files
-          - the main checkout is never switched to base (OpenSpec change `merge-beside-checkout`;
-            both backends, Neovim and local)
-            - base not checked out here: merged without a work tree (`merge-tree`, `commit-tree`),
-              base moves with `update-ref` guarded by its old commit; the folder is not touched
-            - base checked out here and the folder clean: a plain `git merge`
-            - base checked out here with changes: merged without a work tree too, then the folder is
-              brought forward (`read-tree -m -u`), which rewrites only the files the merge changed;
-              other edits stay as they are, open buffers on merged files reload
-          - no question first, unless the merge changes a file I am editing; asked before anything
-            moves (`merge.check`):
-            - a buffer with unsaved changes on such a file refuses up front: "lib/client.dart
-              (buffer 7) has unsaved changes, and the merge changes it", with "Open in a new tab"
-              (`:tab sbuffer 7`)
+          - refuses base = head, a base that is not a local branch and a head with nothing new
+          - merging happens beside the checkout (OpenSpec change `merge-beside-checkout`; both
+            backends: the relay's `nvimos/merge.lua` for Neovim, `local/merge_beside.dart` locally):
+            the main checkout is never switched to another branch and never gets conflict markers
+            from the merge itself (only a stash put back on top can leave some, below)
+          - a clean merge, by where base is
+            - base not checked out here: made without a work tree (`merge-tree`, `commit-tree`), base
+              moves with `update-ref` guarded by its old commit; the folder is not touched
+            - base checked out in another worktree: refused, naming it; that folder is left alone
+            - base checked out here and the folder clean (no uncommitted change to a tracked file;
+              with Neovim also no unsaved buffer under the repo): a plain `git merge --no-ff`
+            - base checked out here and the folder not clean: made without a work tree too, then base
+              moves and the folder is brought forward (`read-tree -m -u old new`), which rewrites only
+              the files the merge changes; other edits stay as they are; Neovim reloads the buffers on
+              merged files (`:checktime`)
+          - the commit: a merge commit "Merge branch 'head' into base"; made without a work tree, a
+            head that already has all of base is a fast-forward instead (no merge commit)
+          - no question first, unless base is checked out here and the merge changes a file I am
+            editing; asked before anything moves (`merge.check`)
+            - a buffer with unsaved changes on such a file refuses up front, whatever the choice:
+              "lib/client.dart (buffer 7) has unsaved changes, and the merge changes it", with "Open
+              in a new tab" (`:tab sbuffer 7`); the local backend has no buffers
             - uncommitted edits in such files: a dialog lists them with four ways on, my other edits
               are left alone in every case
-              - Stash, apply, pop (the default, it has Enter): stash `ops: merge <head>`, bring the
-                folder forward, apply on top and drop; a clash leaves conflict markers and keeps the stash
-              - Discard my edits (red): those files go back to base's text, then the folder moves
+              - Stash, apply, pop (the default, it has Enter): stash `ops: merge <head>`, move base,
+                bring the folder forward, apply on top and drop; a clash leaves conflict markers and
+                keeps the stash; a base that moved meanwhile puts the stash back
+              - Discard my edits (red): those files go back to the old base's text (a file it lacks
+                is removed), then the folder moves
               - Move base only: base moves, the folder stays where it was; the note says so
-              - Refuse: nothing happens
-          - refuses a base that is not a local branch and a head with nothing new
+              - Refuse (also Esc): nothing happens
           - a pre-flight `git merge-tree --write-tree` runs first, read only: with no conflict the merge
-            runs as above; with one, nothing is merged and the conflict layout opens (see "merge conflict
-            view" below); the same check runs again when the view opens, and a conflict that is gone
-            merges as a plain merge with a note
+            runs as above; with one, nothing is merged and the merge waits in its worktree (below)
           - the same check runs on every load of the pair: the files that would conflict show above the
             file tree as "Conflicts (n)", kept out of the tree; a check that fails (a git error) shows
             "Conflict check failed" with its short text and Details there, and the lists stay as they are
           - done: a short note "Merged head into base" (or "no conflicts after all"); with a kept stash
             or a folder left behind, the note says that too; the lists refresh
-          - stopped on a conflict: a note names the files and the merge worktree it waits in
-            (`%TEMP%\nvimos-ops\merge.<repo>.<branch>`), says base and the folder are as before, and
-            has "open" (the first file in nvim-qt) and "throw away" (abort)
-          - base moved during the merge (someone committed to base meanwhile, also while a conflict
-            was being resolved): nothing is saved, and Ops offers to rebase head onto the new base
-            beside the checkout (a worktree of its own, head is not checked out; a head checked out
-            here is rebased in place), then merge it from the start
-          - strong preference, decided 2026-11-15: rebase, not a second merge, so the history of
-            base reads as one straight line; the user confirms the offer, it does not run by itself
-        - "merge conflict view": a third diff mode beside unified and side-by-side, opened automatically
-          - first version: per hunk, pick either side (modeled on Meld); a conflicted file can also be
-            opened in nvim (nvim-qt, a new instance, on that file, not in diff mode)
-          - the merge is finished by the commit in Changes (add marks a file resolved; the commit
-            completes the merge on base)
+        - the merge worktree, for a merge with conflicts
+          - `%TEMP%\nvimos-ops\merge.<repo>.<branch>` (`<branch>` is head, `/` becomes `-`; the
+            system's temp folder when `TEMP` is unset), one per head branch
+          - made detached at base's commit with the merge in progress (`merge --no-commit --no-ff`);
+            one left from before, or its record after the folder was deleted by hand, is removed and
+            pruned first, so Merge makes it anew
+          - a note names the files and the worktree, says base and the folder are as before, and has
+            "open" (the first file in nvim-qt) and "throw away" (abort)
+          - removed after the merge is committed, and by abort; a refused finish keeps it
+        - base moved during the merge (someone committed to base meanwhile, also while a conflict was
+          being resolved): nothing is saved, and Ops offers "Rebase and merge"; it does not run by
+          itself
+          - head not checked out: rebased in a worktree of its own (`merge.<repo>.<branch>.rebase`),
+            head moves with `update-ref` guarded by its old commit; the main checkout is not touched
+          - head checked out here: rebased in place, as the "rebase" button does; in another
+            worktree: refused
+          - a conflicting rebase is undone and names the files
+          - then the merge runs again from the start, with the same choice for my edits (from the
+            conflict view the old merge worktree is thrown away first)
+          - strong preference, decided 2026-11-15: rebase, not a second merge, so the history of base
+            reads as one straight line
+          - the plain `git merge` on a clean checkout has no such guard: git merges into what base is
+            then
+        - "merge conflict view": a third diff mode beside unified and side-by-side, in Pull request and
+          Changes, opened by a Merge that found conflicts
+          - the conflicted files at the left, each with "nvim" (a new nvim-qt instance on the file in
+            the merge worktree, not in diff mode) and "add"; the open file's conflict hunks at the
+            right, with a pick of either side per hunk (modeled on Meld)
+          - add refuses a file that still has a line starting with `<<<<<<<` or `>>>>>>>`, or a
+            `=======` line; the error names the file and the first marker line, and the file stays
+            unresolved
+          - "finish" (enabled once every file is added) completes the merge; "abort" throws it away
+            - verify first: no unmerged path left, no conflict marker in a staged file; tests and
+              analysis are optional, not a gate
+            - then the commit in the merge worktree, base moves with `update-ref` guarded by the commit
+              the merge started from, the folder is brought forward when base is checked out here, and
+              the worktree is removed
+            - finish asks the same questions as Merge (unsaved buffer, my edits in the merged files); a
+              refusal keeps the worktree, a retry reuses its merge commit
+            - done: a short note "Merged head into base"
+          - the pre-flight runs again when the view opens: a conflict that is gone throws the worktree
+            away, merges plainly and says so
+          - where it falls short of these rules (found 2026-11-30, in the code and with probes of the
+            relay; not decided, not fixed)
+            - an untracked file where the merge adds one, or my edit in a file the merge renames, is
+              not seen by the check: base moves, then `read-tree` refuses and the folder stays behind
+            - finishing a conflicted merge does not look for base in another worktree: it moves base
+              and leaves that folder stale
+            - a pick rewrites a CRLF file with LF endings
+            - with Neovim, a merge into a base that is not checked out refuses on any unsaved buffer
+              under the repo
           - open point, decided for now: the outcome is a merge on main. Concern: a mistake in the
             resolution lands on main as-is, and main may be left broken. Two alternatives to weigh later:
             1. an extra commit on the branch being merged: produce the resolution as a diff, commit it
                on head, merge that, so the resolution is reviewable on the PR
             2. produce the resolution as a diff, apply it to head, and reset base to the state it had
                before the merge started, so main is untouched until a clean result is known
-          - add refuses a file that still has conflict markers (`<<<<<<<`, `=======`, `>>>>>>>` at the
-            start of a line); the error names the file and the first marker line, and the file stays unresolved
-          - verify step before the commit: no unmerged paths left, no conflict markers in staged files;
-            tests and analysis are optional, not a gate
-          - Finish asks the same questions as Merge (unsaved buffer, my edits in the merged files),
-            and is guarded by the commit the merge started from: a base that moved meanwhile refuses
-            and gets the rebase offer; a refusal keeps the worktree, a retry reuses its merge commit
-          - done: a short note "Merged head into base"; the lists refresh
         - "rebase" button, 8 px right of "merge": head's commits replayed on top of base, local only
           - enabled when both sides are picked and differ; no question first
-          - head is checked out first when it is not the current branch; the same refusals as merge
-            (unsaved buffers, uncommitted changes to tracked files), and head must be a local branch
+          - with Neovim, head is checked out first when it is not the current branch; unsaved buffers
+            and uncommitted changes to tracked files refuse, and head must be a local branch
           - a conflict is undone (`rebase --abort`) and the error names the files
+          - the local backend rebases only the checked-out branch; another head is refused, and a
+            conflict's error does not name the files
           - always answers with a short note: "Rebased head onto base", or "head is already on top
             of base" when there was nothing to replay; the lists refresh
       - Head Picker
