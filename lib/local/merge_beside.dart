@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
+import 'git_command.dart';
 import 'git_repo.dart';
 import 'system.dart';
 
@@ -18,7 +19,7 @@ import 'system.dart';
 ///   the files the merge changes
 /// - a merge with conflicts waits in a worktree of its own, `<temp>/nvimos-ops/merge.<repo>.<branch>`
 class LocalMerge {
-  LocalMerge(this.root, this._runner, {String? tempRoot})
+  LocalMerge(this.root, this._git, {String? tempRoot})
     : tempRoot = tempRoot ?? Platform.environment['TEMP'] ?? Directory.systemTemp.path;
 
   /// The main checkout, forward slashes.
@@ -27,12 +28,12 @@ class LocalMerge {
   /// Where the `nvimos-ops` folder of merge worktrees goes (tests pass a temp folder).
   final String tempRoot;
 
-  final ProcessRunner _runner;
+  final GitCommand _git;
 
   static final _marker = RegExp(r'^(<<<<<<<|=======\r?$|>>>>>>>)');
 
   Future<ProcessOutput> _run(List<String> args, {String? cwd, Set<int> ok = const {0}}) async {
-    final r = await _runner.run('git', ['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root, encoding: utf8);
+    final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root);
     if (!ok.contains(r.exitCode)) {
       final text = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
       throw GitException('nvimos: git ${args.first}: $text', detail: 'command: git ${args.join(' ')}\ncwd: ${cwd ?? root}');
@@ -43,7 +44,7 @@ class LocalMerge {
   Future<String> _out(List<String> args, {String? cwd}) async => (await _run(args, cwd: cwd)).stdout.trim();
 
   Future<bool> _ok(List<String> args, {String? cwd}) async =>
-      (await _runner.run('git', args, cwd: cwd ?? root, encoding: utf8)).exitCode == 0;
+      (await _git.run(args, cwd: cwd ?? root)).exitCode == 0;
 
   static List<String> _lines(String s) => const LineSplitter().convert(s).where((l) => l.isNotEmpty).toList();
 
@@ -65,7 +66,7 @@ class LocalMerge {
 
   // Move base from [old] to [commit], guarded by [old]. The text is what Ops looks for to offer a rebase.
   Future<void> _moveBase(String base, String commit, String old, String head) async {
-    final r = await _runner.run('git', ['update-ref', '-m', 'nvimos: merge $head into $base', 'refs/heads/$base', commit, old], cwd: root);
+    final r = await _git.run(['update-ref', '-m', 'nvimos: merge $head into $base', 'refs/heads/$base', commit, old], cwd: root);
     if (r.exitCode != 0) {
       throw GitException('nvimos: base moved during the merge: $base is at a new commit; nothing was saved');
     }
@@ -182,6 +183,7 @@ class LocalMerge {
   /// Merge [head] into the local branch [base]; see the class.
   Future<MergeOutcome> merge(String base, String head, MergeHow how) async {
     if (base == head) throw GitException('nvimos: base and head are the same');
+    await _git.preflight('merge', root);
     if (!await _ok(['show-ref', '--verify', '-q', 'refs/heads/$base'])) {
       throw GitException('nvimos: the base must be a local branch: $base');
     }
@@ -223,6 +225,7 @@ class LocalMerge {
 
   /// Start the merge of [head] into [base] in its worktree and leave it in progress.
   Future<MergeStart> start(String base, String head) async {
+    await _git.preflight('merge', root);
     final path = pathFor(head);
     Directory(path).parent.createSync(recursive: true);
     await _removeWorktree(path);
@@ -307,6 +310,7 @@ class LocalMerge {
   /// Complete the merge in its worktree, then move base (and bring the folder forward when base is
   /// checked out here). Guarded by the commit the merge started from; a refusal keeps the worktree.
   Future<MergeOutcome> finish(String base, String head, String path, MergeHow how) async {
+    await _git.preflight('merge', root);
     final left = await unmerged(path);
     if (left.isNotEmpty) throw GitException('nvimos: still unresolved: ${left.join(', ')}');
     for (final file in _lines(await _out(['diff', '--cached', '--name-only'], cwd: path))) {
@@ -343,6 +347,7 @@ class LocalMerge {
 
   /// Rebase [head] onto [base] beside the checkout (a worktree of its own); see RepoBackend.
   Future<String> rebase(String base, String head) async {
+    await _git.preflight('rebase', root);
     if (await _current() == head) throw GitException('nvimos: $head is checked out here; rebase it with Rebase');
     if (await _checkedOutElsewhere(head) case final where?) {
       throw GitException('nvimos: $head is checked out in $where; rebase it there');
@@ -363,7 +368,7 @@ class LocalMerge {
     }
     final next = await _out(['rev-parse', 'HEAD'], cwd: path);
     await _removeWorktree(path);
-    final moved = await _runner.run('git', ['update-ref', '-m', 'nvimos: rebase $head onto $base', 'refs/heads/$head', next, old], cwd: root);
+    final moved = await _git.run(['update-ref', '-m', 'nvimos: rebase $head onto $base', 'refs/heads/$head', next, old], cwd: root);
     if (moved.exitCode != 0) throw GitException('nvimos: $head moved during the rebase; nothing was saved');
     return next;
   }

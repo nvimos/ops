@@ -6,13 +6,23 @@ import 'package:nvimos_poc/local/system.dart';
 
 /// One call a [FakeRunner] saw.
 class RunCall {
-  const RunCall(this.exe, this.args, {this.cwd, this.stdin, this.detached = false});
+  const RunCall(this.exe, this.args, {this.cwd, this.stdin, this.environment, this.detached = false});
 
   final String exe;
   final List<String> args;
   final String? cwd;
   final String? stdin;
+  final Map<String, String>? environment;
   final bool detached;
+
+  /// The arguments from git's subcommand on: without the leading `-c x=y` pairs.
+  List<String> get git {
+    var i = 0;
+    while (i + 1 < args.length && args[i] == '-c') {
+      i += 2;
+    }
+    return args.sublist(i);
+  }
 
   /// `exe arg arg`, for assertions.
   String get line => [exe, ...args].join(' ');
@@ -37,8 +47,9 @@ class FakeRunner implements ProcessRunner {
     String? cwd,
     String? stdin,
     Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
   }) async {
-    final call = RunCall(exe, args, cwd: cwd, stdin: stdin);
+    final call = RunCall(exe, args, cwd: cwd, stdin: stdin, environment: environment);
     calls.add(call);
     final out = answer(call);
     if (out == null) throw ProcessException(exe, args, 'not found', 2);

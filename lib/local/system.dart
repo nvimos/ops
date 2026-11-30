@@ -4,7 +4,7 @@
 /// Each has a real default and is small enough to fake in a test, so the
 /// branches that need a machine in a particular state (a broken repository, a
 /// file `attrib` cannot change, an unset `APPDATA`, a drive that is missing)
-/// are plain unit tests. `GitDir.runCommand` stays the door for the rest of git.
+/// are plain unit tests. Git is started through `GitCommand`, which runs on [ProcessRunner].
 library;
 
 import 'dart:convert';
@@ -70,14 +70,15 @@ String? findOnPath(
 abstract interface class ProcessRunner {
   /// Run [exe] with [args] to the end. [stdin], when given, is written and
   /// closed. Output is decoded with [encoding] (the system code page by
-  /// default; git's `-z` output wants `utf8`). Throws [ProcessException] when
-  /// [exe] cannot be started at all.
+  /// default; git's `-z` output wants `utf8`). [environment] is added to the
+  /// app's own. Throws [ProcessException] when [exe] cannot be started at all.
   Future<ProcessOutput> run(
     String exe,
     List<String> args, {
     String? cwd,
     String? stdin,
     Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
   });
 
   /// Start [exe] detached from this app (an editor window), in [cwd] when
@@ -96,12 +97,14 @@ class SystemProcessRunner implements ProcessRunner {
     String? cwd,
     String? stdin,
     Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
   }) async {
     if (stdin == null) {
       final result = await Process.run(
         exe,
         args,
         workingDirectory: cwd,
+        environment: environment,
         runInShell: false,
         stdoutEncoding: encoding,
         stderrEncoding: encoding,
@@ -112,7 +115,8 @@ class SystemProcessRunner implements ProcessRunner {
         stderr: result.stderr as String,
       );
     }
-    final process = await Process.start(exe, args, workingDirectory: cwd, runInShell: false);
+    final process =
+        await Process.start(exe, args, workingDirectory: cwd, environment: environment, runInShell: false);
     final out = process.stdout.transform(encoding.decoder).join();
     final err = process.stderr.transform(encoding.decoder).join();
     process.stdin.add(encoding.encode(stdin));

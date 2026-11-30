@@ -398,6 +398,25 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `ignore_rules.dart`, `ignore_edits.dart`: pure ignore-rule building and line logic (Dirname,
     Flip, the line a write landed on, the rows a write moved), unit-tested on their own;
     `dead_rules.dart` is the dead-line check over a file and the rules above it
+  - `git_command.dart`: the one door to git (`GitCommand`); the local backend, `Repo` and the merge
+    flow start git only through it, never through a shell
+    - every call: `core.fsmonitor=false`, `core.pager=cat`, `core.editor=false`,
+      `sequence.editor=false`, `GIT_TERMINAL_PROMPT=0`; `diff`, `show` and `log` also
+      `--no-ext-diff --no-textconv`
+    - the editor `git var GIT_EDITOR` names is the user's: a repository's `core.editor` is not offered
+    - before a command that writes (add, rm, commit, checkout, restore, apply, stash, merge,
+      merge-tree, read-tree, rebase, worktree add) the configuration is listed; when the repository's
+      own (config, worktree config, included files) names a program, the command is refused with one
+      notice naming the file and the keys, to be run in a terminal by a user who trusts the repository
+      (`git_preflight.dart`)
+      - `filter.*.clean|smudge|process`, `core.fsmonitor` (a boolean passes), `core.hooksPath`,
+        `core.sshCommand`, `credential.helper`, `merge.*.driver`, `gpg.program`, `hook.*.command`
+      - the system and global configuration are the user's own and pass
+    - the app runs no hook, the user's global ones included: `core.hooksPath` is an empty folder
+      (`%TEMP%/nvimos-ops/no-hooks`, a write is refused while something is in it) and commit gets
+      `--no-verify`
+      - a repository with hooks gets one notice per opening, naming them: commit in Neovim or a
+        terminal to run them
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
   - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):

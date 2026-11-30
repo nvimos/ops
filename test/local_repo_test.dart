@@ -29,11 +29,13 @@ void main() {
 
     test('status goes through the process runner, so a fake answers without git', () async {
       final temp = await TempRepo.make();
-      final runner = FakeRunner((_) => const ProcessOutput(0, stdout: ' M a.txt\u0000'));
+      final runner = FakeRunner(
+        (call) => ProcessOutput(0, stdout: call.git.first == 'rev-parse' ? '${temp.path}\n' : ' M a.txt\u0000'),
+      );
       final repo = await Repo.open(temp.path, runner: runner);
       final rows = await repo.status();
       expect(rows.single.path, 'a.txt');
-      expect(runner.calls.single.line, contains('status'));
+      expect(runner.calls.last.line, contains('status'));
     });
 
     test('an ignored file is not listed', () async {

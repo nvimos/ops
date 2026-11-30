@@ -14,11 +14,12 @@ void main() {
   test('a fake runner answers log and diff', () async {
     final temp = await TempRepo.make();
     final runner = FakeRunner((call) {
-      if (call.args.first == 'log') {
+      if (call.git.first == 'rev-parse') return ProcessOutput(0, stdout: '${temp.path}\n');
+      if (call.git.first == 'log') {
         return const ProcessOutput(0, stdout: 'abc123\u001fabc\u001fA\u001f1700000000\u001fa commit\u001e');
       }
-      if (call.args.first == 'merge-base') return const ProcessOutput(0, stdout: 'base123\n');
-      if (call.args.first == 'diff') {
+      if (call.git.first == 'merge-base') return const ProcessOutput(0, stdout: 'base123\n');
+      if (call.git.first == 'diff') {
         return const ProcessOutput(
           0,
           stdout: 'diff --git a/a.txt b/a.txt\n'
