@@ -193,10 +193,17 @@ class GraphCommit {
       date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
       subject = str(m['subject']),
       refs = asList(m['refs']).map(str).where((r) => r.isNotEmpty).toList(),
-      committed = intOr(m['cdate'], intOr(m['date']));
+      committed = intOr(m['cdate'], intOr(m['date'])),
+      isMerge = m['merge'] is bool
+          ? m['merge'] as bool
+          : asList(m['parents']).map(str).where((p) => p.isNotEmpty).length > 1;
   final String sha, author, subject;
   final List<String> parents, refs;
   final DateTime date;
+
+  /// Whether git has more than one parent for it. Not the same as [parents], which a path-limited
+  /// log rewrites; a backend that doesn't say (an older relay, a log without a path) is counted.
+  final bool isMerge;
 
   /// The committer date (unix seconds): the order of commits merged from two loads.
   final int committed;

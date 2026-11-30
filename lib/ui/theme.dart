@@ -27,6 +27,11 @@ class C {
   /// The active row (Repos: the Active Directory): the accent at 15 %, the same tint as an "on" icon.
   static const current = Color(0x266C8CFF);
 
+  /// A merge commit's row in History, fading out to the right ([mergeRowEnd], the same colour,
+  /// transparent); weaker than [surface2] (selected) and [hover].
+  static const mergeRow = Color(0xFF1A1B2A);
+  static const mergeRowEnd = Color(0x001A1B2A);
+
   static const addBg = Color(0xFF173626);
   static const delBg = Color(0xFF3A171D);
 }

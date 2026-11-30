@@ -434,7 +434,7 @@ class HistoryState extends ChangeNotifier {
 
   /// On a merge: switch between everything it brought in and what it did itself.
   void toggleCombined() {
-    if ((selectedRow?.commit.parents.length ?? 0) < 2) return;
+    if (!(selectedRow?.commit.isMerge ?? false)) return;
     combined.value = !combined.value;
     _loadDetail(keepCombined: true);
   }

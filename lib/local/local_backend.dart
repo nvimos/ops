@@ -338,21 +338,36 @@ class LocalBackend implements RepoBackend {
       '--',
       if (path.isNotEmpty) path,
     ]);
-    final commits = <GraphCommit>[];
-    for (final record in result.stdout.split('\u001e')) {
-      final fields = record.trim().split('\u001f');
-      if (fields.length < 7) continue;
-      commits.add(GraphCommit({
-        'sha': fields[0],
-        'parents': fields[1].split(' '),
-        'author': fields[2],
-        'date': int.tryParse(fields[3].trim()) ?? 0,
-        'subject': fields[4],
-        'refs': fields[5].split(', '),
-        'cdate': int.tryParse(fields[6].trim()) ?? 0,
-      }));
+    final records = [
+      for (final record in result.stdout.split('\u001e'))
+        if (record.trim().split('\u001f') case final fields when fields.length >= 7) fields,
+    ];
+    // With a path the parents above are rewritten, so git says which commits are merges.
+    final merges = path.isEmpty ? null : await _mergesAmong([for (final f in records) f[0]]);
+    return [
+      for (final f in records)
+        GraphCommit({
+          'sha': f[0],
+          'parents': f[1].split(' '),
+          'author': f[2],
+          'date': int.tryParse(f[3].trim()) ?? 0,
+          'subject': f[4],
+          'refs': f[5].split(', '),
+          'cdate': int.tryParse(f[6].trim()) ?? 0,
+          if (merges != null) 'merge': merges.contains(f[0]),
+        }),
+    ];
+  }
+
+  /// Which of [shas] have more than one parent; in batches, to stay below Windows' command length.
+  Future<Set<String>> _mergesAmong(List<String> shas) async {
+    const batch = 400;
+    final merges = <String>{};
+    for (var i = 0; i < shas.length; i += batch) {
+      final result = await _git(['rev-list', '--no-walk=unsorted', '--min-parents=2', ...shas.skip(i).take(batch)]);
+      merges.addAll(result.stdout.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty));
     }
-    return commits;
+    return merges;
   }
 
   @override

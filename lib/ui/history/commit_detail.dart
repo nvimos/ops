@@ -42,7 +42,7 @@ class CommitDetail extends StatelessWidget {
   /// A file's right-click menu: only the commits that touched it (or its folder).
   final ValueChanged<String> onPathFilter;
 
-  bool get _merge => row.commit.parents.length > 1;
+  bool get _merge => row.commit.isMerge;
 
   @override
   Widget build(BuildContext context) {

@@ -1550,6 +1550,13 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
   - the labels at a commit: local branches, remote ones (muted), tags (◆)
   - subject, author, relative date, short hash
+  - a merge commit's row has a slightly different background, a gradient that fades out to the
+    right, as a marker between the commits around it (2026-11-30)
+    - in the timeline and the grouped view, whichever columns are on; selection and hover replace it
+    - a merge is a commit with more than one parent in git, whatever its subject says and whatever a
+      filter rewrites (a path-limited log rewrites the parents, so both backends ask git for the
+      merges); the ring on the dot and the detail's merge switch go by the same
+    - with an older relay a path filter counts the rewritten parents
   - in a narrow pane a row gives way instead of overflowing
     - the lanes take at most 40 % of the row and draw closer together
     - the author goes first, then the hash, then the date, but never the last column showing

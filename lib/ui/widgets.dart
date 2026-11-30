@@ -15,6 +15,7 @@ class HoverRow extends StatefulWidget {
     this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
     this.pointer = true,
     this.selectedColor = C.surface2,
+    this.resting,
     this.bar,
     this.onContextMenu,
   });
@@ -27,6 +28,10 @@ class HoverRow extends StatefulWidget {
 
   /// The background of a selected row; a row on a [C.surface2] box (a drop-down) needs another one.
   final Color selectedColor;
+
+  /// The background (a colour or a gradient; a shared `const`) of a row that is neither selected nor
+  /// hovered; none by default.
+  final BoxDecoration? resting;
 
   /// A 3 px bar down the left edge: the current or active row (`C.accent`). Pass a transparent one on
   /// the rows without it, so their content stays lined up with it.
@@ -117,9 +122,11 @@ class _HoverRowState extends State<HoverRow> {
   );
 
   BoxDecoration _decoration({required bool hovered}) {
-    final background = widget.selected ? widget.selectedColor : (hovered ? C.hover : Colors.transparent);
     final bar = widget.bar;
     final border = bar == null ? null : Border(left: BorderSide(width: 3, color: bar));
+    final resting = widget.resting;
+    if (resting != null && !widget.selected && !hovered) return resting.copyWith(border: border);
+    final background = widget.selected ? widget.selectedColor : (hovered ? C.hover : Colors.transparent);
     return BoxDecoration(color: background, border: border);
   }
 }
