@@ -8,6 +8,7 @@ library;
 
 import 'dart:io';
 
+import 'git_command.dart';
 import 'shell_launcher.dart';
 import 'system.dart';
 
@@ -397,7 +398,7 @@ class Editors {
 
   static GitEditorReader gitEditorWith(ProcessRunner runner) => () async {
     try {
-      final result = await runner.run('git', ['var', 'GIT_EDITOR']);
+      final result = await GitCommand(runner).userEditor();
       if (!result.ok) return null;
       final out = result.stdout.trim();
       return out.isEmpty ? null : out;

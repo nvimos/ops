@@ -1,8 +1,6 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:git/git.dart';
-
+import 'git_command.dart';
 import 'git_repo.dart';
 import 'hidden_write.dart';
 import 'ignore_rules.dart';
@@ -10,21 +8,14 @@ import 'paths.dart';
 import 'status.dart';
 import 'system.dart';
 
-/// The one door to git. Everything shelling out happens here.
-///
-/// `GitDir` (the `git` package) owns repository discovery and the process
-/// plumbing. Status is the exception: its `-z` output is raw bytes and the
-/// package decodes with the system encoding, which mangles non-ASCII paths, so
-/// this class decodes it as UTF-8 itself. That is the only place the app starts
-/// a git process without the package.
+/// A repository on disk: its working tree, index and ignore files. Git is started through
+/// [GitCommand], which decodes the output as UTF-8, so non-ASCII paths survive.
 class Repo implements GitRepo {
-  Repo._(this.dir, {required this.runner, required this.env})
-      : hidden = HiddenWrite(runner: runner, isWindows: env.isWindows);
+  Repo._(this.path, {required this.git, required this.env})
+      : hidden = HiddenWrite(runner: git.runner, isWindows: env.isWindows);
 
-  final GitDir dir;
-
-  /// Status and `attrib` go through this; the rest of git through [dir].
-  final ProcessRunner runner;
+  /// How this repository starts git.
+  final GitCommand git;
 
   /// The environment `open()` read: its `isWindows` drives the Hidden/System repair of dot files.
   final Env env;
@@ -32,24 +23,29 @@ class Repo implements GitRepo {
   /// The Hidden/System repair for dot files.
   final HiddenWrite hidden;
 
-  /// Absolute path of the working tree root, with forward slashes.
+  /// Absolute path of the working tree root, as the file system resolves it.
   @override
-  String get path => dir.path;
+  final String path;
 
-  /// Open the repository at [path].
+  /// Open the repository that [path], any folder of a working tree, belongs to; a bare repository
+  /// or a `.git` folder is refused. [git], when given, is shared with the caller; else one is made
+  /// on [runner].
   ///
-  /// The catch is deliberately `Object`, not `Exception`: `GitDir.fromExisting`
-  /// throws an `ArgumentError` for a directory it does not accept, and an `Error`
-  /// would otherwise escape past every `on Exception` guard and land in the zone
-  /// handler as an uncaught exception.
+  /// The catch is deliberately `Object`, not `Exception`: an `Error` would otherwise escape past
+  /// every `on Exception` guard and land in the zone handler as an uncaught exception.
   static Future<Repo> open(
     String path, {
     ProcessRunner runner = const SystemProcessRunner(),
+    GitCommand? git,
     Env? env,
   }) async {
+    final command = git ?? GitCommand(runner);
     try {
-      final dir = await GitDir.fromExisting(path, allowSubdirectory: true);
-      return Repo._(dir, runner: runner, env: env ?? Env.system());
+      final folder = await Directory(path).absolute.resolveSymbolicLinks();
+      final found = await command.run(const ['rev-parse', '--show-toplevel'], cwd: folder);
+      if (!found.ok) throw GitException(found.stderr.trim());
+      final root = await Directory(found.stdout.trim()).resolveSymbolicLinks();
+      return Repo._(root, git: command, env: env ?? Env.system());
     } on ProcessException catch (error) {
       throw GitException('git could not be started: ${error.message}');
     } catch (error) {
@@ -60,9 +56,16 @@ class Repo implements GitRepo {
   @override
   String? lastCommand;
 
-  Future<ProcessResult> _git(List<String> args, {bool throwOnError = true}) {
+  Future<ProcessOutput> _git(List<String> args, {bool throwOnError = true}) async {
     lastCommand = 'git ${args.join(' ')}';
-    return dir.runCommand(args, throwOnError: throwOnError);
+    final result = await git.run(args, cwd: path);
+    if (throwOnError && !result.ok) {
+      throw GitException(
+        'git ${args.first} failed (exit ${result.exitCode}):\n${result.stderr}',
+        detail: 'command: git ${args.join(' ')}\ncwd: $path',
+      );
+    }
+    return result;
   }
 
   /// True when there is nothing to stage, change or list.
@@ -73,8 +76,7 @@ class Repo implements GitRepo {
 
   @override
   Future<List<StatusRow>> status() async {
-    final result = await runner.run(
-      'git',
+    final result = await git.run(
       const [
         '--no-optional-locks',
         'status',
@@ -84,7 +86,6 @@ class Repo implements GitRepo {
         '--find-renames',
       ],
       cwd: path,
-      encoding: utf8,
     );
     if (!result.ok) {
       throw GitException('git status failed:\n${result.stderr}');
@@ -94,12 +95,7 @@ class Repo implements GitRepo {
 
   /// Every path git tracks (the index), relative to the root, in git's order (`git ls-files -z`).
   Future<List<String>> trackedFiles() async {
-    final result = await runner.run(
-      'git',
-      const ['--no-optional-locks', 'ls-files', '-z'],
-      cwd: path,
-      encoding: utf8,
-    );
+    final result = await git.run(const ['--no-optional-locks', 'ls-files', '-z'], cwd: path);
     if (!result.ok) throw GitException('git ls-files failed:\n${result.stderr}');
     return [for (final p in result.stdout.split('\x00')) if (p.isNotEmpty) p];
   }
@@ -122,8 +118,7 @@ class Repo implements GitRepo {
         await _git(['rm', '--cached', '--', ...batch]);
         ran = 'git rm --cached -- ${batch.join(' ')}';
       } on Object catch (error) {
-        // The `git` package throws ProcessException, our own code throws
-        // GitException: match on the text, which is what actually says why.
+        // Match on the text, which is what actually says why.
         final text = '$error'.toLowerCase();
         final needsForce = text.contains('use -f') || text.contains('force removal');
         if (!needsForce) rethrow;
@@ -162,13 +157,12 @@ class Repo implements GitRepo {
   /// Commit the index with one summary line.
   ///
   /// The message goes in on stdin (`git commit -F -`), so a summary that starts
-  /// with `-` can never be read as an option. `GitDir.runCommand` has no stdin,
-  /// so this goes through the [ProcessRunner], like [checkIgnoreAll].
+  /// with `-` can never be read as an option.
   @override
   Future<void> commit(String summary) async {
     const args = ['commit', '-F', '-'];
     lastCommand = 'git ${args.join(' ')}';
-    final result = await runner.run('git', args, cwd: path, stdin: summary, encoding: utf8);
+    final result = await git.run(args, cwd: path, stdin: summary);
     if (!result.ok) {
       throw GitException(
         'git commit failed (exit ${result.exitCode}):\n${result.stderr}${result.stdout}',
@@ -181,7 +175,7 @@ class Repo implements GitRepo {
   Future<String?> currentBranch() async {
     final result = await _git(['branch', '--show-current'], throwOnError: false);
     if (result.exitCode != 0) return null;
-    final name = (result.stdout as String).trim();
+    final name = result.stdout.trim();
     return name.isEmpty ? null : name;
   }
 
@@ -199,15 +193,12 @@ class Repo implements GitRepo {
       throwOnError: false,
     );
     if (result.exitCode != 0) return null;
-    return IgnoreMatch.parse((result.stdout as String).trim());
+    return IgnoreMatch.parse(result.stdout.trim());
   }
 
   /// One `git check-ignore -v -n -z --stdin` for every path: the paths go in on
   /// stdin, so there is no command line limit, and the answer comes back as NUL
   /// records parsed by [IgnoreMatch.parseZ].
-  ///
-  /// The second git call (after [status]) that goes through the [ProcessRunner]
-  /// rather than the `git` package: `GitDir.runCommand` cannot write to stdin.
   /// Trailing slashes are stripped first, for the reason [checkIgnore] gives. A
   /// fatal answer (exit 128, e.g. a path inside a submodule) would hide every
   /// other path's answer, so it falls back to one call per path.
@@ -222,13 +213,7 @@ class Repo implements GitRepo {
     if (asked.isEmpty) return {};
     const args = ['check-ignore', '-v', '-n', '-z', '--stdin'];
     lastCommand = 'git ${args.join(' ')}  (${asked.length} paths on stdin)';
-    final result = await runner.run(
-      'git',
-      args,
-      cwd: path,
-      stdin: asked.keys.map((path) => '$path\u0000').join(),
-      encoding: utf8,
-    );
+    final result = await git.run(args, cwd: path, stdin: asked.keys.map((path) => '$path\u0000').join());
 
     final found = <String, IgnoreMatch>{};
     if (result.exitCode > 1) {
@@ -266,7 +251,7 @@ class Repo implements GitRepo {
       '--',
       ':(glob)**/.gitignore',
     ]);
-    final listed = (result.stdout as String)
+    final listed = result.stdout
         .split('\n')
         .map((line) => line.trim())
         .where((line) => line.isNotEmpty);
@@ -288,7 +273,7 @@ class Repo implements GitRepo {
       ':(glob)**/.gitignore',
     ]);
     final found = <String>[];
-    for (final line in (result.stdout as String).split('\n')) {
+    for (final line in result.stdout.split('\n')) {
       final path = line.trim();
       if (path.isEmpty) continue;
       if (await File(pathIn(this.path, path)).exists()) found.add(path);
@@ -311,7 +296,7 @@ class Repo implements GitRepo {
   @override
   Future<String> localExcludePath() async {
     final result = await _git(['rev-parse', '--git-path', 'info/exclude']);
-    var out = (result.stdout as String).trim();
+    var out = result.stdout.trim();
     if (out.isEmpty) out = '.git/info/exclude';
     final absolute = out.startsWith('/') || RegExp(r'^[A-Za-z]:').hasMatch(out)
         ? out
@@ -400,7 +385,7 @@ class Repo implements GitRepo {
   Future<Set<String>> gitlinks() async {
     final result = await _git(['ls-files', '-s', '-z'], throwOnError: false);
     if (result.exitCode != 0) return {};
-    final out = result.stdout as String;
+    final out = result.stdout;
     final found = <String>{};
     for (final record in out.split('\u0000')) {
       if (!record.startsWith('160000 ')) continue;

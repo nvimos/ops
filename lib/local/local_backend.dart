@@ -19,7 +19,7 @@ import 'system.dart';
 /// The repository without an editor: git, files, jobs and tracking through the
 /// local seams. Read-only for now; staging and commits arrive in TASK-163.
 class LocalBackend implements RepoBackend {
-  LocalBackend._(this.root, this.repo, this.files, this.jobs, this._runner);
+  LocalBackend._(this.root, this.repo, this.files, this.jobs);
 
   /// Absolute working-tree root, with forward slashes.
   String root;
@@ -28,13 +28,11 @@ class LocalBackend implements RepoBackend {
   LocalFiles files;
   LocalJobs jobs;
 
-  final ProcessRunner _runner;
-
   /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/merge.<repo>.<branch>`); null: `%TEMP%`.
   /// Tests set a folder of their own.
   String? mergeTemp;
 
-  LocalMerge get _merges => LocalMerge(root, _runner, tempRoot: mergeTemp);
+  LocalMerge get _merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
   final _events = StreamController<NvimEvent>.broadcast();
   final _done = Completer<void>();
   int _jobSeq = 0;
@@ -49,12 +47,11 @@ class LocalBackend implements RepoBackend {
     ProcessRunner? runner,
     LocalJobs? jobs,
   }) async {
-    final processRunner = runner ?? const SystemProcessRunner();
-    final repo = await Repo.open(path, runner: processRunner);
+    final repo = await Repo.open(path, runner: runner ?? const SystemProcessRunner());
     final root = canonicalPath(repo.path);
     LocalBackend? backend;
     final localJobs = jobs ?? LocalJobs(root, onEvent: (job) => backend?._onJob(job));
-    backend = LocalBackend._(root, repo, LocalFiles(root), localJobs, processRunner);
+    backend = LocalBackend._(root, repo, LocalFiles(root), localJobs);
     return backend;
   }
 
@@ -184,7 +181,7 @@ class LocalBackend implements RepoBackend {
 
   /// Run git in [root]; throw [GitException] for an exit code outside [ok].
   Future<ProcessOutput> _git(List<String> args, {Set<int> ok = const {0}, String? stdin}) async {
-    final result = await _runner.run('git', args, cwd: root, stdin: stdin, encoding: utf8);
+    final result = await repo.git.run(args, cwd: root, stdin: stdin);
     if (!ok.contains(result.exitCode)) {
       throw GitException(
         'git ${args.first} failed (exit ${result.exitCode}):\n${result.stderr}',
@@ -378,7 +375,7 @@ class LocalBackend implements RepoBackend {
     final parents = f[1].split(' ').where((p) => p.isNotEmpty).toList();
     final List<DiffFile> files;
     if (combined && parents.length > 1) {
-      final cc = await _git(['show', '--no-color', '--no-ext-diff', '--cc', '--format=', f[0], '--']);
+      final cc = await _git(['show', '--no-color', '--cc', '--format=', f[0], '--']);
       files = parseCombinedDiff(cc.stdout);
     } else {
       files = parseDiff((await _diffAgainst(parents.isEmpty ? _emptyTree : parents.first, f[0])).stdout);
@@ -399,7 +396,6 @@ class LocalBackend implements RepoBackend {
 
   Future<ProcessOutput> _diffAgainst(String base, String sha) => _git([
       'diff',
-      '--no-ext-diff',
       '--no-color',
       '-M',
       '--src-prefix=a/',
@@ -414,7 +410,6 @@ class LocalBackend implements RepoBackend {
     final mergeBase = await _git(['merge-base', base, head]);
     final result = await _git([
       'diff',
-      '--no-ext-diff',
       '--no-color',
       '-M',
       '--src-prefix=a/',
@@ -444,7 +439,6 @@ class LocalBackend implements RepoBackend {
   @override
   Future<DiffFile?> diffFile(String path, {required bool staged}) async {
     const common = [
-      '--no-ext-diff',
       '--no-color',
       '-M',
       '--src-prefix=a/',
@@ -886,7 +880,7 @@ class LocalBackend implements RepoBackend {
 
   @override
   Future<String> cd(String path) async {
-    final repo = await Repo.open(path, runner: _runner);
+    final repo = await Repo.open(path, git: this.repo.git);
     final root = canonicalPath(repo.path);
     if (root.toLowerCase() == this.root.toLowerCase()) return this.root;
 

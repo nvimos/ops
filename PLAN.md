@@ -398,6 +398,12 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `ignore_rules.dart`, `ignore_edits.dart`: pure ignore-rule building and line logic (Dirname,
     Flip, the line a write landed on, the rows a write moved), unit-tested on their own;
     `dead_rules.dart` is the dead-line check over a file and the rules above it
+  - `git_command.dart`: the one door to git (`GitCommand`); the local backend, `Repo` and the merge
+    flow start git only through it, never through a shell
+    - every call: `core.fsmonitor=false`, `core.pager=cat`, `core.editor=false`,
+      `sequence.editor=false`, `GIT_TERMINAL_PROMPT=0`; `diff`, `show` and `log` also
+      `--no-ext-diff --no-textconv`
+    - the editor `git var GIT_EDITOR` names is the user's: a repository's `core.editor` is not offered
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
   - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):

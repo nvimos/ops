@@ -3,6 +3,7 @@ import 'dart:io';
 
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
+import 'git_command.dart';
 import 'git_repo.dart';
 import 'system.dart';
 
@@ -18,7 +19,7 @@ import 'system.dart';
 ///   the files the merge changes
 /// - a merge with conflicts waits in a worktree of its own, `<temp>/nvimos-ops/merge.<repo>.<branch>`
 class LocalMerge {
-  LocalMerge(this.root, this._runner, {String? tempRoot})
+  LocalMerge(this.root, this._git, {String? tempRoot})
     : tempRoot = tempRoot ?? Platform.environment['TEMP'] ?? Directory.systemTemp.path;
 
   /// The main checkout, forward slashes.
@@ -27,12 +28,12 @@ class LocalMerge {
   /// Where the `nvimos-ops` folder of merge worktrees goes (tests pass a temp folder).
   final String tempRoot;
 
-  final ProcessRunner _runner;
+  final GitCommand _git;
 
   static final _marker = RegExp(r'^(<<<<<<<|=======\r?$|>>>>>>>)');
 
   Future<ProcessOutput> _run(List<String> args, {String? cwd, Set<int> ok = const {0}}) async {
-    final r = await _runner.run('git', ['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root, encoding: utf8);
+    final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root);
     if (!ok.contains(r.exitCode)) {
       final text = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
       throw GitException('nvimos: git ${args.first}: $text', detail: 'command: git ${args.join(' ')}\ncwd: ${cwd ?? root}');
@@ -43,7 +44,7 @@ class LocalMerge {
   Future<String> _out(List<String> args, {String? cwd}) async => (await _run(args, cwd: cwd)).stdout.trim();
 
   Future<bool> _ok(List<String> args, {String? cwd}) async =>
-      (await _runner.run('git', args, cwd: cwd ?? root, encoding: utf8)).exitCode == 0;
+      (await _git.run(args, cwd: cwd ?? root)).exitCode == 0;
 
   static List<String> _lines(String s) => const LineSplitter().convert(s).where((l) => l.isNotEmpty).toList();
 
@@ -65,7 +66,7 @@ class LocalMerge {
 
   // Move base from [old] to [commit], guarded by [old]. The text is what Ops looks for to offer a rebase.
   Future<void> _moveBase(String base, String commit, String old, String head) async {
-    final r = await _runner.run('git', ['update-ref', '-m', 'nvimos: merge $head into $base', 'refs/heads/$base', commit, old], cwd: root);
+    final r = await _git.run(['update-ref', '-m', 'nvimos: merge $head into $base', 'refs/heads/$base', commit, old], cwd: root);
     if (r.exitCode != 0) {
       throw GitException('nvimos: base moved during the merge: $base is at a new commit; nothing was saved');
     }
@@ -361,7 +362,7 @@ class LocalMerge {
     }
     final next = await _out(['rev-parse', 'HEAD'], cwd: path);
     await _removeWorktree(path);
-    final moved = await _runner.run('git', ['update-ref', '-m', 'nvimos: rebase $head onto $base', 'refs/heads/$head', next, old], cwd: root);
+    final moved = await _git.run(['update-ref', '-m', 'nvimos: rebase $head onto $base', 'refs/heads/$head', next, old], cwd: root);
     if (moved.exitCode != 0) throw GitException('nvimos: $head moved during the rebase; nothing was saved');
     return next;
   }
