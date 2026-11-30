@@ -212,6 +212,21 @@ class SmallButton extends StatelessWidget {
   }
 }
 
+/// A tooltip with a semantics node of its own: two tooltips that merge into one node leave one
+/// bubble without a parent (see `test/support/tooltip_semantics.dart`).
+class Tip extends StatelessWidget {
+  const Tip(this.message, {super.key, required this.child});
+
+  final String message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Tooltip(message: message, child: child),
+  );
+}
+
 /// A header bar for a pane.
 class PaneHeader extends StatelessWidget {
   const PaneHeader({super.key, required this.title, this.trailing = const []});

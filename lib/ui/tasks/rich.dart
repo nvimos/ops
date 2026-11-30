@@ -108,26 +108,13 @@ class Blocks extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 6),
             child: switch (b) {
               Para(:final text) => RichLine(text, onTask: onTask, style: T.body.copyWith(height: 1.45)),
-              Bullet(:final text, :final indent) => Padding(
-                padding: EdgeInsets.only(left: indent * 6.0),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(2, 7, 8, 0),
-                      child: Icon(Icons.circle, size: 4, color: C.muted),
-                    ),
-                    Expanded(
-                      child: RichLine(text, onTask: onTask, style: T.body.copyWith(height: 1.45)),
-                    ),
-                  ],
-                ),
-              ),
-              CheckBlock(:final check) => CheckRow(
+              final Bullet bullet => _BulletRow(bullet, onTask: onTask),
+              CheckBlock(:final check) => CheckItem(
                 key: owner == null ? null : ValueKey('$owner:${check.line}'),
                 check,
-                onCheck: onCheck == null ? null : (cycle) => onCheck!(check, cycle),
+                onCheck: onCheck,
                 onTask: onTask,
+                owner: owner,
               ),
               CodeBlock(:final lines) => Container(
                 width: double.infinity,
@@ -146,7 +133,72 @@ class Blocks extends StatelessWidget {
   }
 }
 
-/// A checklist item: a box, the text without `- [ ]`. A click on the box or the text ticks it
+/// A bullet (a dot) or a numbered step (its number), then the text.
+class _BulletRow extends StatelessWidget {
+  const _BulletRow(this.bullet, {this.onTask});
+
+  final Bullet bullet;
+  final void Function(String id)? onTask;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.only(left: bullet.indent * 6.0),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _marker(bullet.number),
+        Expanded(
+          child: RichLine(bullet.text, onTask: onTask, style: T.body.copyWith(height: 1.45)),
+        ),
+      ],
+    ),
+  );
+
+  Widget _marker(String? number) => number == null
+      ? const Padding(
+          padding: EdgeInsets.fromLTRB(2, 7, 8, 0),
+          child: Icon(Icons.circle, size: 4, color: C.muted),
+        )
+      : Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Text(number, style: T.body.copyWith(height: 1.45, color: C.muted)),
+        );
+}
+
+/// A whole checklist item: its [CheckRow] and, under the text, what belongs to it (bullets, steps,
+/// code, nested items). Only a row ticks: a click on a nested one ticks that one, and the rest of
+/// the body ticks nothing.
+class CheckItem extends StatelessWidget {
+  const CheckItem(this.check, {super.key, this.onCheck, this.onTask, this.owner});
+
+  final Check check;
+  final void Function(Check c, bool cycle)? onCheck;
+  final void Function(String id)? onTask;
+
+  /// See [Blocks.owner].
+  final String? owner;
+
+  /// Where an item's text begins: the box and the gap after it.
+  static const textInset = 27.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final row = CheckRow(check, onCheck: onCheck == null ? null : (cycle) => onCheck!(check, cycle), onTask: onTask);
+    if (check.body.isEmpty) return row;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        row,
+        Padding(
+          padding: EdgeInsets.only(left: check.indent * 6.0 + textInset, top: 4),
+          child: Blocks(check.body, onCheck: onCheck, onTask: onTask, owner: owner),
+        ),
+      ],
+    );
+  }
+}
+
+/// A checklist item's topic: a box, the text without `- [ ]`. A click on the box or the text ticks it
 /// (or clears it), Ctrl+click or right click steps it round the marks (see `nextMark`).
 /// [onCheck] gets whether to cycle.
 class CheckRow extends StatefulWidget {

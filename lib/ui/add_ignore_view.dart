@@ -308,6 +308,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
             ? '$what is removed at once; there is no way back.'
             : '$what goes to the trash; a tracked file shows as deleted in Changes.',
         okLabel: permanent ? 'Delete for good' : 'Move to trash',
+        okTip: permanent ? 'Remove from the disk, no way back' : 'Send to the trash',
         danger: true,
       );
       if (!ok || !mounted) return;

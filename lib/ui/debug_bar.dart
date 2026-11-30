@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../rpc/stats.dart';
 import 'network_dialog.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 /// Whether the debug bar is shown; the status bar's bug button toggles it.
 final debugBarVisible = ValueNotifier<bool>(false);
@@ -219,16 +220,20 @@ String focusPath(FocusNode? node) {
 /// The dialog with the full path of the focused element.
 Future<void> showFocusPath(BuildContext context, FocusNode? node) => showDialog<void>(
   context: context,
-  builder: (context) => AlertDialog(
-    backgroundColor: C.surface2,
-    title: const Text('Focus path', style: T.body),
-    content: SelectableText(
-      focusPath(node),
-      style: _debugStyle.copyWith(color: C.text),
-      selectionColor: C.accent.withAlpha(110),
-      cursorColor: C.accent,
+  builder: (context) => SelectionArea(
+    child: AlertDialog(
+      backgroundColor: C.surface2,
+      title: const Text('Focus path', style: T.body),
+      content: Text(focusPath(node), style: _debugStyle.copyWith(color: C.text)),
+      actions: [
+        SelectionContainer.disabled(
+          child: Tip(
+            'Close the dialog (Esc)',
+            child: SmallButton('Close', onPressed: () => Navigator.of(context).pop()),
+          ),
+        ),
+      ],
     ),
-    actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
   ),
 );
 

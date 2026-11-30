@@ -282,14 +282,16 @@ class ChecksSection extends StatelessWidget {
     title,
     Column(
       children: [
-        for (final c in checks)
+        // a nested check shows inside its item; the count beside the title has them all
+        for (final c in checks.where((c) => !c.nested))
           Padding(
             padding: const EdgeInsets.only(bottom: 5),
-            child: CheckRow(
-              key: owner == null ? null : ValueKey('$owner:${c.line}'),
+            child: CheckItem(
               c,
-              onCheck: (cycle) => onCheck(c, cycle),
+              key: owner == null ? null : ValueKey('$owner:${c.line}'),
+              onCheck: onCheck,
               onTask: onTask,
+              owner: owner,
             ),
           ),
       ],

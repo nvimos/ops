@@ -452,8 +452,14 @@ class ChangesViewState extends State<ChangesView> {
 }
 
 /// Ask before throwing work away.
-Future<bool> confirmDiscard(BuildContext context, String what) =>
-    confirm(context, title: 'Discard changes?', text: '$what\nThis can\'t be undone.', okLabel: 'Discard', danger: true);
+Future<bool> confirmDiscard(BuildContext context, String what) => confirm(
+  context,
+  title: 'Discard changes?',
+  text: '$what\nThis can\'t be undone.',
+  okLabel: 'Discard',
+  okTip: 'Throw these changes away',
+  danger: true,
+);
 
 // Organisms ---------------------------------------------------------------------------------------
 
