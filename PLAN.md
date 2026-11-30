@@ -1548,7 +1548,9 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
 - the graph (left): the commits of the local branches and of `origin/main` / `origin/master`, newest
   first in topological order, the last 500
   - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
-  - the labels at a commit: local branches, remote ones (muted), tags (◆)
+  - the labels at a commit: local branches, remote ones (muted), tags (◆), in a column of their own
+    between the lanes and the subject (2026-11-30): as wide on every row and empty at a commit
+    without labels, so the subjects line up; a stack's note ("on <parent> · N commits") is in it too
   - subject, author, relative date, short hash
   - a merge commit's row has a slightly different background, a gradient that fades out to the
     right, as a marker between the commits around it (2026-11-30)
@@ -1560,8 +1562,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - in a narrow pane a row gives way instead of overflowing
     - the lanes take at most 40 % of the row and draw closer together
     - the author goes first, then the hash, then the date, but never the last column showing
-    - the labels take at most half of what is left and are cut short (their tooltip has them in
-      full); the subject gets the rest
+    - the labels' column takes at most 200 px and 40 % of what is left, whatever is in it; labels
+      are cut short (their tooltip has them in full); the subject gets the rest
   - the columns menu (the button beside the range, 2026-11-30): lanes, labels, subject, author,
     date and hash, each with a check mark; a click shows or hides one and the menu stays open
     - at least one stays on: the last one showing is checked and dimmed
@@ -1571,8 +1573,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
       unchecked one never comes back on its own, and a resize never changes the choice
     - the subject takes the room of a hidden column; without subject and labels the other columns
       follow the lanes
-    - the grouped view follows the choice, except for the lanes and the labels: it always has its
-      dot and labels; with only those two on, the subject is shown there and the choice stays
+    - the grouped view follows the choice, except for the lanes: it always has its dot; with only
+      the lanes and / or the labels on, the subject is shown there too and the choice stays
 - the line of work a commit came on: the default branch claims its first-parent line first, then
   each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
   the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
