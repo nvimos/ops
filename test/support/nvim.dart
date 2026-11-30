@@ -38,14 +38,24 @@ class TestNvim {
   final int port;
   final Directory dir;
 
-  /// NVIMOS_BACKEND, else a relay checkout next to this repo or a parent (as the app finds it).
-  static String get backendDir =>
-      findBackendDir(starts: [
-        Directory.current.path,
-        Directory.current.parent.path,
-        '${Directory.current.parent.path}/es',
-      ]) ??
-      '${Directory.current.parent.path}/relay'.replaceAll('\\', '/');
+  /// NVIMOS_BACKEND, else a relay checkout next to this repo or a parent. Wider than the app's own
+  /// search: the tests run in a checkout of ours.
+  static String get backendDir => _backendDir ??= _findBackend().replaceAll('\\', '/');
+  static String? _backendDir;
+
+  static String _findBackend() {
+    final set = Platform.environment['NVIMOS_BACKEND'];
+    if (set != null && set.isNotEmpty) return set;
+    final here = Directory.current.absolute;
+    for (var d = here; d.parent.path != d.path; d = d.parent) {
+      for (final folder in [d.path, '${d.path}/es']) {
+        for (final name in backendFolders) {
+          if (File('$folder/$name/plugin/nvimos.lua').existsSync()) return '$folder/$name';
+        }
+      }
+    }
+    return '${here.parent.path}/relay';
+  }
 
   static Future<int> freePort() async {
     final s = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);

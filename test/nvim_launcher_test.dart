@@ -6,46 +6,103 @@ import 'support/temp_dirs.dart';
 
 void main() {
   test('findBackendDir takes NVIMOS_BACKEND first', () {
-    expect(findBackendDir(env: {'NVIMOS_BACKEND': r'C:\x\backend'}, starts: []), 'C:/x/backend');
+    expect(findBackendDir(env: {'NVIMOS_BACKEND': r'C:\x\backend'}, exeDir: r'C:\none'), 'C:/x/backend');
   });
 
-  test('findBackendDir finds the checkout next to a parent folder', () async {
-    final root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_launch_'));
-    addTearDown(() => root.delete(recursive: true));
-    await File('${root.path}/nvimos-poc-backend/plugin/nvimos.lua').create(recursive: true);
-    final deep = await Directory('${root.path}/front/build/Release').create(recursive: true);
-    final found = findBackendDir(env: {}, starts: [deep.path]);
-    expect(found, '${root.absolute.path}/nvimos-poc-backend'.replaceAll(r'\', '/'));
-    expect(findBackendDir(env: {}, starts: [Directory.systemTemp.path]), anyOf(isNull, isNot(found)));
-  });
+  group('findBackendDir', () {
+    late String root;
 
-  test('findBackendDir finds the nvimos-relay checkout in a parent folder', () async {
-    final root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_launch_'));
-    addTearDown(() => root.delete(recursive: true));
-    final deep = await Directory('${root.path}/ops/build/Release').create(recursive: true);
-    await File('${root.path}/nvimos-relay/plugin/nvimos.lua').create(recursive: true);
-    expect(findBackendDir(env: {}, starts: [deep.path]), '${root.absolute.path}/nvimos-relay'.replaceAll(r'\', '/'));
-  });
+    setUp(() async {
+      root = (await Directory.systemTemp.createTemp('nvimos_launch_')).absolute.path;
+      keepForCleanup(Directory(root));
+    });
 
-  test('findBackendDir finds the nvimos-relay checkout in the home ws folder', () async {
-    final root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_launch_'));
-    addTearDown(() => root.delete(recursive: true));
-    final deep = await Directory('${root.path}/somewhere/else').create(recursive: true);
-    await File('${root.path}/ws/nvimos-relay/plugin/nvimos.lua').create(recursive: true);
-    expect(
-      findBackendDir(env: {}, starts: [deep.path], home: root.path),
-      '${root.absolute.path}/ws/nvimos-relay'.replaceAll(r'\', '/'),
+    /// A checkout at [folder] under the temp root, as the app names it.
+    Future<String> plugin(String folder) async {
+      await File('$root/$folder/plugin/nvimos.lua').create(recursive: true);
+      return '$root/$folder'.replaceAll(r'\', '/');
+    }
+
+    String? find({Map<String, String> env = const {}, String exe = 'app', String? opened, String? working,
+        List<String>? refused}) => findBackendDir(
+      env: env,
+      exeDir: '$root/$exe',
+      home: '$root/home',
+      opened: opened == null ? null : '$root/$opened',
+      working: working == null ? null : '$root/$working',
+      refused: refused?.add,
     );
-  });
 
-  test('findBackendDir finds a relay clone and skips a relay folder without the plugin', () async {
-    final root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_launch_'));
-    addTearDown(() => root.delete(recursive: true));
-    final deep = await Directory('${root.path}/ops/build/Release').create(recursive: true);
-    await Directory('${root.path}/ops/relay').create();
-    expect(findBackendDir(env: {}, starts: [deep.path]), isNot(endsWith('/ops/relay')));
-    await File('${root.path}/relay/plugin/nvimos.lua').create(recursive: true);
-    expect(findBackendDir(env: {}, starts: [deep.path]), '${root.absolute.path}/relay'.replaceAll(r'\', '/'));
+    test('finds a checkout in the exe folder, then in the home ws folder', () async {
+      final ws = await plugin('home/ws/nvimos-poc-backend');
+      expect(find(), ws);
+      expect(find(exe: 'elsewhere'), ws);
+      final beside = await plugin('app/relay');
+      expect(find(), beside);
+    });
+
+    test('skips a relay folder without the plugin', () async {
+      await Directory('$root/app/nvimos-relay').create(recursive: true);
+      expect(find(), isNull);
+      final clone = await plugin('app/relay');
+      expect(find(), clone);
+    });
+
+    test('walks neither up from the exe nor from the home ws folder', () async {
+      await plugin('ops/relay');
+      await plugin('home/relay');
+      await plugin('relay');
+      expect(find(exe: 'ops/build/Release'), isNull);
+    });
+
+    test('passes over a checkout inside the opened repository, and says which', () async {
+      await plugin('app/relay');
+      final real = await plugin('home/ws/nvimos-relay');
+      final refused = <String>[];
+      expect(find(opened: 'app', refused: refused), real);
+      expect(refused.single, allOf(contains('app/relay'), contains('inside the repository being opened')));
+    });
+
+    test('NVIMOS_BACKEND inside the opened repository, or relative, is refused', () async {
+      final own = await plugin('repo/relay');
+      final refused = <String>[];
+      expect(find(env: {'NVIMOS_BACKEND': own}, opened: 'repo', refused: refused), isNull);
+      expect(find(env: {'NVIMOS_BACKEND': 'relay'}, refused: refused), isNull);
+      expect(refused, [contains('inside the repository'), contains('relative path')]);
+    });
+
+    test('the repository around the working folder refuses a found checkout, not NVIMOS_BACKEND', () async {
+      final beside = await plugin('home/ws/relay');
+      expect(find(working: 'home/ws/relay'), isNull);
+      expect(find(env: {'NVIMOS_BACKEND': beside}, working: 'home/ws/relay'), beside);
+    });
+
+    test('a link into the opened repository is inside it too', () async {
+      await plugin('repo/relay');
+      await Directory('$root/home/ws').create(recursive: true);
+      final link = Link('$root/home/ws/relay');
+      await link.create('$root/repo/relay');
+      addTearDown(link.delete);
+      expect(find(opened: 'repo'), isNull);
+    });
+
+    test('isInside: the folder itself and below, in any case; not a sibling', () {
+      expect(isInside(r'C:\Work\Repo\relay', 'c:/work/repo'), isTrue);
+      expect(isInside(r'C:\work\repo', r'C:\work\repo' '\\'), isTrue);
+      expect(isInside(r'C:\work\repo-two', r'C:\work\repo'), isFalse);
+      expect(isInside(r'C:\work\repo\..\other', r'C:\work\repo'), isFalse);
+    }, testOn: 'windows');
+
+    test('repoAround: the nearest .git upwards, never the home folder or above', () async {
+      await Directory('$root/home/ws/app/.git').create(recursive: true);
+      await Directory('$root/home/ws/app/lib').create(recursive: true);
+      await Directory('$root/home/.git').create(recursive: true);
+      await Directory('$root/home/plain').create(recursive: true);
+      String? around(String folder) => repoAround('$root/$folder', home: '$root/home');
+      expect(isInside(around('home/ws/app/lib')!, '$root/home/ws/app'), isTrue);
+      expect(around('home/plain'), isNull);
+      expect(around('home'), isNull);
+    });
   });
 
   test('nvimArgs listens and loads the plugin after the config, like make nvim', () {

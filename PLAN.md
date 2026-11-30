@@ -569,9 +569,15 @@ mode area, which shrinks upward.
     - Start headless: `nvim --headless`, detached from the app: no window, no terminal,
       keeps running after the app quits
     - each listens on the address, with the backend plugin loaded after the config, like `make nvim`
-    - the plugin checkout is `NVIMOS_BACKEND`, else a `relay` or `nvimos-poc-backend` folder
-      holding `plugin/nvimos.lua`, next to a parent folder
-      of the working directory or of the exe
+    - the plugin checkout is `NVIMOS_BACKEND`, else an `nvimos-relay`, `relay` or
+      `nvimos-poc-backend` folder holding `plugin/nvimos.lua`, right in the exe's folder or in `~/ws`
+      - the working folder, the opened folder and parent folders are never searched
+      - a checkout inside the repository being opened is refused with a notice (so is a relative
+        `NVIMOS_BACKEND`); with no folder named, the repository around the working folder refuses a
+        found checkout, not `NVIMOS_BACKEND`
+      - the Log names the plugin file that is loaded
+      - the same holds for a new Neovim from Directories: the connected Neovim's plugin is refused
+        when it lies in the picked repository
     - the pressed button reads "Starting…" while the app waits up to 12 s for it to listen
       (3 s per connect attempt); then "Neovim did not listen on <address> within 12 s"
     - when something already accepts connections on the address, nothing is started and the
