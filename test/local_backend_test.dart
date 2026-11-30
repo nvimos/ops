@@ -254,6 +254,33 @@ void main() {
     expect(g.first.committed, greaterThan(0));
   });
 
+  test('graph of a path says which commits are merges, whatever their rewritten parents', () async {
+    final temp = await TempRepo.make();
+    Future<void> commit(String file) async {
+      await temp.write(file, '$file\n');
+      await temp.git(['add', file]);
+      await temp.git(['commit', '-q', '-m', file]);
+    }
+
+    await commit('a.txt');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await commit('f.txt');
+    await temp.git(['checkout', '-q', 'main']);
+    await commit('m.txt');
+    await temp.git(['merge', '-q', '--no-ff', '--no-commit', 'feature']);
+    await temp.write('a.txt', 'changed by the merge itself\n');
+    await temp.git(['add', 'a.txt']);
+    await temp.git(['commit', '-q', '-m', 'not named as one']);
+
+    final backend = await LocalBackend.open(temp.path);
+    addTearDown(backend.close);
+    final g = await backend.graph(path: 'a.txt');
+    expect(g.map((c) => c.subject), ['not named as one', 'a.txt']);
+    expect(g.first.parents, hasLength(1)); // rewritten: counting them misses the merge
+    expect(g.map((c) => c.isMerge), [true, false]);
+    expect((await backend.graph()).where((c) => c.isMerge).map((c) => c.subject), ['not named as one']);
+  });
+
   test('commitInfo of a merge: everything brought in, or with combined what the merge itself did', () async {
     final temp = await TempRepo.make();
     Future<void> commit(String text) async {

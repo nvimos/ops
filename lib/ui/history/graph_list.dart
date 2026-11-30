@@ -36,6 +36,11 @@ Color segmentColor(HistoryGraph g, int segment) {
 const laneWidth = 14.0;
 const graphRowHeight = 26.0;
 
+/// The background of a merge commit's row: a marker in the list between the commits around it.
+const mergeRowBackground = BoxDecoration(gradient: LinearGradient(colors: [C.mergeRow, C.mergeRowEnd]));
+
+BoxDecoration? _restingOf(GraphRow row) => row.commit.isMerge ? mergeRowBackground : null;
+
 /// The graph: one row per commit, the lanes drawn left of the text. Rows have one height, so the
 /// list scrolls to a row without building the ones between.
 class GraphList extends StatelessWidget {
@@ -88,6 +93,7 @@ class GraphList extends StatelessWidget {
       child: content,
       builder: (context, sel, child) => HoverRow(
         selected: sel == i,
+        resting: _restingOf(row),
         bar: band,
         padding: const EdgeInsets.only(right: 10),
         onTap: () => onTap(i),
@@ -308,6 +314,7 @@ class GroupedList extends StatelessWidget {
       ),
       builder: (context, sel, child) => HoverRow(
         selected: sel == c.row,
+        resting: _restingOf(graph.rows[c.row]),
         padding: const EdgeInsets.only(right: 10),
         onTap: () => onTap(c.row),
         child: child!,
@@ -401,7 +408,7 @@ class LanePainter extends CustomPainter {
       _edge(canvas, line, Offset(x(e.from), mid), Offset(x(e.to), size.height), down: true);
     }
     final dot = Offset(x(row.lane), mid);
-    final merge = row.commit.parents.length > 1;
+    final merge = row.commit.isMerge;
     canvas.drawCircle(dot, merge ? 3.2 : 4, Paint()..color = color(row.segment));
     if (merge) {
       canvas.drawCircle(dot, 4.6, line..color = color(row.segment));

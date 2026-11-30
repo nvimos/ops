@@ -814,6 +814,96 @@ void main() {
     });
   });
 
+  group('merge rows:', () {
+    Finder row(String sha) => find.byWidgetPredicate((w) => w is GraphRowContent && w.row.commit.sha == sha);
+
+    /// The row's own background: the nearest decoration around its content.
+    BoxDecoration background(WidgetTester t, String sha) =>
+        t.widget<DecoratedBox>(find.ancestor(of: row(sha), matching: find.byType(DecoratedBox)).first).decoration
+            as BoxDecoration;
+    void expectMerge(WidgetTester t, String sha, {bool merge = true}) =>
+        expect(background(t, sha).gradient, merge ? mergeRowBackground.gradient : isNull, reason: sha);
+
+    testWidgets('a merge has its background in the timeline and grouped, an ordinary commit has none', (t) async {
+      await mount(t);
+      expectMerge(t, 'mm');
+      expectMerge(t, 'm2', merge: false);
+      expect(t.getSize(row('mm')).height, t.getSize(row('m2')).height);
+      state.columns.toggle(HistoryColumn.subject);
+      await t.pump();
+      expectMerge(t, 'mm');
+      await key(t, LogicalKeyboardKey.keyC);
+      state.toggleFold(''); // the commits in no stack
+      await t.pump();
+      expect(find.byType(GroupedList), findsOneWidget);
+      expectMerge(t, 'mm');
+      expectMerge(t, 'm2', merge: false);
+    });
+
+    testWidgets('selection and hover replace it', (t) async {
+      await mount(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(t.getCenter(row('mm')));
+      await t.pump();
+      await mouse.moveBy(const Offset(2, 0));
+      await t.pump();
+      expectMerge(t, 'mm', merge: false);
+      expect(background(t, 'mm').color, C.hover);
+      await mouse.moveTo(Offset.zero);
+      await t.pump();
+      expectMerge(t, 'mm');
+      state.selectSha('mm');
+      await t.pump();
+      expectMerge(t, 'mm', merge: false);
+      expect(background(t, 'mm').color, C.surface2);
+    });
+
+    testWidgets('the text and the stack filter keep it', (t) async {
+      final commits = [
+        c('a1', ['mm'], 'a one', ['PR-a']),
+        c('mm', ['m1', 'x1'], 'no merge by its name', ['main']),
+        c('x1', ['m1'], "Merge branch 'only-by-name'"),
+        c('m1', [], 'root'),
+      ];
+      const branches = [{'name': 'main', 'sha': 'mm'}, {'name': 'PR-a', 'sha': 'a1'}];
+      await mount(t, with_: FakeHistoryBackend(commits: commits, branches: branches));
+      expectMerge(t, 'x1', merge: false);
+      await key(t, LogicalKeyboardKey.keyF);
+      expect(state.shown!.rows.map((r) => r.commit.sha), ['a1', 'mm']);
+      expectMerge(t, 'mm');
+      await key(t, LogicalKeyboardKey.keyF);
+      state.setQuery('m'); // "merge" in both, and m1 by its hash
+      state.selectSha('m1');
+      await t.pump();
+      expectMerge(t, 'mm');
+      expectMerge(t, 'x1', merge: false);
+    });
+
+    testWidgets('a path filter goes by the real parents, as does the merge switch', (t) async {
+      final b = FakeHistoryBackend(
+        byPath: {
+          'a': [
+            {...c('b2', ['mm', 'm1'], 'b two'), 'merge': false},
+            {...c('mm', ['m1'], "Merge branch 'PR-x'"), 'merge': true},
+            {...c('m1', [], 'root'), 'merge': false},
+          ],
+        },
+      );
+      await mount(t, with_: b);
+      await state.setPath('a');
+      state.selectSha('m1');
+      await t.pump();
+      expectMerge(t, 'mm');
+      expectMerge(t, 'b2', merge: false);
+      state.selectSha('mm');
+      await t.pump();
+      await t.pump();
+      expect(find.text('What the merge did'), findsOneWidget);
+    });
+  });
+
   testWidgets('every tooltip has its own semantics node', (t) async {
     await mount(t);
     await expectTooltipsInSemantics(t);
