@@ -66,11 +66,12 @@ build:
 ##@ test
 
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
+# tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
 test: ## all tests (headless Neovim)
-	$(flutter) test --timeout $(test_timeout) --concurrency=$(test_concurrency)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency)
 
 test-fast: ## all tests, stop at the first failure
-	$(flutter) test --timeout $(test_timeout) --concurrency=$(test_concurrency) --fail-fast
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency) --fail-fast
 
 analyze: ## static analysis
 	$(flutter) analyze
@@ -91,11 +92,11 @@ timings: ## UI timings the app recorded
 
 # Tasks checkbox clicks in a 300-task repo with a headless Neovim.
 measure: ## time Tasks checkbox clicks
-	$(flutter) test test/timing_measure_test.dart
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/timing_measure_test.dart
 
 # The widget test on the snapshot, a table per view; also part of make test.
 snappy: ## Tasks responsiveness checks
-	$(flutter) test test/snappy_tasks_test.dart
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/snappy_tasks_test.dart
 
 strict ?=
 

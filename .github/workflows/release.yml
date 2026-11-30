@@ -90,7 +90,7 @@ jobs:
           git config --global user.email ci@example.com
           git config --global init.defaultBranch main
       - run: flutter pub get
-      - run: flutter test --timeout 45s
+      - run: pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
 
