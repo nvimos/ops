@@ -17,7 +17,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
+.PHONY: help run live build dev single release promote test test-fast analyze shots pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -80,6 +80,13 @@ test-fast: ## all tests, stop at the first failure
 
 analyze: ## static analysis
 	$(flutter) analyze
+
+# The visual pass (Phase 1 of `working WIP continue.md`, the manual one): the real window over a
+# throwaway local repo, the real keys and clicks, a check after each step and a PNG of it in
+# out/visual with shots.md, which says what each one stands for. Not part of `make test`: it writes
+# files and waits in real time for the backend (its own timeout, not dart_test.yaml's 11s).
+shots: ## the visual pass: PNGs of Phase 1's screens
+	$(flutter) test tool/visual_pass_test.dart --timeout 180s
 
 # The release workflow's PDF check: PDF on (PDFium builds, slow), the sample's pages drawn in the
 # Windows app (a window opens), PDF off again, also on a failure.

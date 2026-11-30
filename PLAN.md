@@ -1959,3 +1959,20 @@ _not strictly normative_
     over it (handle from the bottom-right corner, head at the middle, jaw open to the upper left),
     rendered into `app_icon_dev.ico`; `Runner.rc` picks it under `_DEBUG`, so `make dev`, `run` and
     `live` show the wrench, while `build`, `single` and `release` keep the plain ring
+
+## Testing without hands
+
+_not strictly normative_
+
+- the manual pass (Phase 1 of `working WIP continue.md`) has a machine half: `make shots`
+  (`tool/visual_pass_test.dart`) opens the real window over a throwaway repository through the local
+  backend, presses the real keys, clicks with the real mouse, checks what the screen says and saves
+  a PNG of every step in `out/visual`, with `shots.md` naming the Phase 1 item each one stands for
+  - a widget test, not a golden test: the checks are ordinary expectations, so a font or a colour
+    cannot turn it red; the PNGs are evidence, not a pixel contract
+  - about 45 seconds, nothing built, no window on the desktop, no user, no Neovim (a file written
+    outside the app is the same watcher event a Neovim write is)
+  - what a screen cannot show stays with the user: the window's own chrome and the exe's icon (the
+    `GCL_HICON` reading settles those), the feel of a mode, the log of a `make live` run
+  - the shots are drawn with the machine's fonts, but text whose style carries no family of its own
+    (tooltip bubbles, some `TextButton` labels) comes out as `flutter test`'s square glyphs
