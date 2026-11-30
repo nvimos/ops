@@ -181,6 +181,7 @@ class LocalMerge {
   /// Merge [head] into the local branch [base]; see the class.
   Future<MergeOutcome> merge(String base, String head, MergeHow how) async {
     if (base == head) throw GitException('nvimos: base and head are the same');
+    await _git.preflight('merge', root);
     if (!await _ok(['show-ref', '--verify', '-q', 'refs/heads/$base'])) {
       throw GitException('nvimos: the base must be a local branch: $base');
     }
@@ -222,6 +223,7 @@ class LocalMerge {
 
   /// Start the merge of [head] into [base] in its worktree and leave it in progress.
   Future<MergeStart> start(String base, String head) async {
+    await _git.preflight('merge', root);
     final path = pathFor(head);
     Directory(path).parent.createSync(recursive: true);
     await _removeWorktree(path);
@@ -306,6 +308,7 @@ class LocalMerge {
   /// Complete the merge in its worktree, then move base (and bring the folder forward when base is
   /// checked out here). Guarded by the commit the merge started from; a refusal keeps the worktree.
   Future<MergeOutcome> finish(String base, String head, String path, MergeHow how) async {
+    await _git.preflight('merge', root);
     final left = await unmerged(path);
     if (left.isNotEmpty) throw GitException('nvimos: still unresolved: ${left.join(', ')}');
     for (final file in _lines(await _out(['diff', '--cached', '--name-only'], cwd: path))) {
@@ -342,6 +345,7 @@ class LocalMerge {
 
   /// Rebase [head] onto [base] beside the checkout (a worktree of its own); see RepoBackend.
   Future<String> rebase(String base, String head) async {
+    await _git.preflight('rebase', root);
     if (await _current() == head) throw GitException('nvimos: $head is checked out here; rebase it with Rebase');
     if (await _checkedOutElsewhere(head) case final where?) {
       throw GitException('nvimos: $head is checked out in $where; rebase it there');

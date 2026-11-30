@@ -404,6 +404,14 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
       `sequence.editor=false`, `GIT_TERMINAL_PROMPT=0`; `diff`, `show` and `log` also
       `--no-ext-diff --no-textconv`
     - the editor `git var GIT_EDITOR` names is the user's: a repository's `core.editor` is not offered
+    - before a command that writes (add, rm, commit, checkout, restore, apply, stash, merge,
+      merge-tree, read-tree, rebase, worktree add) the configuration is listed; when the repository's
+      own (config, worktree config, included files) names a program, the command is refused with one
+      notice naming the file and the keys, to be run in a terminal by a user who trusts the repository
+      (`git_preflight.dart`)
+      - `filter.*.clean|smudge|process`, `core.fsmonitor` (a boolean passes), `core.hooksPath`,
+        `core.sshCommand`, `credential.helper`, `merge.*.driver`, `gpg.program`, `hook.*.command`
+      - the system and global configuration are the user's own and pass
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
   - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):

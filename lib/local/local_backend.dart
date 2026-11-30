@@ -606,6 +606,7 @@ class LocalBackend implements RepoBackend {
   /// what to do with them; `stash` leaves them in a stash (put back only when the checkout
   /// fails), `force` throws them away.
   Future<void> checkout(String branch, {CheckoutHow? how}) async {
+    await repo.git.preflight('checkout', root);
     if (how == CheckoutHow.force) {
       await _git(['checkout', '-q', '-f', branch]);
       return;
