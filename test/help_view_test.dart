@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/ui/help_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
+import 'support/tooltip_semantics.dart';
+
 void main() {
   searchTests();
   test('splitColumns keeps the order and evens out the heights', () {
@@ -217,6 +219,7 @@ void searchTests() {
     await tester.pump();
     expect(highlighted(tester), greaterThan(0));
     expect(highlighted(tester), lessThan(some)); // a longer text matches less
+    await expectTooltipsInSemantics(tester); // the x of the search field is there while it has text
 
     key.currentState!.startSearch(); // `/`
     await tester.pump();

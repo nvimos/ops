@@ -5,6 +5,8 @@ import 'package:nvimos_poc/rpc/stats.dart';
 import 'package:nvimos_poc/ui/debug_bar.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
+import 'support/tooltip_semantics.dart';
+
 const _trace = '''
 #0      NvimRpc.request (package:nvimos_poc/rpc/client.dart:68:5)
 #1      NvimRpc.lua (package:nvimos_poc/rpc/client.dart:77:9)
@@ -70,6 +72,10 @@ void main() {
     expect(find.text('Requests to Neovim'), findsOneWidget);
     expect(find.textContaining('nvimos.git.status'), findsOneWidget);
     expect(find.textContaining('ChangesState._refresh'), findsOneWidget);
+    // The monitor's own tooltip is behind the dialog's barrier, out of the semantics tree.
+    expect(find.byTooltip('Read the numbers again'), findsOneWidget);
+    expect(find.byTooltip('Close this list (Esc)'), findsOneWidget);
+    await expectTooltipsInSemantics(t, skip: {'Slowest requests and where they came from'});
     await t.tap(find.text('Close'));
     await t.pumpAndSettle();
     expect(find.text('Requests to Neovim'), findsNothing);

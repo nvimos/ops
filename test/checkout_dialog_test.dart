@@ -5,6 +5,8 @@ import 'package:nvimos_poc/backend/repo_backend.dart' show CheckoutHow;
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/ui/checkout_dialog.dart';
 
+import 'support/tooltip_semantics.dart';
+
 void main() {
   final files = [
     StatusFile({'path': 'src/a.txt', 'index': ' ', 'worktree': 'M', 'unstaged': true}),
@@ -40,6 +42,14 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.space);
     await tester.pump(const Duration(milliseconds: 400));
     expect(answers, [null, null]);
+  });
+
+  testWidgets('every button has a tooltip, its bubble in the semantics tree', (tester) async {
+    await open(tester);
+    for (final label in ['Cancel', 'Stash and checkout', 'Checkout and discard']) {
+      expect(find.ancestor(of: find.text(label), matching: find.byType(Tooltip)), findsOneWidget, reason: label);
+    }
+    await expectTooltipsInSemantics(tester);
   });
 
   testWidgets('the other buttons answer stash and force', (tester) async {

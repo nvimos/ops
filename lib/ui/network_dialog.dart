@@ -45,9 +45,21 @@ class _NetworkDialogState extends State<NetworkDialog> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                SmallButton('Refresh', onPressed: () => setState(() {})),
+                Semantics(
+                  container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
+                  child: Tooltip(
+                    message: 'Read the numbers again',
+                    child: SmallButton('Refresh', onPressed: () => setState(() {})),
+                  ),
+                ),
                 const SizedBox(width: 8),
-                SmallButton('Close', primary: true, onPressed: () => Navigator.pop(context)),
+                Semantics(
+                  container: true,
+                  child: Tooltip(
+                    message: 'Close this list (Esc)',
+                    child: SmallButton('Close', primary: true, onPressed: () => Navigator.pop(context)),
+                  ),
+                ),
               ],
             ),
           ),

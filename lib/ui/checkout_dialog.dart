@@ -35,15 +35,36 @@ class CheckoutDialog extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              SmallButton('Cancel', autofocus: true, onPressed: () => Navigator.pop(context)),
-              SmallButton('Stash and checkout', onPressed: () => Navigator.pop(context, CheckoutHow.stash)),
-              SmallButton('Checkout and discard', danger: true, onPressed: () => Navigator.pop(context, CheckoutHow.force)),
+              _DialogButton(
+                tip: 'Stay on this branch; nothing changes (Esc)',
+                child: SmallButton('Cancel', autofocus: true, onPressed: () => Navigator.pop(context)),
+              ),
+              _DialogButton(
+                tip: 'Put the changes in a stash, then switch; they stay in the stash',
+                child: SmallButton('Stash and checkout', onPressed: () => Navigator.pop(context, CheckoutHow.stash)),
+              ),
+              _DialogButton(
+                tip: 'Throw the changes away, then switch; there is no undo',
+                child: SmallButton('Checkout and discard', danger: true, onPressed: () => Navigator.pop(context, CheckoutHow.force)),
+              ),
             ],
           ),
         ),
       ],
     ),
   );
+}
+
+/// A button with its tooltip, in a semantics node of its own: the buttons of one row would
+/// otherwise share one (see CLAUDE.md, tooltip semantics).
+class _DialogButton extends StatelessWidget {
+  const _DialogButton({required this.tip, required this.child});
+
+  final String tip;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(message: tip, child: child));
 }
 
 class _Body extends StatelessWidget {
