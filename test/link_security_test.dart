@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/local/file_manager.dart';
-import 'package:nvimos_poc/local/system.dart';
 import 'package:nvimos_poc/state/preview.dart';
 import 'package:nvimos_poc/state/preview_adapters.dart' show isProgramName;
 import 'package:nvimos_poc/state/preview_links.dart';
@@ -96,14 +95,15 @@ void main() {
   });
 
   test('the file manager hands the system a web address and nothing else', () async {
-    final runner = FakeRunner();
-    final files = FileManager(runner: runner, env: const Env({}));
+    final shell = FakeLauncher();
+    final files = FileManager(shell: shell);
     for (final href in [...refused, r'C:\Windows\notepad.exe', 'notepad.exe', 'file:///C:/x.exe', '#a', '']) {
       await expectLater(files.openUrl(href), throwsA(isA<FileManagerException>()), reason: href);
     }
-    expect(runner.calls, isEmpty);
+    expect(shell.calls, isEmpty);
     await files.openUrl('https://example.com/a b');
-    expect(runner.calls.single.args.single, 'https://example.com/a%20b');
+    final (what, target, _, _) = shell.calls.single;
+    expect((what, target), ('url', 'https://example.com/a%20b'));
   });
 
   test('hidden and reordering characters are written out', () {

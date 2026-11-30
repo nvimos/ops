@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:nvimos_poc/local/shell_launcher.dart';
 import 'package:nvimos_poc/local/system.dart';
 
 /// One call a [FakeRunner] saw.
@@ -93,5 +94,33 @@ class FakeShell {
   Future<int> call(List<String> paths, {required bool recycle}) async {
     calls.add((paths: paths, recycle: recycle));
     return code;
+  }
+}
+
+/// The system's shell, recorded instead of used: nothing opens. [failure], when set, is why nothing
+/// was started.
+class FakeLauncher implements ShellLauncher {
+  FakeLauncher({this.failure});
+
+  final String? failure;
+
+  /// `(what, target, args, cwd)` of each call.
+  final List<(String, String, List<String>, String?)> calls = [];
+
+  @override
+  Future<void> openUrl(String url) => _record('url', url);
+
+  @override
+  Future<void> openFolder(String folder) => _record('folder', folder);
+
+  @override
+  Future<void> openFile(String file, {bool program = false}) => _record(program ? 'program' : 'file', file);
+
+  @override
+  Future<void> start(String exe, List<String> args, {String? cwd}) => _record('start', exe, args, cwd);
+
+  Future<void> _record(String what, String target, [List<String> args = const [], String? cwd]) async {
+    calls.add((what, target, args, cwd));
+    if (failure != null) throw ProcessException(target, args, failure!);
   }
 }

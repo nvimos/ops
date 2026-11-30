@@ -59,14 +59,14 @@ void main() {
     ]);
   });
 
-  test('nvimCommand: console through start, nvim-qt passes args after --, headless detached', () {
+  test('nvimCommand: console is nvim itself, nvim-qt passes args after --, headless detached', () {
     final args = nvimArgs('127.0.0.1:1', 'C:/b');
     List<String> cmd(NvimKind k) {
       final (exe, a) = nvimCommand(k, '127.0.0.1:1', 'C:/b', qt: ['-qt']);
       return [exe, ...a];
     }
 
-    expect(cmd(NvimKind.console), ['cmd', '/c', 'start', 'nvimos nvim', 'nvim', ...args]);
+    expect(cmd(NvimKind.console), ['nvim', ...args]);
     expect(cmd(NvimKind.qt), ['nvim-qt', '-qt', '--', ...args]);
     expect(cmd(NvimKind.headless), ['nvim', '--headless', ...args]);
   });

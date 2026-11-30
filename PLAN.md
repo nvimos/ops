@@ -399,6 +399,13 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     Flip, the line a write landed on, the rows a write moved), unit-tested on their own
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
+  - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):
+    URLs, folders and files opened as a double click does, and programs given a window of their own;
+    `shell_execute.dart` calls `ShellExecuteW` through FFI on Windows, `open` / `xdg-open` elsewhere
+    - nothing starts through `cmd /c start`: a folder name with `&` stays a name
+    - a bare program name is looked up on `PATH` only, never in the working folder
+    - a batch shim (`code.cmd`) is run by `cmd.exe` all the same, so it is refused when an argument
+      holds `& | < > ^ ( ) % ! "` or its own path one of those but the parentheses; the notice names it
 
 - `state/`: `ChangeNotifier`s, no framework
   - `session.dart`: the connection, Start Neovim, and the live state every view shares:

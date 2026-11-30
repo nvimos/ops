@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 
 import '../backend/models.dart';
@@ -8,6 +6,7 @@ import '../local/browser.dart';
 import '../local/editors.dart';
 import '../local/paths.dart';
 import '../local/project_hints.dart';
+import '../local/shell_launcher.dart';
 import '../local/terminals.dart';
 import 'nvim_launcher.dart';
 import 'prefs.dart';
@@ -307,13 +306,7 @@ class ReposState extends ChangeNotifier {
 }
 
 /// Start Neovim in a new console window, listening on [address], with the backend plugin added
-/// after the user's config (which may reset the runtimepath), like `make nvim`.
-Future<void> launchNeovim(String dir, String address, String pluginRoot) async {
-  final nvim = ['nvim', '--listen', address, '-c', 'set rtp^=$pluginRoot', '-c', 'runtime plugin/nvimos.lua'];
-  if (Platform.isWindows) {
-    // `start ""` opens a new console; the empty first argument is the window title.
-    await Process.start('cmd', ['/c', 'start', '', ...nvim], workingDirectory: dir, mode: ProcessStartMode.detached);
-  } else {
-    await Process.start(nvim.first, nvim.sublist(1), workingDirectory: dir, mode: ProcessStartMode.detached);
-  }
-}
+/// after the user's config (which may reset the runtimepath), like `make nvim`. [shell] replaces the
+/// machine (tests).
+Future<void> launchNeovim(String dir, String address, String pluginRoot, {ShellLauncher? shell}) =>
+    (shell ?? ShellLauncher.system()).start('nvim', nvimArgs(address, pluginRoot), cwd: dir);

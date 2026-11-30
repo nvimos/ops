@@ -42,19 +42,44 @@ void main() {
     expect(call.cwd, r'C:\work\repo');
   });
 
-  test('a console shell opens through start, in the folder', () async {
+  test('a console shell gets its own window from the system shell, in a folder named a & b', () async {
     final runner = FakeRunner();
+    final shell = FakeLauncher();
     final launcher = TerminalLauncher(
       runner: runner,
+      shell: shell,
       which: whichIn({'cmd.exe': r'C:\Windows\System32\cmd.exe'}),
     );
     final terminal = (await launcher.detect()).single;
 
-    await launcher.start(terminal, r'C:\work\repo');
+    await launcher.start(terminal, r'C:\work\a & b');
 
-    final call = runner.calls.single;
-    expect(call.exe, 'cmd');
-    expect(call.args, ['/c', 'start', '', r'C:\Windows\System32\cmd.exe']);
-    expect(call.cwd, r'C:\work\repo');
+    expect(runner.calls, isEmpty, reason: 'no cmd /c start');
+    final (what, exe, args, cwd) = shell.calls.single;
+    expect((what, exe, cwd), ('start', r'C:\Windows\System32\cmd.exe', r'C:\work\a & b'));
+    expect(args, isEmpty);
+  });
+
+  test('a refused start names the terminal', () async {
+    final launcher = TerminalLauncher(
+      shell: FakeLauncher(failure: 'access was denied'),
+      which: whichIn({'cmd.exe': r'C:\Windows\System32\cmd.exe'}),
+    );
+    final terminal = (await launcher.detect()).single;
+
+    await expectLater(
+      launcher.start(terminal, r'C:\work'),
+      throwsA(isA<TerminalException>().having((e) => e.message, 'message', contains('Command Prompt: access'))),
+    );
+  });
+
+  test('a ; in a folder name does not start another Windows Terminal command', () async {
+    final runner = FakeRunner();
+    final launcher = TerminalLauncher(runner: runner, which: whichIn({'wt.exe': 'wt.exe'}));
+    final terminal = (await launcher.detect()).single;
+
+    await launcher.start(terminal, r'C:\work\a;calc');
+
+    expect(runner.calls.single.args, ['-d', r'C:\work\a\;calc']);
   });
 }

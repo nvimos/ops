@@ -8,6 +8,7 @@ library;
 import 'dart:io';
 
 import 'editors.dart';
+import 'shell_launcher.dart';
 import 'system.dart';
 
 /// A terminal that could not be started, in one line.
@@ -20,7 +21,7 @@ class TerminalException implements Exception {
   String toString() => message;
 }
 
-/// How a terminal is started: directly, or through `cmd /c start` so a console
+/// How a terminal is started: directly, or through the shell so a console
 /// program gets a window of its own.
 enum TerminalWindow {
   /// A GUI terminal, or one that makes its own window (`wt`, WezTerm).
@@ -84,20 +85,24 @@ class TerminalOption {
   final List<String> args;
   final TerminalWindow window;
 
-  /// [args] with the folder filled in.
-  List<String> argsIn(String folder) => [
-    for (final arg in args) arg.replaceAll('{folder}', folder),
-  ];
+  /// [args] with the folder filled in. Windows Terminal reads `;` as the start of its next command,
+  /// even inside a quoted word, so a folder's `;` is escaped for it.
+  List<String> argsIn(String folder) {
+    final value = id == 'wt' ? folder.replaceAll(';', r'\;') : folder;
+    return [for (final arg in args) arg.replaceAll('{folder}', value)];
+  }
 }
 
 /// Finds the terminals on `PATH` and starts one, detached from this app.
 class TerminalLauncher {
-  TerminalLauncher({ProcessRunner runner = const SystemProcessRunner(), Which? which})
+  TerminalLauncher({ProcessRunner runner = const SystemProcessRunner(), Which? which, ShellLauncher? shell})
     : _runner = runner,
-      _which = which ?? Editors.whichWith(runner);
+      _which = which ?? Editors.whichWith(runner),
+      _shell = shell ?? ShellLauncher.system(runner: runner);
 
   final ProcessRunner _runner;
   final Which _which;
+  final ShellLauncher _shell;
 
   /// Every known terminal that resolves, in [knownTerminals] order.
   Future<List<TerminalOption>> detect() async {
@@ -134,8 +139,7 @@ class TerminalLauncher {
     final args = terminal.argsIn(folder);
     try {
       if (terminal.window == TerminalWindow.console) {
-        // `start` takes an empty title, then the program to give a window.
-        await _runner.startDetached('cmd', ['/c', 'start', '', terminal.exe, ...args], cwd: folder);
+        await _shell.start(terminal.exe, args, cwd: folder);
       } else {
         await _runner.startDetached(terminal.exe, args, cwd: folder);
       }
