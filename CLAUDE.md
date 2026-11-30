@@ -49,7 +49,7 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     count of `nvimos_*` folders in `%TEMP%` is the same before and after.
   - a run that was killed or crashed leaves things behind: remove them (the folders, the headless
     `nvim --clean` processes, the daemons) and don't leave them for the user.
-- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `status_store_test` "two mode states…" is flaky (also before 2026-11-20); don't chase it as a regression. `workspace_test.dart` "archive merges deltas" was flaky the same way and is fixed: `Workspace.load()` waits for the queued load (2026-11-30).
+- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `status_store_test` "two mode states…" is flaky (also before 2026-11-20); don't chase it as a regression. `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). Still flaky: `archive_fallback_test.dart` "success merges both specs…" (local backend), the folder move fails with `Rename failed … Access is denied` in about 1 run of 5, with the load code before and after that change alike.
 - Flutter: `C:/tools/flutter` (Makefile `flutter_root`; Makefile variables are lowercase, 2026-11-23, except the exported
   `PUB_CACHE` and `CMAKE_BUILD_PARALLEL_LEVEL`), `PUB_CACHE=C:/tools/pub-cache`. Use only
   this SDK, also for a quick `pub get`, analyze or test. Never `H:/flutter` (an older checkout):
