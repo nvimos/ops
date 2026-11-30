@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -101,28 +103,54 @@ class GraphRowContent extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = row.commit;
-    return Row(
+    final head = lanes ? graph.stackHead(row) : null;
+    return CustomMultiChildLayout(
+      delegate: GraphRowLayout(),
       children: [
-        if (lanes)
-          SizedBox(
-            width: graph.lanes * laneWidth + 6,
-            height: graphRowHeight,
-            child: CustomPaint(painter: LanePainter(row, (s) => segmentColor(graph, s))),
-          )
-        else
-          Padding(
-            padding: const EdgeInsets.fromLTRB(28, 0, 10, 0),
-            child: Icon(Icons.circle, size: 8, color: segmentColor(graph, row.segment)),
-          ),
-        for (final l in row.labels) _label(l),
-        if (lanes && graph.stackHead(row) != null) _stackNote(graph.stackHead(row)!),
-        Expanded(child: Text(c.subject, style: T.body, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        const SizedBox(width: 8),
-        SizedBox(width: 110, child: Text(c.author, style: T.small, maxLines: 1, overflow: TextOverflow.ellipsis)),
-        SizedBox(width: 56, child: Text(ago(c.date), style: T.tiny, textAlign: TextAlign.right)),
-        const SizedBox(width: 8),
-        Text(c.short, style: T.code.copyWith(fontSize: 11.5, color: C.faint)),
+        LayoutId(id: GraphCell.lanes, child: lanes ? _lanes() : _dot()),
+        if (row.labels.isNotEmpty || head != null) LayoutId(id: GraphCell.labels, child: _labels(head)),
+        LayoutId(id: GraphCell.subject, child: _text(c.subject, T.body)),
+        LayoutId(id: GraphCell.author, child: _text(c.author, T.small)),
+        LayoutId(id: GraphCell.date, child: _text(ago(c.date), T.tiny, align: TextAlign.right)),
+        LayoutId(
+          id: GraphCell.hash,
+          child: _text(c.short, T.code.copyWith(fontSize: 11.5, color: C.faint), align: TextAlign.right),
+        ),
       ],
+    );
+  }
+
+  Widget _text(String text, TextStyle style, {TextAlign? align}) =>
+      Text(text, style: style, textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis);
+
+  Widget _lanes() => SizedBox(
+    width: graph.lanes * laneWidth + 6,
+    height: graphRowHeight,
+    child: CustomPaint(painter: LanePainter(row, (s) => segmentColor(graph, s), graph.lanes)),
+  );
+
+  Widget _dot() => Padding(
+    padding: const EdgeInsets.fromLTRB(28, 0, 10, 0),
+    child: Icon(Icons.circle, size: 8, color: segmentColor(graph, row.segment)),
+  );
+
+  /// The labels and the stack note share what the row has for them, each cut short with an
+  /// ellipsis; the tooltip has them in full.
+  Widget _labels(Segment? head) {
+    final note = head == null ? null : _stackNote(head);
+    return Semantics(
+      container: true,
+      child: Tooltip(
+        message: [for (final l in row.labels) _labelText(l), ?note].join('\n'),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final l in row.labels) Flexible(child: _label(l)),
+            if (note != null)
+              Flexible(child: Padding(padding: const EdgeInsets.only(right: 8), child: _text(note, T.tiny))),
+          ],
+        ),
+      ),
     );
   }
 
@@ -132,14 +160,68 @@ class GraphRowContent extends StatelessWidget {
       LabelKind.remote => C.muted,
       LabelKind.tag => C.yellow,
     };
-    final text = l.kind == LabelKind.tag ? '◆ ${l.name}' : l.name;
-    return Padding(padding: const EdgeInsets.only(right: 6), child: Pill(text, color: color));
+    return Padding(padding: const EdgeInsets.only(right: 6), child: Pill(_labelText(l), color: color, maxLines: 1));
   }
 
-  Widget _stackNote(Segment s) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: Text('on ${s.stackedOn} · ${s.commits} commit${s.commits == 1 ? '' : 's'}', style: T.tiny),
-  );
+  static String _labelText(GraphLabel l) => l.kind == LabelKind.tag ? '◆ ${l.name}' : l.name;
+
+  static String _stackNote(Segment s) => 'on ${s.stackedOn} · ${s.commits} commit${s.commits == 1 ? '' : 's'}';
+}
+
+/// The parts of a commit's row, as [GraphRowLayout] places them.
+enum GraphCell { lanes, labels, subject, author, date, hash }
+
+/// Lays a commit's row out in whatever width the pane has, so a new width is layout only (no
+/// rebuild). The lanes take at most 40 % (they draw closer together); the author, then the hash,
+/// then the date go when the text would get too narrow; the labels take at most half of the text's
+/// room, the subject the rest.
+class GraphRowLayout extends MultiChildLayoutDelegate {
+  static const _gap = 8.0, _minText = 160.0;
+
+  /// In the order they stand in the row, with their widths.
+  static const _columns = {GraphCell.author: 110.0, GraphCell.date: 56.0, GraphCell.hash: 56.0};
+
+  /// In the order they go.
+  static const _dropOrder = [GraphCell.author, GraphCell.hash, GraphCell.date];
+
+  @override
+  void performLayout(Size size) {
+    final left = _place(GraphCell.lanes, 0, size.width * .4, size);
+    final shown = _shownColumns(size.width - left);
+    var right = size.width;
+    for (final MapEntry(key: cell, value: width) in _columns.entries.toList().reversed) {
+      final w = shown.contains(cell) ? width : 0.0;
+      right -= w;
+      _place(cell, right, w, size, tight: true);
+    }
+    if (shown.isNotEmpty) right -= _gap;
+    final text = right - left;
+    final labels = hasChild(GraphCell.labels) ? _place(GraphCell.labels, left, text / 2, size) : 0.0;
+    _place(GraphCell.subject, left + labels, text - labels, size, tight: true);
+  }
+
+  static Set<GraphCell> _shownColumns(double room) {
+    final shown = {..._columns.keys};
+    for (final cell in _dropOrder) {
+      final taken = shown.fold(_gap, (sum, c) => sum + _columns[c]!);
+      if (room - taken >= _minText) break;
+      shown.remove(cell);
+    }
+    return shown;
+  }
+
+  /// Lays [cell] out at [x], centred in the row's height; returns the width it took.
+  double _place(GraphCell cell, double x, double width, Size row, {bool tight = false}) {
+    final s = layoutChild(
+      cell,
+      BoxConstraints(minWidth: tight ? width : 0, maxWidth: width, maxHeight: row.height),
+    );
+    positionChild(cell, Offset(x, (row.height - s.height) / 2));
+    return s.width;
+  }
+
+  @override
+  bool shouldRelayout(GraphRowLayout oldDelegate) => false;
 }
 
 /// The grouped view: a foldable heading per stack, its commits under it by branch; one height per
@@ -227,9 +309,16 @@ class BranchHeadingRow extends StatelessWidget {
       padding: const EdgeInsets.only(left: 22),
       child: Row(
         children: [
-          Pill(s.name, color: segmentColor(graph, s.index)),
+          Flexible(child: Pill(s.name, color: segmentColor(graph, s.index), maxLines: 1)),
           const SizedBox(width: 8),
-          Text('${s.stackedOn == null ? '' : 'on ${s.stackedOn} · '}${heading.count} commit${heading.count == 1 ? '' : 's'}', style: T.tiny),
+          Flexible(
+            child: Text(
+              '${s.stackedOn == null ? '' : 'on ${s.stackedOn} · '}${heading.count} commit${heading.count == 1 ? '' : 's'}',
+              style: T.tiny,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ],
       ),
     );
@@ -239,28 +328,31 @@ class BranchHeadingRow extends StatelessWidget {
 /// The lanes of one row: edges from the top into the dot (or passing by), edges from the dot to
 /// the parents' lanes (or passing by), and the dot in the commit's own lane.
 class LanePainter extends CustomPainter {
-  LanePainter(this.row, this.color);
+  LanePainter(this.row, this.color, this.lanes);
 
   final GraphRow row;
   final Color Function(int segment) color;
 
-  double _x(int lane) => lane * laneWidth + laneWidth / 2 + 3;
+  /// The graph's lanes: they share the width, closer together than [laneWidth] when it is short.
+  final int lanes;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final step = ((size.width - 6) / math.max(lanes, 1)).clamp(0.0, laneWidth);
+    double x(int lane) => lane * step + step / 2 + 3;
     final mid = size.height / 2;
     final line = Paint()
       ..strokeWidth = 1.6
       ..style = PaintingStyle.stroke;
     for (final e in row.top) {
       line.color = color(e.segment);
-      _edge(canvas, line, Offset(_x(e.from), 0), Offset(_x(e.to), mid), down: false);
+      _edge(canvas, line, Offset(x(e.from), 0), Offset(x(e.to), mid), down: false);
     }
     for (final e in row.bottom) {
       line.color = color(e.segment);
-      _edge(canvas, line, Offset(_x(e.from), mid), Offset(_x(e.to), size.height), down: true);
+      _edge(canvas, line, Offset(x(e.from), mid), Offset(x(e.to), size.height), down: true);
     }
-    final dot = Offset(_x(row.lane), mid);
+    final dot = Offset(x(row.lane), mid);
     final merge = row.commit.parents.length > 1;
     canvas.drawCircle(dot, merge ? 3.2 : 4, Paint()..color = color(row.segment));
     if (merge) {
@@ -281,5 +373,5 @@ class LanePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(LanePainter old) => old.row != row;
+  bool shouldRepaint(LanePainter old) => old.row != row || old.lanes != lanes;
 }

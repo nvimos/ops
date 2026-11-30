@@ -85,14 +85,17 @@ class _Item extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: 14),
-    child: Tooltip(
-      message: tip,
-      child: Row(
-        children: [
-          Icon(icon, size: 12, color: C.muted),
-          const SizedBox(width: 4),
-          Text(text, style: T.tiny),
-        ],
+    child: Semantics(
+      container: true, // its own node: the bar's items merge in the shell, and a tooltip's bubble is lost
+      child: Tooltip(
+        message: tip,
+        child: Row(
+          children: [
+            Icon(icon, size: 12, color: C.muted),
+            const SizedBox(width: 4),
+            Text(text, style: T.tiny),
+          ],
+        ),
       ),
     ),
   );
@@ -128,11 +131,14 @@ class BackendIndicator extends StatelessWidget {
   final bool connected;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    message: kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
-    child: kind == BackendKind.local
-        ? Icon(Icons.desktop_windows_outlined, size: 13, color: connected ? C.muted : C.faint)
-        : NvimLogo(size: 12, dimmed: !connected),
+  Widget build(BuildContext context) => Semantics(
+    container: true, // its own node, as _Item
+    child: Tooltip(
+      message: kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
+      child: kind == BackendKind.local
+          ? Icon(Icons.desktop_windows_outlined, size: 13, color: connected ? C.muted : C.faint)
+          : NvimLogo(size: 12, dimmed: !connected),
+    ),
   );
 }
 

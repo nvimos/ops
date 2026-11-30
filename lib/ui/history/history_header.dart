@@ -122,7 +122,10 @@ class HistoryFilterBar extends StatelessWidget {
         Expanded(flex: 3, child: _field(query, queryFocus, Icons.search, 'Message, author or hash (/)', onQuery, live: true)),
         const SizedBox(width: 8),
         Expanded(flex: 2, child: _field(path, pathFocus, Icons.folder_outlined, 'Path (p)', onPath, live: false)),
-        if (stackRoot != null) ...[const SizedBox(width: 8), StackChip(root: stackRoot!, onClear: onClearStack)],
+        if (stackRoot != null) ...[
+          const SizedBox(width: 8),
+          Flexible(flex: 2, child: StackChip(root: stackRoot!, onClear: onClearStack)),
+        ],
       ],
     ),
   );
@@ -174,7 +177,7 @@ class StackChip extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Pill('only stack $root', color: C.accent),
+      Flexible(child: Pill('only stack $root', color: C.accent, maxLines: 1)),
       Semantics(
         container: true,
         child: IconAction(icon: Icons.close, tooltip: 'Show every stack again (f)', onPressed: onClear),
