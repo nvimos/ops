@@ -36,6 +36,9 @@ class SettingsViewState extends State<SettingsView> {
   // The fields' text belongs to the page, not to a tab: it survives a tab switch, unsaved.
   final _command = TextEditingController();
   late final _wheel = TextEditingController(text: '${st.wheelStep}');
+  late final _tooltipDistance = TextEditingController(
+    text: st.tooltipDistanceOverride?.toString() ?? '',
+  );
 
   SettingsState get st => widget.state;
 
@@ -54,6 +57,7 @@ class SettingsViewState extends State<SettingsView> {
     tabsFocus.dispose();
     _command.dispose();
     _wheel.dispose();
+    _tooltipDistance.dispose();
     // Only the state the view made itself; the shell's belongs to the shell.
     if (widget.layout == null) _layout.dispose();
     super.dispose();
@@ -116,7 +120,7 @@ class SettingsViewState extends State<SettingsView> {
     focusNode: focus,
     onKeyEvent: _onKey,
     child: ListenableBuilder(
-      listenable: Listenable.merge([st, _layout]),
+      listenable: Listenable.merge([st, _layout, st.session.pointerSize]),
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -180,17 +184,34 @@ class SettingsViewState extends State<SettingsView> {
     ),
   ];
 
-  List<Widget> _window() => [
-    const _Section('WHEEL', 'Rows one Shift + wheel notch moves a list.'),
-    _WheelField(controller: _wheel, onChanged: st.typeWheelStep),
-    const _Section('MODES', 'Drag the rail icons to reorder them; right-click one to hide it.'),
-    if (_layout.hidden.isEmpty)
-      const _Note('No mode is hidden.')
-    else
-      for (final m in _layout.order.where(_layout.hidden.contains))
-        _HiddenMode(mode: m, onShow: () => _layout.show(m)),
-    _ResetRail(onPressed: _layout.reset),
-  ];
+  List<Widget> _window() {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return [
+      const _Section('WHEEL', 'Rows one Shift + wheel notch moves a list.'),
+      _WheelField(controller: _wheel, onChanged: st.typeWheelStep),
+      const _Section(
+        'TOOLTIPS',
+        'How far below a control a tooltip sits, so a large mouse pointer does not cover it.',
+      ),
+      _TooltipDistance(
+        automatic: st.tooltipDistanceAutomatic,
+        automaticHint: st.tooltipAutomaticHint(devicePixelRatio: dpr),
+        controller: _tooltipDistance,
+        onAutomatic: () {
+          _tooltipDistance.clear();
+          st.setTooltipDistanceAutomatic();
+        },
+        onChanged: st.typeTooltipDistance,
+      ),
+      const _Section('MODES', 'Drag the rail icons to reorder them; right-click one to hide it.'),
+      if (_layout.hidden.isEmpty)
+        const _Note('No mode is hidden.')
+      else
+        for (final m in _layout.order.where(_layout.hidden.contains))
+          _HiddenMode(mode: m, onShow: () => _layout.show(m)),
+      _ResetRail(onPressed: _layout.reset),
+    ];
+  }
 
   /// Test: open the repository's `PLAN.md` (or the app's) in the editor in use.
   Future<void> _test() async {
@@ -470,6 +491,67 @@ class _WheelField extends StatelessWidget {
       errorText: SettingsState.parseWheelStep(text) == null ? _range : null,
     ),
   );
+}
+
+/// Tooltip distance: Automatic (from the pointer size) or a fixed logical px.
+class _TooltipDistance extends StatelessWidget {
+  const _TooltipDistance({
+    required this.automatic,
+    required this.automaticHint,
+    required this.controller,
+    required this.onAutomatic,
+    required this.onChanged,
+  });
+
+  final bool automatic;
+  final String automaticHint;
+  final TextEditingController controller;
+  final VoidCallback onAutomatic;
+  final ValueChanged<String> onChanged;
+
+  static const _range = '${Settings.tooltipDistanceMin} to ${Settings.tooltipDistanceMax}';
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _Choice(label: 'Automatic', hint: automaticHint, on: automatic, onTap: onAutomatic),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 90,
+              child: ValueListenableBuilder(
+                valueListenable: controller,
+                builder: (context, value, _) => _field(value.text),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Text(automatic ? 'type a number for a fixed distance' : 'range $_range px', style: T.tiny),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _field(String text) {
+    final empty = text.trim().isEmpty;
+    final err = !automatic && !empty && SettingsState.parseTooltipDistance(text) == null;
+    return TextField(
+      controller: controller,
+      onChanged: onChanged,
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      style: T.body,
+      decoration: InputDecoration(
+        suffixText: 'px',
+        hintText: 'fixed',
+        errorText: err ? _range : null,
+      ),
+    );
+  }
 }
 
 /// The crawl depth as a small stepper.

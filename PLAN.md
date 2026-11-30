@@ -418,7 +418,7 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     and Changes; wrapping and hunk headers are kept between runs, the layout is not
   - `prefs.dart`: small per-user settings in `%APPDATA%/nvimos/state.json` (last-seen times, branch
     links, true / false view choices, and everything the Settings mode keeps: the editor command, the
-    terminal, the folder opener, the crawl depth, the wheel step, delete to the trash and its
+    terminal, the folder opener, the crawl depth, the wheel step, the tooltip distance, delete to the trash and its
     question, the side pane's view and width); a file that cannot be read, or is not a JSON object,
     is renamed to `state.json.bad-<yyyy-mm-dd-HHmmss>` and a notice names that path; a missing file
     is still a fresh start
@@ -712,7 +712,9 @@ _not strictly normative_
   - side panes (Add and Ignore): a 1 px line inside a 7 px drag area with the resize cursor; at least
     280 px, at most 60 % of the window, 360 px until dragged; a double click on the edge goes back to
     360; the width and the shown view are kept in `Prefs`
-  - tooltips: `surface2`, radius 4, 12 px text, after 500 ms
+  - tooltips: `surface2`, radius 4, 12 px text, after 500 ms; `verticalOffset` follows the
+    Windows pointer size (`CursorBaseSize` / DPR, at least 24) so a large Accessibility pointer
+    does not cover them (Settings can set a fixed distance)
   - snackbars: no `SnackBarTheme`, so they have Material's default look and not the app's colours;
     errors stay 6 s, the auto-status note 3 s (longer while the mouse is on it)
   - dialogs: `AlertDialog` for questions and `Dialog` (`DialogFrame`) for forms, both on `surface`;
@@ -1769,7 +1771,7 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
 - the page is three tabs, and the open one is remembered (`settingsTab`; unknown or unset: Opening)
   - Opening: EDITOR, TERMINAL, FOLDERS, CRAWL
   - Files: DELETE, CONFIRM, PREVIEW
-  - Window: WHEEL, MODES
+  - Window: WHEEL, TOOLTIPS, MODES
   - a tab switch neither saves nor drops what is typed: the editor command stays in its field, and a
     refused wheel step stays with its error
   - the tab row is one focus stop, above the page; a click on a tab focuses it too
@@ -1788,6 +1790,12 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   follows the trash choice
 - WHEEL: rows one Shift + wheel notch moves a list
   - 2 to 1000, 5 until chosen; a number out of the range is said under the field and not saved
+- TOOLTIPS: how far below a control a tooltip sits (`TooltipThemeData.verticalOffset`)
+  - Automatic (default): Windows `HKCU\Control Panel\Cursors\CursorBaseSize` (pixels; ~32 default)
+    over the method channel `nvimos/pointer`, re-read on `WM_SETTINGCHANGE`; logical offset is
+    `max(24, size / DPR)`. `Software\Microsoft\Accessibility\CursorSize` (1–15) is fallback only.
+    Off Windows, Automatic is 24. The row shows what Automatic found ("pointer 80 px → 40 px")
+  - a fixed number (0 to 500 logical px) overrides Automatic until Automatic is chosen again
 - PREVIEW: whether the Add and Ignore preview draws a PDF's first pages (off: a note and an Open
   button)
   - PDF pages are drawn only in the release builds (`make single`, `make release`, the release

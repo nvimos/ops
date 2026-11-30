@@ -77,6 +77,7 @@ class _NvimosAppState extends State<NvimosApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(onExitRequested: _onExit);
     showPrefsRecovery(_session);
+    _session.pointerSize.start();
     final address = widget.address;
     if (address != null && widget.directory == null) {
       _session.connect(address: address);
@@ -101,9 +102,21 @@ class _NvimosAppState extends State<NvimosApp> {
 
   @override
   Widget build(BuildContext context) {
-    return SessionScope(
-      session: _session,
-      child: MaterialApp(title: 'nvimos', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const Shell()),
+    return ListenableBuilder(
+      listenable: _session.pointerSize,
+      builder: (context, _) {
+        final dpr = WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
+        final offset = _session.pointerSize.verticalOffset(devicePixelRatio: dpr);
+        return SessionScope(
+          session: _session,
+          child: MaterialApp(
+            title: 'nvimos',
+            debugShowCheckedModeBanner: false,
+            theme: buildTheme(tooltipVerticalOffset: offset),
+            home: const Shell(),
+          ),
+        );
+      },
     );
   }
 }

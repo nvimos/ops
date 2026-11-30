@@ -52,7 +52,7 @@ class Syn {
 
 const mono = 'Consolas';
 
-ThemeData buildTheme() {
+ThemeData buildTheme({double tooltipVerticalOffset = 24}) {
   final base = ThemeData.dark(useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
@@ -66,10 +66,11 @@ ThemeData buildTheme() {
       error: C.red,
     ),
     textTheme: base.textTheme.apply(fontFamily: 'Segoe UI', bodyColor: C.text, displayColor: C.text),
-    tooltipTheme: const TooltipThemeData(
-      waitDuration: Duration(milliseconds: 500),
-      decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.all(Radius.circular(4))),
-      textStyle: TextStyle(color: C.text, fontSize: 12),
+    tooltipTheme: TooltipThemeData(
+      waitDuration: const Duration(milliseconds: 500),
+      verticalOffset: tooltipVerticalOffset,
+      decoration: const BoxDecoration(color: C.surface2, borderRadius: BorderRadius.all(Radius.circular(4))),
+      textStyle: const TextStyle(color: C.text, fontSize: 12),
     ),
     inputDecorationTheme: const InputDecorationTheme(
       isDense: true,

@@ -18,6 +18,7 @@ import 'notices.dart';
 import 'nvim_launcher.dart';
 import 'prefs.dart';
 import 'status_store.dart';
+import 'pointer_size.dart';
 
 export 'diff_prefs.dart';
 
@@ -28,12 +29,19 @@ class Session extends ChangeNotifier {
   // ignore: prefer_initializing_formals
   /// [prefs]: where view choices are kept; the app passes the state file's (`Prefs.load()`), tests
   /// keep them in memory.
-  Session({this._host = '127.0.0.1', this._port = 6666, Prefs? prefs}) : _prefs = prefs ?? Prefs.memory();
+  Session({this._host = '127.0.0.1', this._port = 6666, Prefs? prefs, PointerSize? pointerSize})
+      : _prefs = prefs ?? Prefs.memory(),
+        pointerSize = pointerSize ?? PointerSize() {
+    this.pointerSize.overrideLogicalPx = _prefs.number(Settings.tooltipDistanceKey);
+  }
 
   final Prefs _prefs;
 
   /// The user's small settings (recent folders, view choices).
   Prefs get prefs => _prefs;
+
+  /// System pointer size for tooltip placement; started by the app on Windows.
+  final PointerSize pointerSize;
 
   String _host;
   int _port;
@@ -437,6 +445,7 @@ class Session extends ChangeNotifier {
     diffPrefs.dispose();
     changedPaths.dispose();
     jobs.dispose();
+    pointerSize.dispose();
     super.dispose();
   }
 }

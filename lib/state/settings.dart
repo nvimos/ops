@@ -10,7 +10,7 @@ import 'session.dart';
 enum SettingsTab {
   opening('Opening', 'Editor, terminal, what a folder opens in, and how far the crawl looks.'),
   files('Files', 'Delete, confirm, and the PDF preview.'),
-  window('Window', 'The wheel step, and which modes are on the rail.');
+  window('Window', 'The wheel step, tooltip distance, and which modes are on the rail.');
 
   const SettingsTab(this.label, this.holds);
 
@@ -159,6 +159,45 @@ class SettingsState extends ChangeNotifier {
     _prefs.setNumber(Settings.wheelStepKey, next);
     notifyListeners();
   }
+
+  // Tooltips -------------------------------------------------------------------------------------
+
+  /// Fixed tooltip distance in logical px; null = Automatic from the pointer size.
+  int? get tooltipDistanceOverride => _prefs.number(Settings.tooltipDistanceKey);
+
+  bool get tooltipDistanceAutomatic => tooltipDistanceOverride == null;
+
+  /// The step typed as [text], or null when it is not a number in the range.
+  static int? parseTooltipDistance(String text) {
+    final n = int.tryParse(text.trim());
+    return n != null && n >= Settings.tooltipDistanceMin && n <= Settings.tooltipDistanceMax ? n : null;
+  }
+
+  /// Automatic: clear the override and follow the pointer size.
+  void setTooltipDistanceAutomatic() {
+    if (tooltipDistanceAutomatic) return;
+    _prefs.clearSetting(Settings.tooltipDistanceKey);
+    session.pointerSize.setOverride(null);
+    notifyListeners();
+  }
+
+  /// Save a fixed distance typed as [text]; one out of the range is not saved.
+  void typeTooltipDistance(String text) {
+    final n = parseTooltipDistance(text);
+    if (n != null) setTooltipDistance(n);
+  }
+
+  void setTooltipDistance(int logicalPx) {
+    final next = logicalPx.clamp(Settings.tooltipDistanceMin, Settings.tooltipDistanceMax);
+    if (next == tooltipDistanceOverride) return;
+    _prefs.setNumber(Settings.tooltipDistanceKey, next);
+    session.pointerSize.setOverride(next);
+    notifyListeners();
+  }
+
+  /// What Automatic found, for the Settings hint.
+  String tooltipAutomaticHint({required double devicePixelRatio}) =>
+      session.pointerSize.automaticLabel(devicePixelRatio: devicePixelRatio);
 
   /// Open `PLAN.md` in the editor in use, from the open repository when there is one; the error text,
   /// or null.

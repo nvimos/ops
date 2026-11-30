@@ -140,15 +140,25 @@ void main() {
     expect(m.state.folderInEditor, isTrue);
 
     await openTab(t, 'Window');
-    // The wheel step field: a number in range is saved; one out of it says so and is not.
-    await t.enterText(find.byType(TextField).last, '7');
+    // The wheel step field (first of two on Window): a number in range is saved; one out of it says so and is not.
+    final wheelField = find.byType(TextField).first;
+    await t.enterText(wheelField, '7');
     await t.pump();
     expect(m.state.wheelStep, 7);
-    await t.enterText(find.byType(TextField).last, '1');
+    await t.enterText(wheelField, '1');
     await t.pump();
     expect(m.state.wheelStep, 7, reason: '1 is below the 2 to 1000 range');
     expect(find.text('2 to 1000'), findsOneWidget, reason: 'the field says why it is not taken');
     expect(find.text('range 2 to 1000'), findsOneWidget);
+
+    // Tooltip distance: Automatic by default; a typed number becomes the fixed override.
+    expect(m.state.tooltipDistanceAutomatic, isTrue);
+    await t.enterText(find.byType(TextField).last, '48');
+    await t.pump();
+    expect(m.state.tooltipDistanceOverride, 48);
+    await t.tap(find.text('Automatic'));
+    await t.pump();
+    expect(m.state.tooltipDistanceAutomatic, isTrue);
 
     await openTab(t, 'Files');
     // Delete: the trash by default; asking first is off until chosen, as in Purrage.
@@ -177,7 +187,8 @@ void main() {
       await openTab(t, 'Files');
       expect(sections(t), ['DELETE', 'CONFIRM', 'PREVIEW']);
       await openTab(t, 'Window');
-      expect(sections(t), ['WHEEL', 'MODES']);
+      expect(sections(t), ['WHEEL', 'TOOLTIPS', 'MODES']);
+      expect(find.text('Automatic'), findsOneWidget);
       expect(find.text('Reset the rail'), findsOneWidget);
       expect(find.byTooltip('Look for editors and terminals again'), findsOneWidget);
     });
@@ -198,7 +209,7 @@ void main() {
     testWidgets('a refused wheel step stays, with its error, and is still not saved', (t) async {
       final m = await mountSettings(t);
       await openTab(t, 'Window');
-      await t.enterText(find.byType(TextField), '5000');
+      await t.enterText(find.byType(TextField).first, '5000');
       await openTab(t, 'Files');
       await openTab(t, 'Window');
       expect(find.widgetWithText(TextField, '5000'), findsOneWidget);
