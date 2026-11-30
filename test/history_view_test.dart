@@ -10,6 +10,7 @@ import 'package:nvimos_poc/state/history.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/timing/ui_timing.dart';
+import 'package:nvimos_poc/ui/dates.dart';
 import 'package:nvimos_poc/ui/diff_view.dart';
 import 'package:nvimos_poc/ui/history/commit_detail.dart';
 import 'package:nvimos_poc/ui/history/graph_headings.dart';
@@ -1069,6 +1070,92 @@ void main() {
       await t.pump();
       expect(find.text('What the merge did'), findsOneWidget);
     });
+
+    testWidgets('"Merge branch \'x\'" is an icon and the branch, 2 px smaller; other subjects stay', (t) async {
+      final commits = [
+        c('m4', ['mm', 'y1'], "Merge branch 'PR-y' into main", ['main']),
+        c('y1', ['mm'], "Merge branch 'only-by-name'"),
+        c('mm', ['m1', 'x1'], "Merge branch 'PR-x'"),
+        c('x1', ['m1'], 'x one'),
+        c('m1', [], 'root'),
+      ];
+      await mount(t, with_: FakeHistoryBackend(commits: commits, branches: const [{'name': 'main', 'sha': 'm4'}]));
+      Finder inRow(String sha, Finder f) => find.descendant(of: row(sha), matching: f);
+      double size(Finder f) => t.widget<Text>(f).style!.fontSize!;
+
+      void expectSubjects(String reason) {
+        expect(inRow('mm', find.byIcon(Icons.merge_type_rounded)), findsOneWidget, reason: reason);
+        expect(inRow('mm', find.text("Merge branch 'PR-x'")), findsNothing, reason: reason);
+        final plain = inRow('mm', find.text('PR-x')), other = inRow('m4', find.text("Merge branch 'PR-y' into main"));
+        expect(size(plain), size(other) - 2, reason: reason);
+        expect(t.getSize(plain).width, greaterThan(20), reason: reason);
+        expect(inRow('y1', find.text("Merge branch 'only-by-name'")), findsOneWidget, reason: reason);
+        expect(find.byType(MergeSubject), findsOneWidget, reason: reason);
+        expect(t.takeException(), isNull, reason: reason);
+      }
+
+      for (final width in [1400.0, 700.0, 450.0, 287.0]) {
+        await t.binding.setSurfaceSize(Size(width, 800));
+        await t.pump();
+        await t.pump();
+        expectSubjects('at $width');
+      }
+      await t.binding.setSurfaceSize(const Size(1400, 800));
+      await key(t, LogicalKeyboardKey.keyC);
+      state.toggleFold('');
+      await t.pump();
+      expectSubjects('grouped');
+      await key(t, LogicalKeyboardKey.keyC);
+
+      state.selectSha('mm');
+      await t.pump();
+      final detail = find.byType(CommitDetail);
+      expect(find.descendant(of: detail, matching: find.text("Merge branch 'PR-x'")), findsOneWidget);
+      state.setQuery("merge branch 'pr-x"); // the filter goes by the full subject
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), ['mm']);
+      expect(find.byType(MergeSubject), findsOneWidget);
+    });
+  });
+
+  testWidgets('the date column has no "ago"; hovering a date shows the date and time, in both views', (t) async {
+    await mount(t);
+    final date = DateTime.fromMillisecondsSinceEpoch(1764300000 * 1000); // c()'s, in local time
+    final full = dateAndTime(date);
+    expect(full, matches(RegExp(r'^\d{4}-\d\d-\d\d \d\d:\d\d$')));
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    for (final list in [GraphList, GroupedList]) {
+      if (list == GroupedList) await key(t, LogicalKeyboardKey.keyC);
+      final rows = find.byType(list);
+      expect(find.descendant(of: rows, matching: find.textContaining('ago')), findsNothing);
+      expect(find.descendant(of: rows, matching: find.text(age(date))), findsWidgets);
+      await mouse.moveTo(t.getCenter(find.descendant(of: rows, matching: find.byTooltip(full)).first));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text(full), findsOneWidget); // the bubble
+      await mouse.moveTo(Offset.zero);
+      await t.pumpAndSettle();
+      expect(find.text(full), findsNothing);
+      await expectTooltipsInSemantics(t);
+    }
+    expect(find.descendant(of: find.byType(CommitDetail), matching: find.textContaining('$full · ${ago(date)}')), findsWidgets);
+
+    // a pane that gets too narrow for the column while the bubble shows takes the bubble along
+    await key(t, LogicalKeyboardKey.keyC);
+    final handle = t.ensureSemantics();
+    await mouse.moveTo(t.getCenter(find.byTooltip(full).first));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text(full), findsOneWidget);
+    await t.binding.setSurfaceSize(const Size(450, 800));
+    await t.pump();
+    await t.pump();
+    expect(find.byTooltip(full), findsNothing);
+    expect(find.text(full), findsNothing);
+    expect(orphanOverlayNodes(t), isEmpty);
+    handle.dispose();
   });
 
   testWidgets('every tooltip has its own semantics node', (t) async {

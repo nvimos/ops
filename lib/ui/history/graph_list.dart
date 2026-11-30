@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
-import '../pr_view.dart' show ago;
+import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -151,15 +151,30 @@ class GraphRowContent extends StatelessWidget {
     return switch (column) {
       HistoryColumn.lanes => null,
       HistoryColumn.labels => row.labels.isEmpty ? null : _labels(),
-      HistoryColumn.subject => _text(c.subject, T.body),
+      HistoryColumn.subject => switch (row.plainMerge) {
+        final name? => MergeSubject(name),
+        null => _text(c.subject, T.body),
+      },
       HistoryColumn.author => _text(c.author, T.small),
-      HistoryColumn.date => _text(ago(c.date), T.tiny, align: TextAlign.right),
+      HistoryColumn.date => _date(c.date),
       HistoryColumn.hash => _text(c.short, T.code.copyWith(fontSize: 11.5, color: C.faint), align: TextAlign.right),
     };
   }
 
   Widget _text(String text, TextStyle style, {TextAlign? align}) =>
       Text(text, style: style, textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis);
+
+  /// How long ago, without the word: the column says what it is. The tooltip has the date and time.
+  /// None in a pane too narrow for the column: a cell without a size has no semantics node, so a
+  /// bubble shown while the pane shrinks would be orphaned. The cell's width only changes then.
+  Widget _date(DateTime date) => LayoutBuilder(
+    builder: (context, box) => box.maxWidth == 0
+        ? const SizedBox.shrink()
+        : Semantics(
+            container: true,
+            child: Tooltip(message: dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
+          ),
+  );
 
   Widget _lanes() => SizedBox(
     width: lanesWidth(graph),
@@ -198,6 +213,25 @@ class GraphRowContent extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The subject of a merge that only says "Merge branch 'x'": a tiny merge icon (a variation of the
+/// Pull request mode's) and the branch, 2 px smaller than the other subjects.
+class MergeSubject extends StatelessWidget {
+  const MergeSubject(this.branch, {super.key});
+
+  final String branch;
+
+  static final style = T.body.copyWith(fontSize: T.body.fontSize! - 2);
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      const Icon(Icons.merge_type_rounded, size: 12, color: C.muted, semanticLabel: 'Merged'),
+      const SizedBox(width: 4),
+      Expanded(child: Text(branch, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
+    ],
+  );
 }
 
 /// "on PR-a · 2 commits": what a branch sits on (if anything) and its own commits.

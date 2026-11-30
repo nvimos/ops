@@ -62,6 +62,9 @@ class GraphRow {
 
   /// The labels at the commit, as [GraphLabel]s: local branches first, then remotes, then tags.
   late final List<GraphLabel> labels = graphLabels(commit.refs);
+
+  /// The branch a merge brought in, when that is all its subject says ([plainMergeName]).
+  late final String? plainMerge = commit.isMerge ? plainMergeName(commit.subject) : null;
 }
 
 enum LabelKind { branch, remote, tag }
@@ -104,6 +107,12 @@ String? mergedBranchName(String subject) {
   }
   return null;
 }
+
+final _plainMerge = RegExp(r"^Merge branch '([^']+)'$");
+
+/// The branch of a subject that is exactly "Merge branch 'x'"; null for any other one, also
+/// "Merge branch 'x' into y".
+String? plainMergeName(String subject) => _plainMerge.firstMatch(subject)?.group(1);
 
 /// Two loads (the range, and a branch's older commits) as one list in topological order: a commit
 /// after all its children, the newest committer date first among the ready ones.

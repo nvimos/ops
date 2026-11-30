@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../backend/models.dart';
 import '../../state/history.dart';
-import '../pr_view.dart' show ago;
+import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'graph_list.dart' show segmentColor;
@@ -153,10 +153,7 @@ class _Facts extends StatelessWidget {
     return parts.join(' · ');
   }
 
-  static String _when(DateTime t) {
-    String two(int n) => n.toString().padLeft(2, '0');
-    return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)} · ${ago(t)}';
-  }
+  static String _when(DateTime t) => '${dateAndTime(t)} · ${ago(t)}';
 
   Widget _line(String what, String who, String when) => Padding(
     padding: const EdgeInsets.only(top: 2),
