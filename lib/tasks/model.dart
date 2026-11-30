@@ -35,11 +35,11 @@ class Task {
   late final String searchText = '$id $title ${labels.join(' ')}'.toLowerCase();
 
   /// Backlog.md's `milestone:`, the milestone the task is planned for; empty when none.
-  String get milestone => front.str('milestone').trim();
+  late final String milestone = front.str('milestone').trim();
 
   /// `milestone_id: m-<N>`, an Ops key next to `milestone:` (Backlog.md doesn't know it): which
   /// milestone file the name meant, so a renamed milestone still resolves. Empty when none.
-  String get milestoneId => front.str('milestone_id').trim();
+  late final String milestoneId = front.str('milestone_id').trim();
   String get created => front.str('created_date');
   /// A creation date recorded elsewhere in the task, for when `created_date` is no use: a label
   /// `created:2026-01-31` (or `created-2026-01-31`), else the front matter's `created_at` or

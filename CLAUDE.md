@@ -359,14 +359,15 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     - every build and test has PDF off: `dev`, `live`, `run`, `test`, `snappy`, `snappy-app`, the
       test workflows; Markdown and HTML keep their default (on)
     - the build targets are only `dev`, `single` (also installs to `~/.local/bin`) and `release`
-      (2026-11-28: `dist`, `all` and `bin-local` were dropped; `build` is a hidden step of the two)
+      (2026-11-28: `dist`, `all` and `bin-local` were dropped; `build` is a hidden Release-folder
+      build with whatever is configured now, not a step of `single` or `release`)
     - the exceptions have every option on (PDF, Markdown, HTML): `make single`, `make release`
-      (`release_config`) and the release workflow (`.github/workflows/release.yml`, a configure
-      step before its `flutter build`)
-    - `single` and `release` switch back to `everyday_config` (PDF off) when they are done; a run
-      that failed halfway leaves PDF on: `make configure pdf=off`
-    - a new build option goes into `release_config`, the workflow's configure step and the table of
-      `tool/configure.ps1`
+      (`tool/release_steps.ps1`) and the release workflow (`.github/workflows/release.yml`, a
+      configure step before its `flutter build`)
+    - `single` and `release` switch PDF back off when they are done, including when a later step
+      fails (the script's `finally`)
+    - a new build option goes into `tool/release_steps.ps1`, the workflow's configure step and the
+      table of `tool/configure.ps1`
     - the release workflow checks the PDF build before it builds (OpenSpec change
       `ops-pdf-preview`, 2026-11-28): its `pdf` job configures PDF on and runs
       `integration_test/pdf_preview_test.dart` (`flutter test -d windows`), which draws the three
