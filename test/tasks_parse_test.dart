@@ -73,6 +73,13 @@ const tasksMd = '''# Tasks
 - [ ] 2.1 tried by hand
 ''';
 
+/// A tasks.md written as one list, with no `##` above its checks (four in nvimos-meta, 2026-11-30).
+const flatTasksMd = '''# Tasks
+
+- [x] 1 the thing
+- [ ] 2 the other thing
+''';
+
 const deltaMd = '''## ADDED Requirements
 
 ### Requirement: Sidebar follows the file
@@ -143,6 +150,16 @@ void main() {
     ]);
     final old = cs.firstWhere((c) => c.id == 'old');
     expect([old.archived, old.archiveDate, old.stage], [true, DateTime(2026, 10, 23), 'Completed']);
+  });
+
+  test('a tasks.md whose checks are not under a ## section keeps them, as one group', () {
+    final c = parseChanges({
+      'openspec/changes/21-flat/proposal.md': L('# 21. flat\n\nStatus: In Progress (backlog TASK-77)'),
+      'openspec/changes/21-flat/tasks.md': L(flatTasksMd),
+    }, {}).single;
+    expect(c.checkGroups.map((g) => (g.$1, g.$2.length)), [('Checks', 2)]);
+    expect(c.allChecks.map((check) => check.done), [true, false], reason: 'none of them is lost');
+    expect(c.stage, 'Active', reason: 'a done check makes the change active');
   });
 
   test('legacy: top-level checks with nested notes, untested and commits', () {

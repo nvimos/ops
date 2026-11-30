@@ -1436,6 +1436,9 @@ keyboard J/K/Enter/Esc/C and /.
     children nor they the topic
   - the progress count and the auto status take every checkbox, nested ones too
   - a tick rewrites the one line that holds the mark, however long the item is
+  - the check groups of a change's `tasks.md` are its `##` sections (`## 1. Build`, `## 2. Verify`);
+    a file written as one flat list, with no `##` above its boxes, keeps them all under one
+    `Checks` group, so the detail panel never hides a box
   - the parser is the line scan, extended; not a Markdown parser (tree-sitter or a package)
     - every edit goes by a line number and checks that line's text; the scan has both for free,
       while Dart's `markdown` package gives no source positions
