@@ -1069,6 +1069,52 @@ void main() {
       await t.pump();
       expect(find.text('What the merge did'), findsOneWidget);
     });
+
+    testWidgets('"Merge branch \'x\'" is an icon and the branch, 2 px smaller; other subjects stay', (t) async {
+      final commits = [
+        c('m4', ['mm', 'y1'], "Merge branch 'PR-y' into main", ['main']),
+        c('y1', ['mm'], "Merge branch 'only-by-name'"),
+        c('mm', ['m1', 'x1'], "Merge branch 'PR-x'"),
+        c('x1', ['m1'], 'x one'),
+        c('m1', [], 'root'),
+      ];
+      await mount(t, with_: FakeHistoryBackend(commits: commits, branches: const [{'name': 'main', 'sha': 'm4'}]));
+      Finder inRow(String sha, Finder f) => find.descendant(of: row(sha), matching: f);
+      double size(Finder f) => t.widget<Text>(f).style!.fontSize!;
+
+      void expectSubjects(String reason) {
+        expect(inRow('mm', find.byIcon(Icons.merge_type_rounded)), findsOneWidget, reason: reason);
+        expect(inRow('mm', find.text("Merge branch 'PR-x'")), findsNothing, reason: reason);
+        final plain = inRow('mm', find.text('PR-x')), other = inRow('m4', find.text("Merge branch 'PR-y' into main"));
+        expect(size(plain), size(other) - 2, reason: reason);
+        expect(t.getSize(plain).width, greaterThan(20), reason: reason);
+        expect(inRow('y1', find.text("Merge branch 'only-by-name'")), findsOneWidget, reason: reason);
+        expect(find.byType(MergeSubject), findsOneWidget, reason: reason);
+        expect(t.takeException(), isNull, reason: reason);
+      }
+
+      for (final width in [1400.0, 700.0, 450.0, 287.0]) {
+        await t.binding.setSurfaceSize(Size(width, 800));
+        await t.pump();
+        await t.pump();
+        expectSubjects('at $width');
+      }
+      await t.binding.setSurfaceSize(const Size(1400, 800));
+      await key(t, LogicalKeyboardKey.keyC);
+      state.toggleFold('');
+      await t.pump();
+      expectSubjects('grouped');
+      await key(t, LogicalKeyboardKey.keyC);
+
+      state.selectSha('mm');
+      await t.pump();
+      final detail = find.byType(CommitDetail);
+      expect(find.descendant(of: detail, matching: find.text("Merge branch 'PR-x'")), findsOneWidget);
+      state.setQuery("merge branch 'pr-x"); // the filter goes by the full subject
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), ['mm']);
+      expect(find.byType(MergeSubject), findsOneWidget);
+    });
   });
 
   testWidgets('every tooltip has its own semantics node', (t) async {

@@ -84,6 +84,29 @@ void main() {
     expect(mergedBranchName('fix the thing'), isNull);
   });
 
+  test('a plain merge subject is exactly "Merge branch \'x\'", on a merge', () {
+    expect(plainMergeName("Merge branch 'PR-x'"), 'PR-x');
+    expect(plainMergeName("Merge branch 'feature/a b'"), 'feature/a b');
+    for (final other in [
+      "Merge branch 'PR-x' into main",
+      "Merge branch 'PR-x': the reason",
+      "Merge branches 'a' and 'b'",
+      "Merge remote-tracking branch 'origin/z'",
+      "Revert \"Merge branch 'PR-x'\"",
+      "merge branch 'PR-x'",
+      "Merge branch ''",
+      'Merge branch PR-x',
+    ]) {
+      expect(plainMergeName(other), isNull, reason: other);
+    }
+    final rows = HistoryGraph.build([
+      c('M', ['r', 'x'], "Merge branch 'PR-x'"),
+      c('x', ['r'], "Merge branch 'only-by-name'"),
+      c('r', [], 'root'),
+    ], [b('main', 'M')]).rows;
+    expect(rows.map((r) => r.plainMerge), ['PR-x', null, null]);
+  });
+
   test('stacks: a branch off main with the ones stacked on it, and the commit it starts from', () {
     final g = HistoryGraph.build(commits, branches);
     expect(g.stacks, hasLength(1));
