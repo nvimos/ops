@@ -8,7 +8,7 @@ import 'package:ops_pdf/ops_pdf.dart';
 
 import '../state/picture_sources.dart';
 import '../state/preview.dart';
-import '../state/preview_links.dart' show visibleText;
+import '../state/preview_links.dart' show linkTargetTip, visibleText;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -66,7 +66,8 @@ class PreviewPane extends StatelessWidget {
     PreviewNote(:final text) => _Note(text: text),
     PreviewPdf(:final path) => PdfPages(path: path, maxPages: PreviewPdf.maxPages, style: T.small),
     PreviewImage(:final path) => _Picture(path: path),
-    PreviewDocument(kind: DocKind.markdown, :final path, :final text) => _Markdown(path: path, text: text, onLink: onLink),
+    PreviewDocument(kind: DocKind.markdown, :final path, :final text) =>
+        _Markdown(path: path, text: text, root: state.root(), onLink: onLink),
     PreviewDocument(kind: DocKind.html, :final path, :final text) => _Html(path: path, text: text, onLink: onLink),
     PreviewDocument(kind: DocKind.asciidoc, :final path, :final text) =>
       _AsciiDoc(path: path, text: text, onLink: onLink),
@@ -140,12 +141,14 @@ class RenderedSwitch extends StatelessWidget {
   );
 }
 
-/// A markdown document, rendered; its links go to [onLink] with the document's path.
+/// A markdown document, rendered; its links go to [onLink] with the document's path. A hover shows
+/// the resolved target ([linkTargetTip]).
 class _Markdown extends StatelessWidget {
-  const _Markdown({required this.path, required this.text, this.onLink});
+  const _Markdown({required this.path, required this.text, required this.root, this.onLink});
 
   final String path;
   final String text;
+  final String root;
   final void Function(String href, String from)? onLink;
 
   static const _look = MarkdownLook(
@@ -165,6 +168,7 @@ class _Markdown extends StatelessWidget {
       folder: File(path).parent.path,
       look: _look,
       onLink: (href) => onLink?.call(href, path),
+      linkTip: (href) => linkTargetTip(href, from: path, root: root),
       refusal: pictureRefusal,
     ),
   );
