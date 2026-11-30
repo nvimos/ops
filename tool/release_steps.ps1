@@ -10,16 +10,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-function Invoke-Native([string]$File, [string[]]$Args) {
-  & $File @Args
+function Invoke-Native([string]$File, [string[]]$Arguments) {
+  & $File @Arguments
   if ($LASTEXITCODE -ne 0) { throw "$File failed: $LASTEXITCODE" }
 }
 
 try {
   & "$PSScriptRoot/configure.ps1" -Pdf on -Markdown on -Html on -Flutter $Flutter
   Invoke-Native $Flutter @('build', 'windows', '--release')
-  $dist = @('-Single')
-  if ($Mode -eq 'release') { $dist = @('-Zip', '-Single') }
+  # A hashtable: splatting an array would pass '-Zip' as a value, not as the switch.
+  $dist = @{ Single = $true; Zip = $Mode -eq 'release' }
   & "$PSScriptRoot/dist.ps1" -Version $Version @dist
   if ($Mode -eq 'single') {
     $exe = Join-Path $root "dist/ops-windows-x64-$Version-single.exe"
