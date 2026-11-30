@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
 import '../local/shell_launcher.dart';
 import '../local/system.dart';
 
@@ -8,32 +10,80 @@ import '../local/system.dart';
 /// names it was cloned as before.
 const backendFolders = ['nvimos-relay', 'relay', 'nvimos-poc-backend'];
 
-/// The backend plugin checkout: NVIMOS_BACKEND, or a `nvimos-relay` (or `relay` /
-/// `nvimos-poc-backend`) folder with `plugin/nvimos.lua` in it, next to the app's folder or one of
-/// its parents (found from the working directory, then from the exe), or in the home `ws` folder.
-/// [home] replaces the home folder lookup (tests).
-String? findBackendDir({Map<String, String>? env, List<String>? starts, String? home}) {
-  final set = (env ?? Platform.environment)['NVIMOS_BACKEND'];
-  if (set != null && set.isNotEmpty) return set.replaceAll('\\', '/');
-  final envMap = env ?? Platform.environment;
-  final homeDir = home ?? envMap['USERPROFILE'] ?? envMap['HOME'];
-  final roots = [
-    ...(starts ?? [Directory.current.path, File(Platform.resolvedExecutable).parent.path]),
+/// The backend plugin checkout: NVIMOS_BACKEND, else a [backendFolders] folder with
+/// `plugin/nvimos.lua` in it, right in the exe's folder or in the home `ws` folder. The working folder
+/// and the folder being opened are never searched, nor are parent folders: Neovim runs what is found.
+///
+/// A checkout inside a repository is passed over, and [refused] is told why: inside [opened], the one
+/// of the folder Neovim is asked to open, whatever named the checkout; inside [working], the one around
+/// the app's working folder, when it was found by its folder name (NVIMOS_BACKEND is the user's own
+/// word there). [env], [exeDir] and [home] replace the machine (tests).
+String? findBackendDir({
+  Map<String, String>? env,
+  String? exeDir,
+  String? home,
+  String? opened,
+  String? working,
+  void Function(String why)? refused,
+}) {
+  final machine = Env(env ?? Platform.environment);
+  final set = machine['NVIMOS_BACKEND'];
+  final homeDir = home ?? machine.home;
+  final folders = [
+    exeDir ?? File(Platform.resolvedExecutable).parent.path,
     if (homeDir != null) '$homeDir/ws',
   ];
-  for (final start in roots) {
-    var dir = Directory(start).absolute;
-    while (true) {
-      for (final name in backendFolders) {
-        final candidate = Directory('${dir.path}/$name');
-        if (File('${candidate.path}/plugin/nvimos.lua').existsSync()) return candidate.path.replaceAll('\\', '/');
-      }
-      if (dir.parent.path == dir.path) break;
-      dir = dir.parent;
-    }
+  final candidates = [
+    ?set,
+    for (final folder in folders)
+      for (final name in backendFolders)
+        if (File('$folder/$name/plugin/nvimos.lua').existsSync()) Directory('$folder/$name').absolute.path,
+  ];
+  for (final candidate in candidates) {
+    final path = candidate.replaceAll('\\', '/');
+    final why = pluginRefusal(path, opened ?? (candidate == set ? null : working));
+    if (why == null) return path;
+    refused?.call(why);
   }
   return null;
 }
+
+/// Why the plugin checkout [plugin] must not be loaded when the repository [opened] is being opened,
+/// or null.
+String? pluginRefusal(String plugin, String? opened) {
+  if (!p.isAbsolute(plugin)) return 'relay plugin $plugin refused: a relative path is read from the working folder';
+  if (opened == null || !isInside(plugin, opened)) return null;
+  return 'relay plugin $plugin refused: it is inside the repository being opened ($opened)';
+}
+
+/// [path] is [folder] or below it, as written or with links resolved.
+bool isInside(String path, String folder) {
+  String real(String of) {
+    try {
+      return Directory(of).resolveSymbolicLinksSync();
+    } on FileSystemException {
+      return of;
+    }
+  }
+
+  return [path, real(path)].any((a) => [folder, real(folder)].any((b) => p.equals(a, b) || p.isWithin(b, a)));
+}
+
+/// The repository [folder] is in: the nearest folder from it upwards with a `.git`, or null. The home
+/// folder and the ones above it never count: a dotfiles repository there holds every checkout.
+String? repoAround(String folder, {String? home}) {
+  final homeDir = home ?? Env.system().home;
+  for (var d = Directory(folder).absolute; homeDir == null || !isInside(homeDir, d.path); d = d.parent) {
+    if (FileSystemEntity.typeSync('${d.path}/.git') != FileSystemEntityType.notFound) return d.path;
+    if (d.parent.path == d.path) break;
+  }
+  return null;
+}
+
+/// [path] as it stands in a `:set` value: a bare space ends the value, and a bare comma starts the
+/// next entry of a list.
+String optionValue(String path) =>
+    path.replaceAllMapped(RegExp(r'[ \t|"]'), (m) => '\\${m[0]}').replaceAll(',', r'\\,');
 
 /// The arguments for a Neovim listening on [address] with the backend plugin loaded
 /// after the user's config (which may reset 'runtimepath'), like `make nvim`.
@@ -41,7 +91,7 @@ List<String> nvimArgs(String address, String backendDir) => [
   '--listen',
   address,
   '-c',
-  'set rtp^=$backendDir',
+  'set rtp^=${optionValue(backendDir)}',
   '-c',
   'runtime plugin/nvimos.lua',
 ];
@@ -90,38 +140,47 @@ List<String> qtArgs({Map<String, String>? env, bool Function(String path)? exist
 }
 
 /// Start Neovim as [kind], listening on [address], with the backend plugin when its checkout is found
-/// (NVIMOS_BACKEND, or a folder near the app), else the Neovim on PATH with `:NvimosServe`; returns why
-/// it could not, or null.
+/// ([findBackendDir]), else the Neovim on PATH with `:NvimosServe`; returns why it could not, or null.
 /// [dir] is Neovim's working directory (the project it opens); null keeps the app's own.
 /// [log] receives each step as a line: the plugin search, every command as it runs, and what it
 /// printed. Headless Neovim's output is piped to the log; a console or nvim-qt window shows its own.
-/// [runner] and [shell] replace the machine (tests).
+/// [notice] receives a checkout that was refused. [runner], [shell], [env] and [exeDir] replace the
+/// machine (tests).
 Future<String?> launchNeovim(
   String address, {
   NvimKind kind = NvimKind.console,
   String? dir,
   void Function(String line)? log,
+  void Function(String why)? notice,
   ProcessRunner runner = const SystemProcessRunner(),
   ShellLauncher? shell,
+  Env? env,
+  String? exeDir,
 }) async {
   void say(String line) => log?.call(line);
   if (dir != null) say('in $dir');
   try {
-    final backend = findBackendDir();
-    final env = Platform.environment['NVIMOS_BACKEND'];
+    final machine = env ?? Env.system();
+    final backend = findBackendDir(
+      env: machine.values,
+      exeDir: exeDir,
+      opened: dir == null ? null : repoAround(dir, home: machine.home) ?? dir,
+      working: dir == null ? repoAround(Directory.current.path, home: machine.home) : null,
+      refused: (why) {
+        say('! $why');
+        notice?.call(why);
+      },
+    );
     say(
       backend != null
-          ? 'relay plugin: $backend'
-          : 'relay plugin: not found (NVIMOS_BACKEND=${env ?? '(unset)'}); searched folders named '
-                '${backendFolders.join(' or ')} with plugin/nvimos.lua, from the working directory, the exe '
-                'and the home ws folder, up to the drive root; starting ${kind.exe} from PATH with :NvimosServe',
+          ? 'relay plugin: $backend/plugin/nvimos.lua'
+          : 'relay plugin: not found (NVIMOS_BACKEND=${machine['NVIMOS_BACKEND'] ?? '(unset)'}); searched folders '
+                'named ${backendFolders.join(' or ')} with plugin/nvimos.lua, in the exe\'s folder and the home ws '
+                'folder; starting ${kind.exe} from PATH with :NvimosServe',
     );
-    final where = await runner.run('where', [kind.exe]);
-    say('> where ${kind.exe}');
-    _printLines(where.stdout, say);
-    _printLines(where.stderr, say, prefix: '! ');
-    if (!where.ok) return '${kind.exe} is not on PATH';
-    final (exe, args) = nvimCommand(kind, address, backend);
+    final exe = findOnPath(kind.exe, machine, avoid: [Directory.current.path, dir]);
+    if (exe == null) return '${kind.exe} is not on PATH';
+    final (_, args) = nvimCommand(kind, address, backend);
     say('> ${[exe, ...args].map(_quoteArg).join(' ')}');
     if (kind == NvimKind.headless) {
       _pipeOutput(await Process.start(exe, args, mode: ProcessStartMode.detachedWithStdio, workingDirectory: dir), say);
@@ -154,12 +213,6 @@ Future<int> freeLoopbackPort() async {
 
 String _quoteArg(String s) => s.contains(' ') ? '"$s"' : s;
 
-void _printLines(Object? text, void Function(String line) say, {String prefix = '| '}) {
-  for (final l in '$text'.split(RegExp(r'\r?\n'))) {
-    if (l.trim().isNotEmpty) say('$prefix$l');
-  }
-}
-
 /// The stdout and stderr lines of a running process, as they come.
 /// Used for a detached process ([ProcessStartMode.detachedWithStdio]): its pipes work, but
 /// [Process.exitCode] throws [StateError] ("Process is detached"), so the exit is not logged.
@@ -178,11 +231,15 @@ void _pipeOutput(Process p, void Function(String line) say) {
 List<String> qtOpenArgs(String file, int line, {List<String>? qt}) => [...qt ?? qtArgs(), '--', '+$line', file];
 
 /// Open [file] (absolute) at [line] in a new nvim-qt window; returns why it could not, or null.
-Future<String?> openInQt(String file, int line) async {
-  final where = await Process.run('where', ['nvim-qt']);
-  if (where.exitCode != 0) return 'nvim-qt is not on PATH';
+Future<String?> openInQt(String file, int line) => startNvimQt(qtOpenArgs(file, line));
+
+/// Start the `nvim-qt` of `PATH` with [args]; returns why it could not, or null. [runner] and [env]
+/// replace the machine (tests).
+Future<String?> startNvimQt(List<String> args, {ProcessRunner runner = const SystemProcessRunner(), Env? env}) async {
+  final exe = findOnPath('nvim-qt', env ?? Env.system(), avoid: [Directory.current.path]);
+  if (exe == null) return 'nvim-qt is not on PATH';
   try {
-    await Process.start('nvim-qt', qtOpenArgs(file, line), mode: ProcessStartMode.detached);
+    await runner.startDetached(exe, args);
     return null;
   } on ProcessException catch (e) {
     return 'could not start nvim-qt: ${e.message}';

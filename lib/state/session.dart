@@ -276,7 +276,7 @@ class Session extends ChangeNotifier {
       _logLine('! $text');
       return text;
     }
-    final failed = await launchNeovim(address, kind: kind, dir: dir, log: _logLine);
+    final failed = await launchNeovim(address, kind: kind, dir: dir, log: _logLine, notice: notices.show);
     if (failed != null) {
       _logLine('! $failed');
       return failed;

@@ -569,9 +569,15 @@ mode area, which shrinks upward.
     - Start headless: `nvim --headless`, detached from the app: no window, no terminal,
       keeps running after the app quits
     - each listens on the address, with the backend plugin loaded after the config, like `make nvim`
-    - the plugin checkout is `NVIMOS_BACKEND`, else a `relay` or `nvimos-poc-backend` folder
-      holding `plugin/nvimos.lua`, next to a parent folder
-      of the working directory or of the exe
+    - the plugin checkout is `NVIMOS_BACKEND`, else an `nvimos-relay`, `relay` or
+      `nvimos-poc-backend` folder holding `plugin/nvimos.lua`, right in the exe's folder or in `~/ws`
+      - the working folder, the opened folder and parent folders are never searched
+      - a checkout inside the repository being opened is refused with a notice (so is a relative
+        `NVIMOS_BACKEND`); with no folder named, the repository around the working folder refuses a
+        found checkout, not `NVIMOS_BACKEND`
+      - the Log names the plugin file that is loaded
+      - the same holds for a new Neovim from Directories: the connected Neovim's plugin is refused
+        when it lies in the picked repository
     - the pressed button reads "Starting…" while the app waits up to 12 s for it to listen
       (3 s per connect attempt); then "Neovim did not listen on <address> within 12 s"
     - when something already accepts connections on the address, nothing is started and the
@@ -580,6 +586,8 @@ mode area, which shrinks upward.
     - every failure on this path (a launcher exception included) ends as text under the field,
       and the buttons never stay disabled for good
     - "nvim is not on PATH" (or nvim-qt) or a missing plugin checkout show under the field
+    - a program started or detected by name (Neovim, nvim-qt, editors, terminals) is taken from the
+      absolute folders of `PATH` only, never from the working or opened folder
   - a Stop headless button stops every `nvim.exe --headless` of this user, found in the process list
     - "stopped <n> headless Neovim" or "no headless Neovim running" shows under the field
   - a lost connection shows "Neovim went away" and returns to this view
@@ -1555,7 +1563,15 @@ keyboard J/K/Enter/Esc/C and /.
     (`previewRendered`). Both views are built at load, so the switch reads nothing
   - links in rendered markdown work like a small browser: another markdown file shows in the
     preview (the mouse's back and forward buttons walk the trail); a picture from the repo is
-    drawn, a web picture shows its alt text
+    drawn
+  - a picture is read as soon as a document is drawn, so every rendered view (markdown, HTML,
+    AsciiDoc) asks first (`pictureRefusal`)
+    - a file of this machine is drawn (HTML also bytes written into the page, `data:`)
+    - a share on another machine (`\\server\share`, `file://server/share`, `//server/...`, a device
+      path, or a link in the repo that leads to one) is never read; a document that is itself on a
+      share may load from that share
+    - nothing is fetched: a web address or any other scheme
+    - in place of a refused picture: its alt text and why (a refused CSS background is just absent)
   - a link is repository content, so it is classified before anything acts on it
     (`classifyLink`)
     - only `http`, `https` and `mailto` go to the system (its browser or mail app)
@@ -1568,7 +1584,7 @@ keyboard J/K/Enter/Esc/C and /.
     (`packages/ops_markdown_off`), and the preview shows markdown as text without the switch
   - an HTML file (`.html`, `.htm`) gets the sentence with **Open** (the browser shows the real
     page) and, under it, the page drawn without a browser: tags and basic CSS, no JavaScript, no web
-    requests (a web picture shows its alt text). The same switch, the same links (an HTML page opens
+    requests. The same switch, the same links (an HTML page opens
     in the preview, an in-page anchor does nothing). `make configure html=off` builds without it
     (`packages/ops_html_off`, `flutter_widget_from_html_core` in `ops_html_on`)
   - an AsciiDoc file (`.adoc`, `.asciidoc`) is drawn the same way, over the same switch and links:

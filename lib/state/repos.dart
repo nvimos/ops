@@ -306,7 +306,20 @@ class ReposState extends ChangeNotifier {
 }
 
 /// Start Neovim in a new console window, listening on [address], with the backend plugin added
-/// after the user's config (which may reset the runtimepath), like `make nvim`. [shell] replaces the
-/// machine (tests).
-Future<void> launchNeovim(String dir, String address, String pluginRoot, {ShellLauncher? shell}) =>
-    (shell ?? ShellLauncher.system()).start('nvim', nvimArgs(address, pluginRoot), cwd: dir);
+/// after the user's config (which may reset the runtimepath), like `make nvim`. A [pluginRoot] inside
+/// the repository of [dir] is refused ([PluginRefused]). [shell] replaces the machine (tests).
+Future<void> launchNeovim(String dir, String address, String pluginRoot, {ShellLauncher? shell}) async {
+  final why = pluginRefusal(pluginRoot, repoAround(dir) ?? dir);
+  if (why != null) throw PluginRefused(why);
+  await (shell ?? ShellLauncher.system()).start('nvim', nvimArgs(address, pluginRoot), cwd: dir);
+}
+
+/// The connected Neovim's plugin may not start a new one; the text says why.
+class PluginRefused implements Exception {
+  const PluginRefused(this.why);
+
+  final String why;
+
+  @override
+  String toString() => 'not started: $why';
+}

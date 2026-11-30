@@ -24,7 +24,8 @@ class MarkdownLook {
 
 /// One markdown document, rendered and as tall as its content (the pane scrolls). The text takes
 /// part in the surrounding `SelectionArea`. [onLink] gets every tapped link's href as written;
-/// relative pictures are read from [folder].
+/// relative pictures are read from [folder]. Before a picture is loaded, [refusal] says why it may not
+/// be (see the app's `pictureRefusal`).
 class MarkdownView extends StatelessWidget {
   const MarkdownView({
     super.key,
@@ -32,12 +33,17 @@ class MarkdownView extends StatelessWidget {
     required this.folder,
     required this.look,
     required this.onLink,
+    required this.refusal,
   });
 
   final String data;
   final String folder;
   final MarkdownLook look;
   final ValueChanged<String> onLink;
+
+  /// Why the picture at an address (`file:`, `data:`, `https:`) or path is not loaded for a document
+  /// in a folder, or null.
+  final String? Function(String source, {required String folder}) refusal;
 
   @override
   Widget build(BuildContext context) => MarkdownBody(
@@ -50,13 +56,27 @@ class MarkdownView extends StatelessWidget {
     imageBuilder: _picture,
   );
 
-  /// A picture from the repo, relative to the document; a web picture is not fetched, its alt text
-  /// stands in.
+  /// A picture from the repo, relative to the document. One that is not loaded shows its alt text and
+  /// why; one that cannot be drawn shows its alt text.
   Widget _picture(Uri uri, String? title, String? alt) {
-    final stand = Text(alt ?? uri.toString(), style: look.body.copyWith(color: look.muted));
-    if (uri.scheme == 'http' || uri.scheme == 'https') return stand;
-    final file = uri.scheme == 'file' ? File.fromUri(uri) : File('$folder/${Uri.decodeComponent(uri.path)}');
-    return Image.file(file, errorBuilder: (context, error, stack) => stand);
+    final name = alt ?? uri.toString();
+    Widget stand(String text) => Text(text, style: look.body.copyWith(color: look.muted));
+    final source = _source(uri);
+    final why = refusal(source, folder: folder);
+    if (why != null) return stand('$name (not shown: $why)');
+    // Pictures written into the text itself (`data:`) are not drawn.
+    if (uri.scheme == 'data') return stand(name);
+    final file = uri.scheme == 'file' ? File.fromUri(uri) : File(source);
+    return Image.file(file, errorBuilder: (context, error, stack) => stand(name));
+  }
+
+  /// What would be read for [uri]: an address with a scheme as it is, else a path in the folder.
+  /// `//host/...` is an address too, of another machine.
+  String _source(Uri uri) {
+    // One letter is a drive, which is read as a path in the folder.
+    if (uri.scheme.length > 1) return uri.toString();
+    if (uri.hasAuthority) return '//${uri.authority}${uri.path}';
+    return '$folder/${Uri.decodeComponent(uri.path)}';
   }
 }
 
