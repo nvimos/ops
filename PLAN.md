@@ -1551,7 +1551,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - the labels at a commit: local branches, remote ones (muted), tags (◆), in a column of their own
     between the lanes and the subject (2026-11-30): as wide on every row and empty at a commit
     without labels, so the subjects line up; each pill has a tooltip with its full name
-  - subject, author, relative date, short hash
+  - subject, author, relative date (`45m`, `1d`, without "ago"; its tooltip has the date and time,
+    `2026-11-28 22:33`), short hash
   - a merge commit's row has a slightly different background, a gradient that fades out to the
     right, as a marker between the commits around it (2026-11-30)
     - in the timeline and the grouped view, whichever columns are on; selection and hover replace it

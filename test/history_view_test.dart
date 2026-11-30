@@ -10,6 +10,7 @@ import 'package:nvimos_poc/state/history.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/timing/ui_timing.dart';
+import 'package:nvimos_poc/ui/dates.dart';
 import 'package:nvimos_poc/ui/diff_view.dart';
 import 'package:nvimos_poc/ui/history/commit_detail.dart';
 import 'package:nvimos_poc/ui/history/graph_headings.dart';
@@ -1115,6 +1116,46 @@ void main() {
       expect(state.shown!.rows.map((r) => r.commit.sha), ['mm']);
       expect(find.byType(MergeSubject), findsOneWidget);
     });
+  });
+
+  testWidgets('the date column has no "ago"; hovering a date shows the date and time, in both views', (t) async {
+    await mount(t);
+    final date = DateTime.fromMillisecondsSinceEpoch(1764300000 * 1000); // c()'s, in local time
+    final full = dateAndTime(date);
+    expect(full, matches(RegExp(r'^\d{4}-\d\d-\d\d \d\d:\d\d$')));
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    for (final list in [GraphList, GroupedList]) {
+      if (list == GroupedList) await key(t, LogicalKeyboardKey.keyC);
+      final rows = find.byType(list);
+      expect(find.descendant(of: rows, matching: find.textContaining('ago')), findsNothing);
+      expect(find.descendant(of: rows, matching: find.text(age(date))), findsWidgets);
+      await mouse.moveTo(t.getCenter(find.descendant(of: rows, matching: find.byTooltip(full)).first));
+      await t.pump(const Duration(seconds: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text(full), findsOneWidget); // the bubble
+      await mouse.moveTo(Offset.zero);
+      await t.pumpAndSettle();
+      expect(find.text(full), findsNothing);
+      await expectTooltipsInSemantics(t);
+    }
+    expect(find.descendant(of: find.byType(CommitDetail), matching: find.textContaining('$full · ${ago(date)}')), findsWidgets);
+
+    // a pane that gets too narrow for the column while the bubble shows takes the bubble along
+    await key(t, LogicalKeyboardKey.keyC);
+    final handle = t.ensureSemantics();
+    await mouse.moveTo(t.getCenter(find.byTooltip(full).first));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text(full), findsOneWidget);
+    await t.binding.setSurfaceSize(const Size(450, 800));
+    await t.pump();
+    await t.pump();
+    expect(find.byTooltip(full), findsNothing);
+    expect(find.text(full), findsNothing);
+    expect(orphanOverlayNodes(t), isEmpty);
+    handle.dispose();
   });
 
   testWidgets('every tooltip has its own semantics node', (t) async {

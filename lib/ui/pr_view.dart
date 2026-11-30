@@ -11,6 +11,7 @@ import '../tasks/commit_marks.dart';
 import '../tasks/model.dart';
 import '../tasks/workspace.dart';
 import 'conflict_view.dart';
+import 'dates.dart';
 import 'diff_view.dart';
 import 'error_view.dart';
 import 'file_tree.dart';
@@ -620,14 +621,6 @@ class CommitRow extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// "3h ago", "2d ago".
-String ago(DateTime t) {
-  final d = DateTime.now().difference(t);
-  if (d.inDays > 0) return '${d.inDays}d ago';
-  if (d.inHours > 0) return '${d.inHours}h ago';
-  return '${d.inMinutes}m ago';
 }
 
 /// A revision picker: lists the branches, filters as you type, takes any revision git accepts.
