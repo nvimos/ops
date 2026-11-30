@@ -1819,6 +1819,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     workflow); everyday builds show the note
   - a release is built only after a CI check draws the pages of a sample PDF in the PDF build
     (OpenSpec change `ops-pdf-preview`)
+  - `make release` and the weekly workflow publish a **prerelease**; `make promote tag=` or the
+    Promote workflow turns a tried prerelease into Latest (OpenSpec change `ops-release-promote`)
 - CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 5,
   see Repos); it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the

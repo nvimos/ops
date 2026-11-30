@@ -42,6 +42,8 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          # Counts prereleases too: an unpromoted weekly build ages the gate so the next week
+          # does not stack another prerelease (ops-release-promote 1.3).
           latest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName,createdAt \
             --jq 'sort_by(.createdAt) | reverse | .[0].createdAt' 2>/dev/null || true)
           if [ -z "$latest" ]; then
@@ -178,4 +180,5 @@ jobs:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           gh release create "$VERSION" dist/*.zip dist/*-single.exe \
-            --repo "$GITHUB_REPOSITORY" --title "ops $VERSION" --generate-notes
+            --repo "$GITHUB_REPOSITORY" --title "ops $VERSION" --generate-notes \
+            --prerelease

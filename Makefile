@@ -17,7 +17,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release test test-fast analyze pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
+.PHONY: help run live build dev single release promote test test-fast analyze pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -54,9 +54,14 @@ version ?= $(shell pwsh -NoProfile -Command "Get-Date -Format yyyy-MM-dd")
 single: ## one-file exe, all options, installed to ~/.local/bin
 	pwsh -NoProfile -File tool/release_steps.ps1 -Mode single -Version '$(version)' -Flutter '$(flutter)'
 
-# The zip and the one-file exe from one build, uploaded as GitHub release v<version> of nvimos/ops.
-release: ## GitHub release: zip + one-file exe, all options
-	pwsh -NoProfile -File tool/release_steps.ps1 -Mode release -Version '$(version)' -Flutter '$(flutter)'
+# The zip and the one-file exe from one build, uploaded as a GitHub *prerelease* v<version> of
+# nvimos/ops. Promote it to Latest with `make promote tag=v…` or the Promote workflow after a try-out.
+release: ## GitHub prerelease: zip + one-file exe, all options
+	pwsh -NoProfile -File tool/release_steps.ps1 -Mode release -Version '$(version)' -Flutter '$(flutter)' -Prerelease
+
+# tag=vYYYY-MM-DD (required). Refuses a tag that is not a prerelease; marks it Latest.
+promote: ## turn a prerelease into Latest (tag=v…)
+	pwsh -NoProfile -File tool/promote.ps1 -Tag '$(tag)'
 
 # The Release folder (build/windows/x64/runner/Release), with whatever options are configured now.
 # Not a step of single or release: those turn every option on themselves.

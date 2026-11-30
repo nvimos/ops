@@ -1,0 +1,27 @@
+name: Promote prerelease
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag to promote (must be a prerelease)
+        required: true
+        type: string
+
+jobs:
+  promote:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Promote prerelease to Latest
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          $isPrerelease = gh release view $tag --json isPrerelease -q '.isPrerelease'
+          if ($isPrerelease -ne "true") {
+            Write-Error "Refusing to promote non-prerelease: $tag"
+            exit 1
+          }
+          gh release edit $tag --prerelease=false --latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
