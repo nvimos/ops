@@ -245,7 +245,7 @@ class LocalBackend implements RepoBackend {
     final result = await _git([
       'log',
       '--no-color',
-      '--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1e',
+      '--format=%H%x1f%h%x1f%an%x1f%at%x1f%s%x1f%B%x1e',
       range,
       '--',
     ]);
@@ -261,9 +261,46 @@ class LocalBackend implements RepoBackend {
         'author': fields[2],
         'date': int.tryParse(fields[3].trim()) ?? 0,
         'subject': fields[4],
+        'message': fields.length > 5 ? fields[5].trim() : '',
       }));
     }
     return commits;
+  }
+
+  @override
+  Future<List<BranchCommit>> branchMessages(String base, {int limit = 5000}) async {
+    final result = await _git([
+      'log',
+      '--no-color',
+      '--topo-order',
+      '-n',
+      '$limit',
+      '--format=%H%x1f%P%x1f%D%x1f%B%x1e',
+      '--decorate=full',
+      '--decorate-refs=refs/heads',
+      '--branches',
+      '^$base',
+      '--',
+    ]);
+    return [
+      for (final record in result.stdout.split('\u001e'))
+        if (record.trim().split('\u001f') case [final sha, final parents, final refs, final message])
+          BranchCommit({
+            'sha': sha,
+            'parents': parents.split(' '),
+            'branches': _headNames(refs),
+            'message': message.trim(),
+          }),
+    ];
+  }
+
+  /// The branch names in a full decoration (`HEAD -> refs/heads/main, refs/heads/PR-a`).
+  static List<String> _headNames(String refs) {
+    const heads = 'refs/heads/';
+    return [
+      for (final ref in refs.split(', '))
+        if (ref.replaceFirst('HEAD -> ', '') case final name when name.startsWith(heads)) name.substring(heads.length),
+    ];
   }
 
   static const _emptyTree = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';

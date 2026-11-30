@@ -178,7 +178,14 @@ class _ShellState extends State<Shell> {
     _tasksKey.currentState?.openTask(id, record: inTasks);
   }
 
-  void _review(Task t, String branch) {
+  /// A proposal's id in the review: the mode switch records the way back.
+  void _openChange(String dir) {
+    _setMode(Mode.tasks);
+    _tasksKey.currentState?.openChangeDir(dir);
+  }
+
+  /// [t] null: a proposal without a task, so no task's banner and Verify list.
+  void _review(Task? t, String branch) {
     final previous = _mode;
     _history.push(
       NavPlace('Back to ${previous.label}', () {
@@ -722,7 +729,14 @@ class _ShellState extends State<Shell> {
     if (_views != null && _viewsInputs == inputs) return _views!;
     _viewsInputs = inputs;
     return _views = [
-      PrView(state: _pr, reviewing: _reviewing, workspace: _ws, onStopReview: _stopReview, onOpenTask: _openTask),
+      PrView(
+        state: _pr,
+        reviewing: _reviewing,
+        workspace: _ws,
+        onStopReview: _stopReview,
+        onOpenTask: _openTask,
+        onOpenChange: _openChange,
+      ),
       ChangesView(key: _changesKey, onRail: _focusRail),
       AddIgnoreView(key: _addKey, state: _add!, onRail: _focusRail),
       HistoryView(key: _historyKey, state: _graph!, onRail: _focusRail),
