@@ -15,6 +15,7 @@ export 'history_panes.dart';
 /// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
 /// the full history back to the first.
 enum HistoryRange {
+  days7('7 days', '7.days.ago'),
   days30('30 days', '30.days.ago'),
   months6('6 months', '6.months.ago'),
   year1('1 year', '1.year.ago'),
@@ -22,6 +23,9 @@ enum HistoryRange {
   all('full history', '');
 
   const HistoryRange(this.label, this.since);
+
+  /// Where a repo without a saved range starts.
+  static const initial = days7;
 
   final String label;
 
@@ -72,7 +76,7 @@ class HistoryState extends ChangeNotifier {
   bool loading = false;
   String? error;
 
-  HistoryRange range = HistoryRange.days30;
+  HistoryRange range = HistoryRange.initial;
 
   /// More of the range is left to load, and a page is on its way.
   bool more = false;
@@ -140,7 +144,7 @@ class HistoryState extends ChangeNotifier {
 
   Future<void> refresh() => UiTiming.instance.time('history.refresh', _refresh);
 
-  /// Load the range: the saved one for this repo; a first visit starts at 30 days. A range with no
+  /// Load the range: the saved one for this repo; a first visit starts at 7 days. A range with no
   /// commit widens on its own, step by step (a first visit keeps what it found).
   Future<void> _refresh() async {
     final b = session.backend;
@@ -150,7 +154,7 @@ class HistoryState extends ChangeNotifier {
     final keep = selectedRow?.commit.sha;
     if (root != _root || graph == null) {
       _root = root;
-      range = HistoryRange.byName(session.prefs.text(_rangeKey)) ?? HistoryRange.days30;
+      range = HistoryRange.byName(session.prefs.text(_rangeKey)) ?? HistoryRange.initial;
     }
     final saved = session.prefs.text(_rangeKey) != null;
     loading = true;

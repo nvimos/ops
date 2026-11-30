@@ -4,7 +4,7 @@ import '../../state/history.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
-/// "30 days ▾": the label steps to the next wider range (from the full history back to 30 days),
+/// "7 days ▾": the label steps to the next wider range (from the full history back to 7 days),
 /// the ▾ opens a menu with all of them.
 class RangeSplitButton extends StatelessWidget {
   const RangeSplitButton({super.key, required this.range, required this.onStep, required this.onPick});

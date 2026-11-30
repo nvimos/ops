@@ -267,7 +267,12 @@ void main() {
   group('range', () {
     testWidgets('the label steps to the next range, the menu picks any; kept per repo', (t) async {
       await mount(t, root: '/kept');
-      expect(find.text('30 days'), findsOneWidget);
+      expect(find.text('7 days'), findsOneWidget);
+      expect(backend.graphCalls.first, startsWith('since=7.days.ago'));
+      await t.tap(find.text('7 days'));
+      await t.pump();
+      await t.pump();
+      expect(state.range, HistoryRange.days30);
       await t.tap(find.text('30 days'));
       await t.pump();
       await t.pump();
@@ -280,11 +285,18 @@ void main() {
       expect(state.range, HistoryRange.all);
       expect(Prefs.load().text('historyRange:/kept'), 'all');
       await key(t, LogicalKeyboardKey.keyT); // the key does what the label does: wraps round
+      expect(state.range, HistoryRange.days7);
+    });
+
+    testWidgets('a saved range stays, whatever a first visit starts at', (t) async {
+      Prefs.load().setText('historyRange:/saved', 'days30');
+      await mount(t, root: '/saved');
       expect(state.range, HistoryRange.days30);
+      expect(Prefs.load().text('historyRange:/saved'), 'days30');
     });
 
     testWidgets('a first visit widens on its own until the range has a commit', (t) async {
-      final b = FakeHistoryBackend(bySince: {'30.days.ago': const [], '6.months.ago': const []});
+      final b = FakeHistoryBackend(bySince: {'7.days.ago': const [], '30.days.ago': const [], '6.months.ago': const []});
       await mount(t, with_: b, root: '/fresh');
       expect(state.range, HistoryRange.year1);
       expect(find.text('1 year'), findsOneWidget);
@@ -312,9 +324,9 @@ void main() {
     });
 
     testWidgets('a branch with commits in the range pulls in its older ones, back to where it leaves main', (t) async {
-      // the 30 days have only PR-b's tip; its older commits come with revs ^main PR-b
+      // the 7 days have only PR-b's tip; its older commits come with revs ^main PR-b
       final b = FakeHistoryBackend(
-        bySince: {'30.days.ago': [c('b2', ['b1'], 'b two', ['PR-b'])]},
+        bySince: {'7.days.ago': [c('b2', ['b1'], 'b two', ['PR-b'])]},
         older: [c('b2', ['b1'], 'b two', ['PR-b']), c('b1', ['a1'], 'b one'), c('a1', ['m2'], 'a one', ['PR-a'])],
       );
       await mount(t, with_: b);

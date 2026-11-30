@@ -225,7 +225,7 @@ History
 | `l` / `h`          | graph → files → diff, and back (`l` shows a hidden detail); from the graph, `h` goes to the rail |
 | `Enter`            | in the files: show the diff                             |
 | `gg` / `G`         | first / last commit                                     |
-| `t`                | the next wider range (from the full history back to 30 days), as the range label |
+| `t`                | the next wider range (from the full history back to 7 days), as the range label |
 | `c`                | the timeline / grouped by stack                         |
 | `f`                | only this commit's stack (and where it starts); again: everything |
 | `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
@@ -1618,11 +1618,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     - `/` and `p` bring the graph back, their fields are there
   - the header cuts its title short first, then the range label
 - loads when the mode first gets the keys, again on a git change; a commit's detail is fetched once
-- the range (round 2, 2026-11-28): a split button in the header, "30 days ▾"
-  - the label (or `t`) steps 30 days → 6 months → 1 year → 3 years → full history → 30 days; ▾
-    lists all five
+- the range (round 2, 2026-11-28): a split button in the header, "7 days ▾"
+  - the label (or `t`) steps 7 days → 30 days → 6 months → 1 year → 3 years → full history →
+    7 days; ▾ lists all six
   - kept per repo in the state file (`historyRange:<root>`)
-  - a first visit starts at 30 days and widens on its own until the range has a commit (and keeps
+  - a first visit starts at 7 days (30 until 2026-11-30; a saved range stays) and widens on its own until the range has a commit (and keeps
     that); a saved range with nothing in it widens too, without saving; only a repo without any
     commit says "No commits yet"
   - pages of 500 (`--skip`), the next one when the list reaches its end; the title says `500+`
