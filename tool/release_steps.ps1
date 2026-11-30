@@ -4,7 +4,8 @@
 param(
   [Parameter(Mandatory)][ValidateSet('single', 'release')][string]$Mode,
   [Parameter(Mandatory)][string]$Version,
-  [Parameter(Mandatory)][string]$Flutter
+  [Parameter(Mandatory)][string]$Flutter,
+  [switch]$Prerelease
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -28,7 +29,7 @@ try {
     Copy-Item -Force $exe (Join-Path $destDir 'ops.exe')
     'installed {0}\.local\bin\ops.exe' -f $env:USERPROFILE
   } else {
-    Invoke-Native 'gh' @(
+    $releaseArgs = @(
       'release', 'create', "v$Version",
       "dist/ops-windows-x64-$Version.zip",
       "dist/ops-windows-x64-$Version-single.exe",
@@ -36,6 +37,8 @@ try {
       '--title', "ops $Version",
       '--generate-notes'
     )
+    if ($Prerelease) { $releaseArgs += '--prerelease' }
+    Invoke-Native 'gh' $releaseArgs
   }
 } finally {
   & "$PSScriptRoot/configure.ps1" -Pdf off -Flutter $Flutter
