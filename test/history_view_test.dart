@@ -1091,6 +1091,11 @@ void main() {
         expect(t.getSize(plain).width, greaterThan(20), reason: reason);
         expect(inRow('y1', find.text("Merge branch 'only-by-name'")), findsOneWidget, reason: reason);
         expect(find.byType(MergeSubject), findsOneWidget, reason: reason);
+        // the text starts at the same x with and without the icon, and so does its heading
+        final heading = find.descendant(of: find.byType(GraphHeadings), matching: find.text('Subject'));
+        for (final text in [other, inRow('x1', find.text('x one')), heading]) {
+          expect(t.getTopLeft(text).dx, closeTo(t.getTopLeft(plain).dx, .01), reason: reason);
+        }
         expect(t.takeException(), isNull, reason: reason);
       }
 

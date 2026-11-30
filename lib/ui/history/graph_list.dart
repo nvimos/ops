@@ -153,7 +153,7 @@ class GraphRowContent extends StatelessWidget {
       HistoryColumn.labels => row.labels.isEmpty ? null : _labels(),
       HistoryColumn.subject => switch (row.plainMerge) {
         final name? => MergeSubject(name),
-        null => _text(c.subject, T.body),
+        null => Padding(padding: subjectIndent, child: _text(c.subject, T.body)),
       },
       HistoryColumn.author => _text(c.author, T.small),
       HistoryColumn.date => _date(c.date),
@@ -215,6 +215,12 @@ class GraphRowContent extends StatelessWidget {
   }
 }
 
+const _mergeIconSize = 12.0, _mergeIconGap = 4.0;
+
+/// The room of [MergeSubject]'s icon, in front of a subject (and the heading) without one, so the
+/// text of all of them lines up.
+const subjectIndent = EdgeInsets.only(left: _mergeIconSize + _mergeIconGap);
+
 /// The subject of a merge that only says "Merge branch 'x'": a tiny merge icon (a variation of the
 /// Pull request mode's) and the branch, 2 px smaller than the other subjects.
 class MergeSubject extends StatelessWidget {
@@ -227,8 +233,8 @@ class MergeSubject extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      const Icon(Icons.merge_type_rounded, size: 12, color: C.muted, semanticLabel: 'Merged'),
-      const SizedBox(width: 4),
+      const Icon(Icons.merge_type_rounded, size: _mergeIconSize, color: C.muted, semanticLabel: 'Merged'),
+      const SizedBox(width: _mergeIconGap),
       Expanded(child: Text(branch, style: style, maxLines: 1, overflow: TextOverflow.ellipsis)),
     ],
   );
