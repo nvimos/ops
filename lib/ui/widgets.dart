@@ -126,11 +126,14 @@ class _HoverRowState extends State<HoverRow> {
 
 /// A small rounded label: status, Added/Modified/Removed, counts.
 class Pill extends StatelessWidget {
-  const Pill(this.text, {super.key, this.color = C.muted, this.filled = false});
+  const Pill(this.text, {super.key, this.color = C.muted, this.filled = false, this.maxLines});
 
   final String text;
   final Color color;
   final bool filled;
+
+  /// Set: a longer text ends in an ellipsis instead of wrapping.
+  final int? maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -142,6 +145,8 @@ class Pill extends StatelessWidget {
       ),
       child: Text(
         text,
+        maxLines: maxLines,
+        overflow: maxLines == null ? null : TextOverflow.ellipsis,
         style: TextStyle(fontSize: 11, color: filled ? C.bg : color, fontWeight: FontWeight.w500),
       ),
     );

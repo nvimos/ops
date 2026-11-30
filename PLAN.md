@@ -1509,6 +1509,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
   - the labels at a commit: local branches, remote ones (muted), tags (◆)
   - subject, author, relative date, short hash
+  - in a narrow pane a row gives way instead of overflowing
+    - the lanes take at most 40 % of the row and draw closer together
+    - the author goes first, then the hash, then the date
+    - the labels take at most half of what is left and are cut short (their tooltip has them in
+      full); the subject gets the rest
 - the line of work a commit came on: the default branch claims its first-parent line first, then
   each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
   the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else

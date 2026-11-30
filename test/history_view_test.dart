@@ -366,8 +366,58 @@ void main() {
     });
   });
 
+  group('a crowded row fits its pane:', () {
+    // a stack of two long names, a commit with several labels, and a lane per open branch
+    const long = 'PR-a-branch-with-a-name-that-is-much-longer-than-the-pane-has-room-for';
+    final crowded = [
+      c('t2', ['t1'], 'top two', ['$long-top', 'origin/$long-top', 'tag: v2026-11-28-0414']),
+      c('t1', ['l1'], 'top one'),
+      c('l1', ['m1'], 'low one', [long]),
+      for (var i = 0; i < 24; i++) c('w$i', ['m1'], 'wide $i', ['PR-wide-$i']),
+      c('m1', [], 'root', ['main']),
+    ];
+    final branches = [
+      {'name': 'main', 'sha': 'm1', 'current': true},
+      {'name': long, 'sha': 'l1'},
+      {'name': '$long-top', 'sha': 't2'},
+      for (var i = 0; i < 24; i++) {'name': 'PR-wide-$i', 'sha': 'w$i'},
+    ];
+
+    for (final width in [1200.0, 700.0]) {
+      testWidgets('a $width px wide view, timeline, grouped and one stack', (t) async {
+        await mount(t, with_: FakeHistoryBackend(commits: crowded, branches: branches));
+        await t.binding.setSurfaceSize(Size(width, 800));
+        await t.pump();
+        expect(t.takeException(), isNull);
+        final subject = find.descendant(of: find.byType(GraphList), matching: find.text('top two'));
+        expect(t.getSize(subject).width, greaterThan(40)); // the labels leave room for the subject
+        await key(t, LogicalKeyboardKey.keyC);
+        expect(find.byType(GroupedList), findsOneWidget);
+        expect(t.takeException(), isNull);
+        await key(t, LogicalKeyboardKey.keyC);
+        await key(t, LogicalKeyboardKey.keyF);
+        expect(find.textContaining('only stack'), findsOneWidget);
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+
   testWidgets('every tooltip has its own semantics node', (t) async {
     await mount(t);
+    await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('every tooltip of a merge, the grouped view and one stack has its own semantics node', (t) async {
+    await mount(t);
+    state.selectSha('mm');
+    await t.pump();
+    await t.pump();
+    await expectTooltipsInSemantics(t);
+    await key(t, LogicalKeyboardKey.keyC);
+    await expectTooltipsInSemantics(t);
+    await key(t, LogicalKeyboardKey.keyC);
+    state.selectSha('b2');
+    await key(t, LogicalKeyboardKey.keyF);
     await expectTooltipsInSemantics(t);
   });
 
