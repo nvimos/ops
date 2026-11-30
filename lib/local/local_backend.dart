@@ -36,6 +36,7 @@ class LocalBackend implements RepoBackend {
   final _events = StreamController<NvimEvent>.broadcast();
   final _done = Completer<void>();
   int _jobSeq = 0;
+  int _noticeSeq = 0;
   bool _closed = false;
 
   /// Open the repository at [path].
@@ -52,6 +53,7 @@ class LocalBackend implements RepoBackend {
     LocalBackend? backend;
     final localJobs = jobs ?? LocalJobs(root, onEvent: (job) => backend?._onJob(job));
     backend = LocalBackend._(root, repo, LocalFiles(root), localJobs);
+    repo.git.onHooks = backend._onHooks;
     return backend;
   }
 
@@ -171,6 +173,12 @@ class LocalBackend implements RepoBackend {
       'stdout': job.stdout,
       'stderr': job.stderr,
     }));
+  }
+
+  /// The repository has hooks the app does not run: a `notice` event, for the session to show.
+  void _onHooks(String message, String detail) {
+    if (_closed) return;
+    _events.add(NvimEvent('notice', 'hooks', ++_noticeSeq, {'message': message, 'detail': detail}));
   }
 
   void _cancelJobs() {

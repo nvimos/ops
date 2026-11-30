@@ -337,6 +337,8 @@ class Session extends ChangeNotifier {
           final j = Job(ev.data);
           jobs.value = {...jobs.value, j.id: j};
         }
+      case 'notice':
+        notices.show(str(ev.data['message']), detail: str(ev.data['detail']), failure: false);
       case 'git':
         repo = RepoInfo(ev.data);
         gitHint = ev.data;

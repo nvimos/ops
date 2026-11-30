@@ -68,7 +68,8 @@ abstract interface class RepoBackend {
   /// What [rebase] returns when there was nothing to do.
   static const upToDate = 'up-to-date';
 
-  /// Repository hints (`git` domain) and job events (`jobs` domain), in seq order per domain.
+  /// Repository hints (`git` domain) and job events (`jobs` domain), in seq order per domain; the
+  /// local backend also says what it leaves alone (`notice` domain: `message`, `detail`).
   Stream<NvimEvent> get events;
 
   /// Completes when the backend is gone (connection closed).

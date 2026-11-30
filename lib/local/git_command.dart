@@ -26,7 +26,13 @@ class GitCommand {
   /// For the subcommands that print patches: no external diff program, no textconv driver.
   static const noExecFlags = ['--no-ext-diff', '--no-textconv'];
 
-  static const _patchCommands = {'diff', 'show', 'log'};
+  /// What goes in right after a subcommand.
+  static const _addedFlags = {
+    'diff': noExecFlags,
+    'show': noExecFlags,
+    'log': noExecFlags,
+    'commit': ['--no-verify'],
+  };
 
   /// Where the subcommand is in [args], after git's own options (`-c x=y`, `--no-optional-locks`);
   /// -1 when there is none.
@@ -41,13 +47,18 @@ class GitCommand {
     return -1;
   }
 
-  /// The full argument list git is started with for [args].
-  List<String> build(List<String> args) {
+  /// The folder `core.hooksPath` points at. It stays empty, so git finds no hook: not the
+  /// repository's, and not the user's global ones.
+  static final hooksDir = '${Directory.systemTemp.path}/nvimos-ops/no-hooks'.replaceAll(r'\', '/');
+
+  /// The full argument list git is started with for [args]. [hooks] true leaves `core.hooksPath` as
+  /// configured; only the question where the hooks are uses it.
+  List<String> build(List<String> args, {bool hooks = false}) {
     final at = subcommandIndex(args);
-    final patch = at >= 0 && _patchCommands.contains(args[at]);
+    final added = at < 0 ? const <String>[] : _addedFlags[args[at]] ?? const <String>[];
     return [
-      for (final setting in config) ...['-c', setting],
-      if (patch) ...[...args.take(at + 1), ...noExecFlags, ...args.skip(at + 1)] else ...args,
+      for (final setting in [...config, if (!hooks) 'core.hooksPath=$hooksDir']) ...['-c', setting],
+      if (added.isEmpty) ...args else ...[...args.take(at + 1), ...added, ...args.skip(at + 1)],
     ];
   }
 
@@ -86,13 +97,55 @@ class GitCommand {
   /// this for each command that writes; an operation of several steps asks before its first one, so
   /// it is not left half done (an `update-ref` runs no filter and is not checked by itself).
   Future<void> preflight(String command, String? cwd) async {
+    _keepHooksDirEmpty();
     final listed = await _start(_list, cwd: cwd);
     if (!listed.ok) {
       throw GitException('nvimos: git $command refused: the git configuration cannot be read:\n${listed.stderr}');
     }
     final refused = refusedEntries(parseConfigList(listed.stdout));
-    if (refused.isEmpty) return;
-    throw GitException(refusalMessage(command, refused), detail: 'cwd: $cwd');
+    if (refused.isNotEmpty) throw GitException(refusalMessage(command, refused), detail: 'cwd: $cwd');
+    if (_hookCommands.contains(command)) await _reportHooks(cwd);
+  }
+
+  void _keepHooksDirEmpty() {
+    final dir = Directory(hooksDir)..createSync(recursive: true);
+    if (dir.listSync().isEmpty) return;
+    throw GitException('nvimos: git refused: $hooksDir must be empty, delete what is in it');
+  }
+
+  /// Told once per repository, before the first command that would have run one of its hooks:
+  /// a line to show and the folder the hooks are in.
+  void Function(String message, String detail)? onHooks;
+
+  final _toldHooks = <String>{};
+
+  static const _hookCommands = {'commit', 'checkout', 'switch', 'merge', 'rebase', 'worktree'};
+
+  static const _hookNames = {
+    'applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', //
+    'prepare-commit-msg', 'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', //
+    'pre-push', 'reference-transaction', 'post-rewrite', 'post-index-change', 'pre-auto-gc',
+  };
+
+  Future<void> _reportHooks(String? cwd) async {
+    final tell = onHooks;
+    if (tell == null) return;
+    const where = ['rev-parse', '--git-path', 'hooks'];
+    final found = await runner.run('git', build(where, hooks: true), cwd: cwd, encoding: utf8, environment: environment);
+    if (!found.ok) return;
+    // Relative to the working tree, unless git or a global core.hooksPath says otherwise.
+    final path = found.stdout.trim();
+    final dir = Directory(cwd == null || Directory(path).isAbsolute ? path : '$cwd/$path');
+    if (!dir.existsSync()) return;
+    final names = [
+      for (final file in dir.listSync().whereType<File>())
+        if (_hookNames.contains(file.uri.pathSegments.last)) file.uri.pathSegments.last,
+    ]..sort();
+    if (names.isEmpty || !_toldHooks.add(dir.resolveSymbolicLinksSync().toLowerCase())) return;
+    tell(
+      'Ops does not run git hooks (${names.join(', ')}); to run them, commit in Neovim or a terminal',
+      'hooks in ${dir.path}',
+    );
   }
 
   /// `git var GIT_EDITOR` as the user set it: no `core.editor` override, and `GIT_DIR` points at

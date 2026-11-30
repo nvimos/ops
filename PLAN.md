@@ -412,6 +412,11 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
       - `filter.*.clean|smudge|process`, `core.fsmonitor` (a boolean passes), `core.hooksPath`,
         `core.sshCommand`, `credential.helper`, `merge.*.driver`, `gpg.program`, `hook.*.command`
       - the system and global configuration are the user's own and pass
+    - the app runs no hook, the user's global ones included: `core.hooksPath` is an empty folder
+      (`%TEMP%/nvimos-ops/no-hooks`, a write is refused while something is in it) and commit gets
+      `--no-verify`
+      - a repository with hooks gets one notice per opening, naming them: commit in Neovim or a
+        terminal to run them
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
   - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):
