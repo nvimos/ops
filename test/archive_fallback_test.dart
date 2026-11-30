@@ -264,7 +264,7 @@ void main() {
     await decoyFile.parent.create(recursive: true);
     await decoyFile.writeAsBytes(decoy);
     final tracking = plan.path.replaceAll('\\', '/');
-    await File('${code.path}/.nvimos').writeAsString('tracking = $tracking\nproject = frontend\n');
+    await File('${code.path}/.nvimos').writeAsString('tracking = $tracking\n');
     final before = fileBytes(plan, 'openspec/specs/sidebar/spec.md');
 
     final s = await openSession(code);
@@ -344,7 +344,27 @@ class _Gate implements RepoBackend {
   @override
   Future<void> checkout(String branch, {CheckoutHow? how}) => inner.checkout(branch, how: how);
   @override
-  Future<String> merge(String base, String head) => inner.merge(base, head);
+  Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse}) =>
+      inner.merge(base, head, how: how);
+  @override
+  Future<MergeCheck> mergeCheck(String base, String head, [String? path]) => inner.mergeCheck(base, head, path);
+  @override
+  Future<String> mergeRebase(String base, String head) => inner.mergeRebase(base, head);
+  @override
+  Future<void> openBufferInTab(int buf) => inner.openBufferInTab(buf);
+  @override
+  Future<List<BranchCommit>> branchMessages(String base, {int limit = 5000}) =>
+      inner.branchMessages(base, limit: limit);
+  @override
+  Future<List<GraphCommit>> graph({
+    int limit = 500,
+    int skip = 0,
+    String since = '',
+    String path = '',
+    List<String> revs = const [],
+  }) => inner.graph(limit: limit, skip: skip, since: since, path: path, revs: revs);
+  @override
+  Future<CommitInfo> commitInfo(String sha, {bool combined = false}) => inner.commitInfo(sha, combined: combined);
   @override
   Future<String> rebase(String base, String head) => inner.rebase(base, head);
   @override
@@ -363,13 +383,16 @@ class _Gate implements RepoBackend {
   @override
   Future<void> mergeAdd(String path, String file) => inner.mergeAdd(path, file);
   @override
-  Future<String> mergeFinish(String base, String head, String path) => inner.mergeFinish(base, head, path);
+  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
+      inner.mergeFinish(base, head, path, how: how);
   @override
   Future<void> mergeAbort(String path) => inner.mergeAbort(path);
   @override
   Future<List<FileEntry>> listFiles(List<String> dirs) => inner.listFiles(dirs);
   @override
   Future<List<FileText>> readFiles(List<String> paths) => inner.readFiles(paths);
+  @override
+  Stream<PlanningChange> get planningChanges => inner.planningChanges;
 
   @override
   Future<void> setLines(String path, List<LineEdit> edits) async {
