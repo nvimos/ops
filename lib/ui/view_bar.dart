@@ -25,31 +25,37 @@ class ViewBar extends StatelessWidget {
     ),
     child: Row(
       children: [
-        _ViewButton(
-          icon: Icons.subject,
-          label: 'Unified',
-          tip: 'Unified diff (v toggles with Split, Z steps through the views)',
-          selected: layout == DiffLayout.unified,
-          onTap: () => onLayout(DiffLayout.unified),
+        Flexible(
+          child: _ViewButton(
+            icon: Icons.subject,
+            label: 'Unified',
+            tip: 'Unified diff (v toggles with Split, Z steps through the views)',
+            selected: layout == DiffLayout.unified,
+            onTap: () => onLayout(DiffLayout.unified),
+          ),
         ),
         const SizedBox(width: 4),
-        _ViewButton(
-          icon: Icons.compare,
-          label: 'Split',
-          tip: 'Side by side: old and new next to each other (v, Z)',
-          selected: layout == DiffLayout.sideBySide,
-          onTap: () => onLayout(DiffLayout.sideBySide),
+        Flexible(
+          child: _ViewButton(
+            icon: Icons.compare,
+            label: 'Split',
+            tip: 'Side by side: old and new next to each other (v, Z)',
+            selected: layout == DiffLayout.sideBySide,
+            onTap: () => onLayout(DiffLayout.sideBySide),
+          ),
         ),
         const SizedBox(width: 4),
-        _ViewButton(
-          icon: Icons.call_merge,
-          label: 'Merge',
-          tip: mergeOpen || layout == DiffLayout.conflict
-              ? 'The merge with its conflicts (Z)'
-              : 'Merge: only while a merge has conflicts',
-          selected: layout == DiffLayout.conflict,
-          enabled: mergeOpen || layout == DiffLayout.conflict,
-          onTap: () => onLayout(DiffLayout.conflict),
+        Flexible(
+          child: _ViewButton(
+            icon: Icons.call_merge,
+            label: 'Merge',
+            tip: mergeOpen || layout == DiffLayout.conflict
+                ? 'The merge with its conflicts (Z)'
+                : 'Merge: only while a merge has conflicts',
+            selected: layout == DiffLayout.conflict,
+            enabled: mergeOpen || layout == DiffLayout.conflict,
+            onTap: () => onLayout(DiffLayout.conflict),
+          ),
         ),
       ],
     ),
@@ -92,7 +98,14 @@ class _ViewButton extends StatelessWidget {
             children: [
               Icon(icon, size: 15, color: color),
               const SizedBox(width: 6),
-              Text(label, style: T.small.copyWith(color: color)),
+              Flexible(
+                child: Text(
+                  label,
+                  style: T.small.copyWith(color: color),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

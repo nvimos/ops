@@ -42,10 +42,17 @@ class RangeSplitButton extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _part(
-          tooltip: 'Show ${range.next.label} (t)',
-          onTap: onStep,
-          child: Text(range.label, style: T.small.copyWith(color: C.text)),
+        Flexible(
+          child: _part(
+            tooltip: 'Show ${range.next.label} (t)',
+            onTap: onStep,
+            child: Text(
+              range.label,
+              style: T.small.copyWith(color: C.text),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
         Container(width: 1, color: C.border),
         Builder(
@@ -68,9 +75,64 @@ class RangeSplitButton extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(child: child)),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(widthFactor: 1, child: child)),
         ),
       ),
+    ),
+  );
+}
+
+/// The graph's header content: the title gets what the actions leave, so in a narrow pane the title
+/// is cut short first, then the range label. Layout only: a drag of the divider rebuilds nothing.
+class HistoryHeaderBar extends StatelessWidget {
+  const HistoryHeaderBar({super.key, required this.title, required this.actions});
+
+  final String title;
+
+  /// A row as wide as it needs to be; its [Flexible] children give way when there is less room.
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => CustomMultiChildLayout(
+    delegate: _HeaderLayout(),
+    children: [
+      LayoutId(id: _HeaderPart.title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      LayoutId(id: _HeaderPart.actions, child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
+    ],
+  );
+}
+
+enum _HeaderPart { title, actions }
+
+class _HeaderLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final actions = layoutChild(_HeaderPart.actions, BoxConstraints.loose(size));
+    final left = size.width - actions.width;
+    final title = layoutChild(_HeaderPart.title, BoxConstraints.loose(Size(left, size.height)));
+    positionChild(_HeaderPart.title, Offset(0, (size.height - title.height) / 2));
+    positionChild(_HeaderPart.actions, Offset(left, (size.height - actions.height) / 2));
+  }
+
+  @override
+  bool shouldRelayout(_HeaderLayout oldDelegate) => false;
+}
+
+/// Shows or hides the commit detail; with room for one side only it goes to the detail. Listens to
+/// what decides that, so neither the header nor the graph is rebuilt for it.
+class DetailToggle extends StatelessWidget {
+  const DetailToggle({super.key, required this.state});
+
+  final HistoryState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.panes.detailOn, state.panes.fit, state.pane]),
+    builder: (context, _) => ToggleAction(
+      icon: Icons.vertical_split_outlined,
+      on: state.detailShown,
+      tooltip: state.detailShown ? 'Hide the commit detail' : 'Show the commit detail (Right)',
+      onPressed: state.toggleDetail,
     ),
   );
 }

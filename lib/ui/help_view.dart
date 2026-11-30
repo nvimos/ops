@@ -87,7 +87,7 @@ const keyTable = [
     'History',
     [
       ('jk, sw, {up}{down}', 'next or previous commit (file, in the files; scroll, in the diff)'),
-      ('hl, ad, {left}{right}', 'graph, files, diff'),
+      ('hl, ad, {left}{right}', 'graph, files, diff (right shows a hidden detail)'),
       ('Enter', 'in the files: show the diff'),
       ('gg  G', 'first, last commit'),
       ('t', 'the next wider time range'),
