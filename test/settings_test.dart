@@ -30,9 +30,10 @@ import 'support/tooltip_semantics.dart';
     gitEditor: () async => null,
     nvimQtCandidates: () async => const [],
     runner: runner,
+    shell: FakeLauncher(),
     env: const Env({}),
   );
-  final terminals = TerminalLauncher(runner: runner, which: (exe) async => path[exe]);
+  final terminals = TerminalLauncher(runner: runner, shell: FakeLauncher(), which: (exe) async => path[exe]);
   final state = SettingsState(session, editors: editors, terminals: terminals);
   return (session: session, prefs: prefs, runner: runner, state: state, editors: editors);
 }

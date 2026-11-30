@@ -6,6 +6,7 @@ import 'package:ops_markdown/ops_markdown.dart';
 import 'package:ops_pdf/ops_pdf.dart';
 
 import '../state/preview.dart';
+import '../state/preview_links.dart' show visibleText;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -66,6 +67,7 @@ class PreviewPane extends StatelessWidget {
     PreviewDocument(kind: DocKind.markdown, :final path, :final text) => _Markdown(path: path, text: text, onLink: onLink),
     PreviewDocument(kind: DocKind.html, :final path, :final text) => _Html(path: path, text: text, onLink: onLink),
     PreviewLaunch(:final path, :final text, :final program, :final facts) => _Launch(
+      path: path,
       text: text,
       facts: facts,
       program: program,
@@ -207,8 +209,16 @@ class _Picture extends StatelessWidget {
 
 /// A file the pane cannot draw: what it is, and the button that opens it.
 class _Launch extends StatelessWidget {
-  const _Launch({required this.text, required this.facts, required this.program, required this.onOpen});
+  const _Launch({
+    required this.path,
+    required this.text,
+    required this.facts,
+    required this.program,
+    required this.onOpen,
+  });
 
+  /// Absolute: the button's tooltip names what it opens.
+  final String path;
   final String text;
   final List<(String, String)> facts;
   final bool program;
@@ -223,7 +233,8 @@ class _Launch extends StatelessWidget {
         Expanded(child: _Facts(text: text, facts: facts)),
         SelectionContainer.disabled(
           child: Tooltip(
-            message: program ? 'Start this program, as a double click would' : 'Open with the default app',
+            message: '${program ? 'Start this program, as a double click would' : 'Open with the default app'}:\n'
+                '${visibleText(path)}',
             child: SmallButton(program ? 'Run' : 'Open', icon: program ? Icons.play_arrow : Icons.open_in_new, onPressed: onOpen),
           ),
         ),

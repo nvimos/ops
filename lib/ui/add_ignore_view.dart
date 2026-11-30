@@ -17,6 +17,7 @@ import 'error_view.dart';
 import 'ignore_dialog.dart';
 import 'ignore_pane.dart';
 import 'key_sequence.dart';
+import 'link_dialog.dart';
 import 'nav_history.dart';
 import 'nav_keys.dart';
 import 'path_cells.dart';
@@ -251,8 +252,9 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     st.session.prefs.setFlag(_renderedPref, rendered);
   }
 
-  /// A link in a rendered document: another markdown or HTML file shows in the preview (the mouse's
-  /// back and forward buttons walk the trail), a web address goes to the system, any other file opens.
+  /// A link in a rendered document: a local file shows in the preview (the mouse's back and forward
+  /// buttons walk the trail; a file followed this way has its Open button there), a web or mail
+  /// address goes to the system, any other link is shown as text.
   void _followLink(String href, String from) {
     final link = resolveLink(href, from: from, root: st.session.repo?.root ?? '.');
     switch (link) {
@@ -260,16 +262,23 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
         return;
       case WebLink(:final url):
         _openUrl(url);
+      case TextLink():
+        showRefusedLink(context, link);
       case FileLink(:final path):
-        _launch(path);
+        _visit(path, followed: true);
       case DocumentLink(:final path):
-        final before = _previewState.paths;
-        NavScope.maybeOf(context)?.push(
-          NavPlace('Back to ${before.join(', ')}', () => _previewState.load(before)),
-          to: NavPlace('Forward to $path', () => _previewState.load([path])),
-        );
-        _previewState.load([path]);
+        _visit(path);
     }
+  }
+
+  void _visit(String path, {bool followed = false}) {
+    final before = _previewState.paths;
+    final wasFollowed = _previewState.followed;
+    NavScope.maybeOf(context)?.push(
+      NavPlace('Back to ${before.join(', ')}', () => _previewState.load(before, followed: wasFollowed)),
+      to: NavPlace('Forward to $path', () => _previewState.load([path], followed: followed)),
+    );
+    _previewState.load([path], followed: followed);
   }
 
   Future<void> _openUrl(String url) async {

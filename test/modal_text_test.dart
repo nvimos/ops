@@ -5,8 +5,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/state/preview_links.dart';
 import 'package:nvimos_poc/ui/commit_message_dialog.dart';
 import 'package:nvimos_poc/ui/debug_bar.dart';
+import 'package:nvimos_poc/ui/link_dialog.dart';
 import 'package:nvimos_poc/ui/tasks/dialogs.dart';
 import 'package:nvimos_poc/ui/tasks/milestone_menu.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -110,6 +112,15 @@ void main() {
       const CommitMessageDialog(message: 'a', template: '# b'),
       texts: ['Commit message'],
       buttons: ['Cancel', 'Use message  (Ctrl+Enter)'],
+    );
+  });
+
+  testWidgets('a link that is not opened', (t) async {
+    await expectSelectableModal(
+      t,
+      const RefusedLinkDialog(link: TextLink('smb://server/share', 'smb: links are not opened.')),
+      texts: ['Link not opened', 'smb: links are not opened.', 'smb://server/share'],
+      buttons: ['Close', 'Copy'],
     );
   });
 

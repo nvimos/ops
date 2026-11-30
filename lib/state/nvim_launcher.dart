@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../local/shell_launcher.dart';
+import '../local/system.dart';
+
 /// The folder names of a relay checkout (the backend plugin): the current repo name, then the POC
 /// names it was cloned as before.
 const backendFolders = ['nvimos-relay', 'relay', 'nvimos-poc-backend'];
@@ -79,8 +82,8 @@ List<String> qtArgs({Map<String, String>? env, bool Function(String path)? exist
 (String, List<String>) nvimCommand(NvimKind kind, String address, String? backendDir, {List<String>? qt}) {
   final args = backendDir == null ? nvimFallbackArgs(address) : nvimArgs(address, backendDir);
   return switch (kind) {
-    // `start` gives Neovim a console; the app has none. The first quoted argument is the title.
-    NvimKind.console => ('cmd', ['/c', 'start', 'nvimos nvim', 'nvim', ...args]),
+    // The app has no console: [launchNeovim] starts this one through the shell, which gives it one.
+    NvimKind.console => ('nvim', args),
     NvimKind.qt => ('nvim-qt', [...qt ?? qtArgs(), '--', ...args]),
     NvimKind.headless => ('nvim', ['--headless', ...args]),
   };
@@ -92,11 +95,14 @@ List<String> qtArgs({Map<String, String>? env, bool Function(String path)? exist
 /// [dir] is Neovim's working directory (the project it opens); null keeps the app's own.
 /// [log] receives each step as a line: the plugin search, every command as it runs, and what it
 /// printed. Headless Neovim's output is piped to the log; a console or nvim-qt window shows its own.
+/// [runner] and [shell] replace the machine (tests).
 Future<String?> launchNeovim(
   String address, {
   NvimKind kind = NvimKind.console,
   String? dir,
   void Function(String line)? log,
+  ProcessRunner runner = const SystemProcessRunner(),
+  ShellLauncher? shell,
 }) async {
   void say(String line) => log?.call(line);
   if (dir != null) say('in $dir');
@@ -110,19 +116,23 @@ Future<String?> launchNeovim(
                 '${backendFolders.join(' or ')} with plugin/nvimos.lua, from the working directory, the exe '
                 'and the home ws folder, up to the drive root; starting ${kind.exe} from PATH with :NvimosServe',
     );
-    final where = await Process.run('where', [kind.exe]);
+    final where = await runner.run('where', [kind.exe]);
     say('> where ${kind.exe}');
     _printLines(where.stdout, say);
     _printLines(where.stderr, say, prefix: '! ');
-    if (where.exitCode != 0) return '${kind.exe} is not on PATH';
+    if (!where.ok) return '${kind.exe} is not on PATH';
     final (exe, args) = nvimCommand(kind, address, backend);
     say('> ${[exe, ...args].map(_quoteArg).join(' ')}');
     if (kind == NvimKind.headless) {
       _pipeOutput(await Process.start(exe, args, mode: ProcessStartMode.detachedWithStdio, workingDirectory: dir), say);
-    } else {
-      await Process.start(exe, args, mode: ProcessStartMode.detached, workingDirectory: dir);
-      say('(${kind.label} opened in its own window; its output is in that window)');
+      return null;
     }
+    if (kind == NvimKind.console) {
+      await (shell ?? ShellLauncher.system(runner: runner)).start(exe, args, cwd: dir);
+    } else {
+      await runner.startDetached(exe, args, cwd: dir);
+    }
+    say('(${kind.label} opened in its own window; its output is in that window)');
     return null;
   } on ProcessException catch (e) {
     say('! ${e.message}');

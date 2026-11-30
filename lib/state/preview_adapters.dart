@@ -19,6 +19,20 @@ const List<PreviewAdapter> previewAdapters = [
   BinaryAdapter(),
 ];
 
+/// The extensions Windows runs on a double click: their button says Run, not Open.
+const _programExtensions = {
+  'appref-ms', 'application', 'bat', 'cmd', 'com', 'cpl', 'exe', 'hta', 'jar', 'js', 'jse', 'lnk', 'msc', 'msi', 'msp',
+  'pif', 'ps1', 'reg', 'scr', 'url', 'vbe', 'vbs', 'wsf', 'wsh',
+};
+
+/// Whether opening [path] as a double click would run code. A trailing dot or space does not hide
+/// the extension: Windows drops them.
+bool isProgramName(String path) {
+  final name = path.toLowerCase().replaceFirst(RegExp(r'[. ]+$'), '');
+  final dot = name.lastIndexOf('.');
+  return dot >= 0 && _programExtensions.contains(name.substring(dot + 1));
+}
+
 /// A picture Flutter can decode: the sentence with Open, then the picture itself.
 class ImageAdapter extends PreviewAdapter {
   const ImageAdapter();
@@ -145,8 +159,9 @@ class BinaryAdapter extends PreviewAdapter {
   bool accepts(PreviewSource source) => true;
 
   @override
-  Future<List<PreviewItem>> render(PreviewSource source) async =>
-      [PreviewLaunch(source.path, 'binary file, ${sizeText(await source.size())}')];
+  Future<List<PreviewItem>> render(PreviewSource source) async => [
+    PreviewLaunch(source.path, 'binary file, ${sizeText(await source.size())}', program: isProgramName(source.path)),
+  ];
 }
 
 /// A Windows shortcut (`.lnk`): where it points, its arguments and where it
@@ -160,11 +175,12 @@ class LinkAdapter extends PreviewAdapter {
   @override
   Future<List<PreviewItem>> render(PreviewSource source) async {
     final link = ShellLink.parse(source.bytes);
-    if (link == null) return [PreviewLaunch(source.path, 'Windows shortcut, unreadable')];
+    if (link == null) return [PreviewLaunch(source.path, 'Windows shortcut, unreadable', program: true)];
     return [
       PreviewLaunch(
         source.path,
         'Windows shortcut',
+        program: true,
         facts: [
           if (link.target.isNotEmpty) ('Target', link.target),
           if (link.arguments.isNotEmpty) ('Arguments', link.arguments),

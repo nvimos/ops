@@ -8,6 +8,7 @@ library;
 
 import 'dart:io';
 
+import 'shell_launcher.dart';
 import 'system.dart';
 
 /// A failure the user can act on, with no stack trace in the message.
@@ -101,7 +102,7 @@ const _nvimQtCapabilities = _folder;
 /// Detection and launch. Every side effect is injectable, so the precedence
 /// table is a plain unit test with no processes and no filesystem.
 class Editors {
-  /// [runner], [env] and [lister] are the machine; the function parameters
+  /// [runner], [env], [lister] and [shell] are the machine; the function parameters
   /// replace one step each, for the precedence tests.
   Editors({
     this.savedCommand,
@@ -112,7 +113,9 @@ class Editors {
     Env? env,
     ProcessRunner runner = const SystemProcessRunner(),
     DirectoryLister lister = const SystemDirectoryLister(),
+    ShellLauncher? shell,
   }) : _runner = runner,
+       _shell = shell ?? ShellLauncher.system(env: env, runner: runner),
        _which = which ?? whichWith(runner),
        _exists = exists ?? lister.exists,
        _gitEditor = gitEditor ?? gitEditorWith(runner),
@@ -123,6 +126,7 @@ class Editors {
   /// The command the user chose in Settings, or null: asked on every detection, so a change shows at once.
   final String? Function()? savedCommand;
   final ProcessRunner _runner;
+  final ShellLauncher _shell;
   final Which _which;
   final Exists _exists;
   final GitEditorReader _gitEditor;
@@ -227,9 +231,8 @@ class Editors {
     final args = tokens.sublist(1);
     try {
       if (_isShim(exe)) {
-        // A `.cmd` or `.bat` shim needs `cmd /c start` to open a window of its
-        // own; `start` takes an empty title before the command.
-        await _runner.startDetached('cmd', ['/c', 'start', '', exe, ...args]);
+        // A `.cmd` or `.bat` shim is a batch file: the launcher refuses what `cmd` would act on.
+        await _shell.start(exe, args);
       } else {
         await _runner.startDetached(exe, args);
       }
@@ -240,10 +243,10 @@ class Editors {
     }
   }
 
-  /// Open [folder] with the system's default action for folders: Explorer.
+  /// Open [folder] with the system's default action for folders: the file manager.
   Future<void> openFolderInSystem(String folder) async {
     try {
-      await _runner.startDetached('explorer.exe', [folder.replaceAll('/', r'\')]);
+      await _shell.openFolder(folder);
     } on ProcessException catch (error) {
       throw EditorException('Could not open the folder: ${error.message}');
     }
@@ -384,8 +387,8 @@ class Editors {
   }
 
   /// `where` can find several matches (the exe, then a `.bat` wrapper earlier on
-  /// PATH). A `.bat`/`.cmd` is started through `cmd /c start`, which shows a
-  /// console window, so a real `.exe` is preferred whenever one is listed.
+  /// PATH). A `.bat`/`.cmd` runs in `cmd.exe`, which shows a console window and cannot be given
+  /// every file name, so a real `.exe` is preferred whenever one is listed.
   static Which whichWith(ProcessRunner runner) => (exe) async {
     try {
       final result = await runner.run('where', [exe]);
@@ -396,8 +399,7 @@ class Editors {
     }
   };
 
-  /// The best of `where`'s lines: `.exe` first, then a shim Windows can start
-  /// through cmd, then anything; null for no line.
+  /// The best of `where`'s lines: `.exe` first, then a batch shim, then anything; null for no line.
   static String? pickFromWhere(String output) {
     final found = output
         .split(RegExp(r'\r?\n'))
