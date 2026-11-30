@@ -1,5 +1,6 @@
 // Merging beside the checkout in the local backend (lib/local/merge_beside.dart): the same cases as
 // the relay's test_14_merge.lua.
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -7,11 +8,23 @@ import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/backend/repo_backend.dart';
 import 'package:nvimos_poc/local/git_repo.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
+import 'package:nvimos_poc/local/system.dart';
 
 import 'support/local_temp_repo.dart';
 import 'support/temp_dirs.dart';
 
 const _b = 'b1\nb2\nb3\nb4\nb5\n';
+
+/// The real processes, with the arguments of each kept.
+class _Recording extends SystemProcessRunner {
+  final calls = <List<String>>[];
+
+  @override
+  Future<ProcessOutput> run(String exe, List<String> args, {String? cwd, String? stdin, Encoding encoding = systemEncoding}) {
+    calls.add(args);
+    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding);
+  }
+}
 
 void main() {
   late TempRepo temp;
@@ -54,6 +67,8 @@ void main() {
 
   setUp(() async {
     temp = await TempRepo.make();
+    // Global zdiff3 would put ||||||| into "ours" and break the hunk checks.
+    await temp.git(['config', 'merge.conflictStyle', 'merge']);
     await temp.write('a.txt', 'one\n');
     await commitAll('a');
     backend = await LocalBackend.open(temp.path);
@@ -96,6 +111,28 @@ void main() {
     expect(read('b.txt'), contains('<<<<<<<'));
     expect((await temp.git(['stash', 'list'])).stdout.toString(), contains('ops: merge feature'));
   });
+
+  // Newer git exits 128 for an apply onto an unmerged index, older git 1: don't run it at all.
+  // Two full stash merges: over the default 11s.
+  test('a clash in the files is applied once; a clash in the staged part is applied again', () async {
+    Future<List<List<String>>> applies({required bool staged}) async {
+      await temp.git(['reset', '-q', '--hard']);
+      await temp.git(['stash', 'clear']);
+      await temp.git(['checkout', '-q', '-B', 'main', 'feature~1']);
+      await temp.write('b.txt', _b.replaceFirst('b1', 'mine'));
+      if (staged) await temp.git(['add', 'b.txt']);
+      final runner = _Recording();
+      final recorded = await LocalBackend.open(temp.path, runner: runner);
+      addTearDown(recorded.close);
+      expect((await recorded.merge('main', 'feature', how: MergeHow.stash)).stash, 'kept');
+      expect(read('b.txt'), contains('<<<<<<<'));
+      return [for (final a in runner.calls) if (a.contains('apply')) a.sublist(a.indexOf('apply') + 1)];
+    }
+
+    await editing(null);
+    expect(await applies(staged: false), [['-q', '--index']]);
+    expect(await applies(staged: true), [['-q', '--index'], ['-q']]);
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   test('discard throws my edit in a merged file away; behind moves main only', () async {
     await editing(5);
