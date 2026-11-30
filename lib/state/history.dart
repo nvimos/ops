@@ -3,10 +3,14 @@ import 'package:flutter/foundation.dart';
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../timing/ui_timing.dart';
+import 'history_columns.dart';
 import 'history_graph.dart';
+import 'history_panes.dart';
 import 'session.dart';
 
+export 'history_columns.dart';
 export 'history_graph.dart';
+export 'history_panes.dart';
 
 /// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
 /// the full history back to the first.
@@ -99,6 +103,12 @@ class HistoryState extends ChangeNotifier {
   /// The selected file of the detail (its index in the files), whose diff is shown.
   final file = ValueNotifier<int?>(null);
   final pane = ValueNotifier(HistoryPane.list);
+
+  /// The divider and the detail's show / hide choice.
+  late final panes = HistoryPanes(session.prefs);
+
+  /// The columns of the rows; a notifier of its own, so a toggle rebuilds only the visible rows.
+  late final columns = HistoryColumns(session.prefs);
 
   /// On a merge: show what the merge itself did (the combined diff) instead of everything it
   /// brought in. Back to off on the next commit.
@@ -381,12 +391,40 @@ class HistoryState extends ChangeNotifier {
     }
   }
 
-  /// Right / Left: list → files → diff and back.
+  /// Right / Left: list → files → diff and back. Right from the list shows a hidden detail and goes
+  /// into it, also when it has no files (yet).
   void movePane(int dir) {
     final hasFiles = (detail.value?.files.length ?? 0) > 0;
-    final next = (pane.value.index + dir).clamp(0, hasFiles ? 2 : 0);
+    final inList = pane.value == HistoryPane.list;
+    final opens = dir > 0 && inList && !detailShown;
+    if (opens && !panes.single) panes.setDetailOn(true);
+    final last = hasFiles ? 2 : (opens || !inList ? 1 : 0);
+    final next = (pane.value.index + dir).clamp(0, last);
     if (next == HistoryPane.files.index && file.value == null && hasFiles) file.value = 0;
     pane.value = HistoryPane.values[next];
+  }
+
+  /// The detail is on screen. With room for one side only, that is the side with the keys.
+  bool get detailShown => panes.single ? pane.value != HistoryPane.list : panes.detailOn.value;
+
+  /// The header's button: show or hide the detail. With room for one side only it switches the side
+  /// and leaves the saved choice alone.
+  void toggleDetail() {
+    if (detailShown) {
+      if (!panes.single) panes.setDetailOn(false);
+      pane.value = HistoryPane.list;
+    } else if (panes.single) {
+      movePane(1);
+    } else {
+      panes.setDetailOn(true);
+    }
+  }
+
+  /// The layout found another [fit]: a detail that is hidden now does not keep the keys.
+  void setFit(HistoryFit fit) {
+    if (_disposed) return;
+    panes.fit.value = fit;
+    if (!detailShown) pane.value = HistoryPane.list;
   }
 
   void openFile(int i) {
@@ -440,6 +478,8 @@ class HistoryState extends ChangeNotifier {
     file.dispose();
     pane.dispose();
     combined.dispose();
+    panes.dispose();
+    columns.dispose();
     super.dispose();
   }
 }

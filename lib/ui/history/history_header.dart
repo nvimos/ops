@@ -42,10 +42,17 @@ class RangeSplitButton extends StatelessWidget {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _part(
-          tooltip: 'Show ${range.next.label} (t)',
-          onTap: onStep,
-          child: Text(range.label, style: T.small.copyWith(color: C.text)),
+        Flexible(
+          child: _part(
+            tooltip: 'Show ${range.next.label} (t)',
+            onTap: onStep,
+            child: Text(
+              range.label,
+              style: T.small.copyWith(color: C.text),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
         ),
         Container(width: 1, color: C.border),
         Builder(
@@ -68,11 +75,113 @@ class RangeSplitButton extends StatelessWidget {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(child: child)),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(widthFactor: 1, child: child)),
         ),
       ),
     ),
   );
+}
+
+/// The graph's header content: the title gets what the actions leave, so in a narrow pane the title
+/// is cut short first, then the range label. Layout only: a drag of the divider rebuilds nothing.
+class HistoryHeaderBar extends StatelessWidget {
+  const HistoryHeaderBar({super.key, required this.title, required this.actions});
+
+  final String title;
+
+  /// A row as wide as it needs to be; its [Flexible] children give way when there is less room.
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => CustomMultiChildLayout(
+    delegate: _HeaderLayout(),
+    children: [
+      LayoutId(id: _HeaderPart.title, child: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis)),
+      LayoutId(id: _HeaderPart.actions, child: Row(mainAxisSize: MainAxisSize.min, children: actions)),
+    ],
+  );
+}
+
+enum _HeaderPart { title, actions }
+
+class _HeaderLayout extends MultiChildLayoutDelegate {
+  @override
+  void performLayout(Size size) {
+    final actions = layoutChild(_HeaderPart.actions, BoxConstraints.loose(size));
+    final left = size.width - actions.width;
+    final title = layoutChild(_HeaderPart.title, BoxConstraints.loose(Size(left, size.height)));
+    positionChild(_HeaderPart.title, Offset(0, (size.height - title.height) / 2));
+    positionChild(_HeaderPart.actions, Offset(left, (size.height - actions.height) / 2));
+  }
+
+  @override
+  bool shouldRelayout(_HeaderLayout oldDelegate) => false;
+}
+
+/// Shows or hides the commit detail; with room for one side only it goes to the detail. Listens to
+/// what decides that, so neither the header nor the graph is rebuilt for it.
+class DetailToggle extends StatelessWidget {
+  const DetailToggle({super.key, required this.state});
+
+  final HistoryState state;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([state.panes.detailOn, state.panes.fit, state.pane]),
+    builder: (context, _) => ToggleAction(
+      icon: Icons.vertical_split_outlined,
+      on: state.detailShown,
+      tooltip: state.detailShown ? 'Hide the commit detail' : 'Show the commit detail (Right)',
+      onPressed: state.toggleDetail,
+    ),
+  );
+}
+
+/// The columns menu: each column with a check mark; a click shows or hides it and the menu stays
+/// open. The last one showing is checked and dimmed. [onClose] takes the keys back.
+class ColumnsButton extends StatelessWidget {
+  const ColumnsButton({super.key, required this.columns, required this.onClose});
+
+  final HistoryColumns columns;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: ValueListenableBuilder(
+      valueListenable: columns,
+      builder: (context, shown, _) => MenuAnchor(
+        onClose: onClose,
+        menuChildren: [for (final c in HistoryColumn.values) _item(c, shown.contains(c))],
+        builder: (context, menu, _) => Semantics(
+          container: true,
+          child: IconAction(
+            icon: Icons.view_column_outlined,
+            tooltip: 'Pick the columns of the graph',
+            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _item(HistoryColumn c, bool on) {
+    final last = columns.isLast(c);
+    final what = c.label.toLowerCase();
+    return Semantics(
+      container: true,
+      child: Tooltip(
+        message: last ? 'The last column stays' : (on ? 'Hide the $what' : 'Show the $what'),
+        child: CheckboxMenuButton(
+          value: on,
+          closeOnActivate: false,
+          style: const ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable),
+          onChanged: last ? null : (_) => columns.toggle(c),
+          child: Text(c.label),
+        ),
+      ),
+    );
+  }
 }
 
 /// A two-state icon button: lit while [on].

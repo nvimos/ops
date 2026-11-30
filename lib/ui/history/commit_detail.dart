@@ -76,7 +76,14 @@ class CommitDetail extends StatelessWidget {
     return Row(
       children: [
         Expanded(child: Text('$what · ${i.files.length}', style: T.section.copyWith(color: filesActive ? C.text : C.muted))),
-        if (_merge) MergeDiffToggle(combined: combined, onPressed: onCombined),
+        if (_merge)
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: MergeDiffToggle(combined: combined, onPressed: onCombined),
+            ),
+          ),
       ],
     );
   }

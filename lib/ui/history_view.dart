@@ -8,6 +8,7 @@ import 'diff_view.dart';
 import 'history/commit_detail.dart';
 import 'history/graph_list.dart';
 import 'history/history_header.dart';
+import 'history/history_split.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'reveal.dart';
@@ -16,8 +17,9 @@ import 'view_bar.dart';
 import 'widgets.dart';
 
 /// The History mode: the graph of the local branches on the left (or grouped by stack), the
-/// selected commit's detail and the diff of one of its files on the right. Keys: j / k move,
-/// Right / Left go list → files → diff and back, `t` widens the range, `c` groups by stack, `f`
+/// selected commit's detail and the diff of one of its files on the right, one side at a time when
+/// the mode is too narrow ([HistorySplit]). Keys: j / k move, Right / Left go list → files → diff
+/// and back (Right shows a hidden detail), `t` widens the range, `c` groups by stack, `f`
 /// shows only this stack, `/` and `p` filter, `m` switches a merge's diff, `y` copies the hash.
 class HistoryView extends StatefulWidget {
   const HistoryView({super.key, required this.state, this.onRail});
@@ -47,8 +49,8 @@ class HistoryViewState extends State<HistoryView> {
     'c': st.toggleGrouped,
     'f': st.toggleStack,
     'm': st.toggleCombined,
-    '/': queryFocus.requestFocus,
-    'p': pathFocus.requestFocus,
+    '/': () => _focusField(queryFocus),
+    'p': () => _focusField(pathFocus),
   });
 
   HistoryState get st => widget.state;
@@ -91,6 +93,16 @@ class HistoryViewState extends State<HistoryView> {
 
   void _resetDiff() {
     if (_diffScroll.hasClients) _diffScroll.jumpTo(0);
+  }
+
+  /// The filter fields are on the graph's side: when the detail has the only room, the graph comes
+  /// back first, and its fields can take the keys from the next frame on.
+  void _focusField(FocusNode field) {
+    if (!st.panes.single || !st.detailShown) return field.requestFocus();
+    st.toggleDetail();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) field.requestFocus();
+    });
   }
 
   void _move(int delta) => st.move(delta);
@@ -179,15 +191,7 @@ class HistoryViewState extends State<HistoryView> {
           listenable: _prefs,
           builder: (context, _) => ViewBar(layout: _prefs.layout, mergeOpen: false, onLayout: _onLayout),
         ),
-        Expanded(
-          child: Row(
-            children: [
-              Expanded(flex: 5, child: _graphPane()),
-              const VerticalDivider(width: 1, color: C.border),
-              Expanded(flex: 6, child: _detailPane()),
-            ],
-          ),
-        ),
+        Expanded(child: HistorySplit(state: st, graph: _graphPane(), detail: _detailPane())),
       ],
     ),
   );
@@ -196,7 +200,7 @@ class HistoryViewState extends State<HistoryView> {
     listenable: st,
     builder: (context, _) => Column(
       children: [
-        PaneHeader(title: Text(_title()), trailing: _headerActions()),
+        PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
         HistoryFilterBar(
           query: _query,
           path: _path,
@@ -221,14 +225,18 @@ class HistoryViewState extends State<HistoryView> {
   }
 
   List<Widget> _headerActions() => [
-    RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange),
+    Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
     const SizedBox(width: 6),
+    ColumnsButton(columns: st.columns, onClose: focus.requestFocus),
+    const SizedBox(width: 2),
     ToggleAction(
       icon: Icons.account_tree_outlined,
       on: st.grouped,
       tooltip: st.grouped ? 'Show the timeline (c)' : 'Group by stack (c)',
       onPressed: st.toggleGrouped,
     ),
+    const SizedBox(width: 2),
+    DetailToggle(state: st),
     const SizedBox(width: 2),
     Semantics(
       container: true,
@@ -244,9 +252,24 @@ class HistoryViewState extends State<HistoryView> {
     if (g == null) return st.loading ? const Center(child: Spinner()) : const Empty('Open the mode to load the history');
     if (g.rows.isEmpty) return Empty(st.hasFilter ? 'Nothing matches the filters (Esc clears them)' : 'No commits yet');
     if (st.grouped) {
-      return GroupedList(graph: g, items: st.groups, selected: st.selection, onTap: _tap, onFold: st.toggleFold, scroll: _listScroll);
+      return GroupedList(
+        graph: g,
+        items: st.groups,
+        selected: st.selection,
+        columns: st.columns,
+        onTap: _tap,
+        onFold: st.toggleFold,
+        scroll: _listScroll,
+      );
     }
-    return GraphList(graph: g, selected: st.selection, onTap: _tap, scroll: _listScroll, onEnd: st.loadMore);
+    return GraphList(
+      graph: g,
+      selected: st.selection,
+      columns: st.columns,
+      onTap: _tap,
+      scroll: _listScroll,
+      onEnd: st.loadMore,
+    );
   }
 
   Widget _detailPane() => ListenableBuilder(

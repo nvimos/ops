@@ -70,7 +70,7 @@ class _SidePaneState extends State<SidePane> {
         final shown = width.clamp(sidePaneMinWidth, math.max(sidePaneMinWidth, room * sidePaneMaxShare)).toDouble();
         return Row(
           children: [
-            _LeftEdge(
+            PaneLeftEdge(
               width: shown,
               onWidth: widget.onWidth,
               onDone: widget.onDone,
@@ -101,8 +101,9 @@ class _SidePaneState extends State<SidePane> {
 /// and every update sets the width from how far the pointer is from there. Summing deltas onto the
 /// last built width lost all but one delta per frame (several pointer events arrive between
 /// builds), so the edge trailed the mouse like a lever.
-class _LeftEdge extends StatefulWidget {
-  const _LeftEdge({
+class PaneLeftEdge extends StatefulWidget {
+  const PaneLeftEdge({
+    super.key,
     required this.width,
     required this.onWidth,
     required this.onDone,
@@ -119,10 +120,10 @@ class _LeftEdge extends StatefulWidget {
   final ValueChanged<bool> onResize;
 
   @override
-  State<_LeftEdge> createState() => _LeftEdgeState();
+  State<PaneLeftEdge> createState() => _PaneLeftEdgeState();
 }
 
-class _LeftEdgeState extends State<_LeftEdge> {
+class _PaneLeftEdgeState extends State<PaneLeftEdge> {
   double _startX = 0, _startWidth = 0;
 
   void _start(DragStartDetails d) {

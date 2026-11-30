@@ -43,6 +43,7 @@ class GraphList extends StatelessWidget {
     super.key,
     required this.graph,
     required this.selected,
+    required this.columns,
     required this.onTap,
     required this.scroll,
     required this.onEnd,
@@ -50,6 +51,9 @@ class GraphList extends StatelessWidget {
 
   final HistoryGraph graph;
   final ValueListenable<int?> selected;
+
+  /// Each row's content listens to it: a toggle rebuilds the visible rows, not the list.
+  final ValueListenable<Set<HistoryColumn>> columns;
   final ValueChanged<int> onTap;
   final ScrollController scroll;
 
@@ -74,7 +78,10 @@ class GraphList extends StatelessWidget {
 
   Widget _row(BuildContext context, int i) {
     final row = graph.rows[i];
-    final content = GraphRowContent(graph: graph, row: row);
+    final content = ValueListenableBuilder(
+      valueListenable: columns,
+      builder: (context, on, _) => GraphRowContent(graph: graph, row: row, columns: on),
+    );
     final band = graph.inStack(row) ? segmentColor(graph, row.segment) : Colors.transparent;
     return ValueListenableBuilder<int?>(
       valueListenable: selected,
@@ -92,32 +99,44 @@ class GraphList extends StatelessWidget {
 
 /// One commit's row: lanes, labels, subject, author, date and short hash.
 class GraphRowContent extends StatelessWidget {
-  const GraphRowContent({super.key, required this.graph, required this.row, this.lanes = true});
+  const GraphRowContent({super.key, required this.graph, required this.row, required this.columns, this.grouped = false});
 
   final HistoryGraph graph;
   final GraphRow row;
 
-  /// Off (the grouped view): a dot in the branch's colour instead of the lanes.
-  final bool lanes;
+  /// The columns the user chose to see.
+  final Set<HistoryColumn> columns;
+
+  /// The grouped view: a dot in the branch's colour instead of the lanes, and the labels as they
+  /// are, whatever [columns] says about those two.
+  final bool grouped;
 
   @override
   Widget build(BuildContext context) {
-    final c = row.commit;
-    final head = lanes ? graph.stackHead(row) : null;
+    final on = grouped ? {HistoryColumn.labels, ...HistoryColumns.grouped(columns)} : columns;
     return CustomMultiChildLayout(
-      delegate: GraphRowLayout(),
+      delegate: GraphRowLayout(on),
       children: [
-        LayoutId(id: GraphCell.lanes, child: lanes ? _lanes() : _dot()),
-        if (row.labels.isNotEmpty || head != null) LayoutId(id: GraphCell.labels, child: _labels(head)),
-        LayoutId(id: GraphCell.subject, child: _text(c.subject, T.body)),
-        LayoutId(id: GraphCell.author, child: _text(c.author, T.small)),
-        LayoutId(id: GraphCell.date, child: _text(ago(c.date), T.tiny, align: TextAlign.right)),
-        LayoutId(
-          id: GraphCell.hash,
-          child: _text(c.short, T.code.copyWith(fontSize: 11.5, color: C.faint), align: TextAlign.right),
-        ),
+        if (grouped || on.contains(HistoryColumn.lanes))
+          LayoutId(id: HistoryColumn.lanes, child: grouped ? _dot() : _lanes()),
+        for (final column in on)
+          if (_cell(column) case final cell?) LayoutId(id: column, child: cell),
       ],
     );
+  }
+
+  /// What [column] shows after the lanes; null for the lanes, and for a commit without labels.
+  Widget? _cell(HistoryColumn column) {
+    final c = row.commit;
+    final head = grouped ? null : graph.stackHead(row);
+    return switch (column) {
+      HistoryColumn.lanes => null,
+      HistoryColumn.labels => row.labels.isEmpty && head == null ? null : _labels(head),
+      HistoryColumn.subject => _text(c.subject, T.body),
+      HistoryColumn.author => _text(c.author, T.small),
+      HistoryColumn.date => _text(ago(c.date), T.tiny, align: TextAlign.right),
+      HistoryColumn.hash => _text(c.short, T.code.copyWith(fontSize: 11.5, color: C.faint), align: TextAlign.right),
+    };
   }
 
   Widget _text(String text, TextStyle style, {TextAlign? align}) =>
@@ -168,50 +187,74 @@ class GraphRowContent extends StatelessWidget {
   static String _stackNote(Segment s) => 'on ${s.stackedOn} · ${s.commits} commit${s.commits == 1 ? '' : 's'}';
 }
 
-/// The parts of a commit's row, as [GraphRowLayout] places them.
-enum GraphCell { lanes, labels, subject, author, date, hash }
-
 /// Lays a commit's row out in whatever width the pane has, so a new width is layout only (no
-/// rebuild). The lanes take at most 40 % (they draw closer together); the author, then the hash,
-/// then the date go when the text would get too narrow; the labels take at most half of the text's
-/// room, the subject the rest.
+/// rebuild). [columns] are the ones to show; a row may lack a cell of theirs (no labels) and still
+/// lines up with the others. The lanes take at most 40 % (they draw closer together); the author,
+/// then the hash, then the date go when the text would get too narrow, but never the last column;
+/// the labels take at most half of the text's room, the subject the rest. Without both, the columns
+/// follow the lanes.
 class GraphRowLayout extends MultiChildLayoutDelegate {
-  static const _gap = 8.0, _minText = 160.0;
+  GraphRowLayout(this.columns);
 
-  /// In the order they stand in the row, with their widths.
-  static const _columns = {GraphCell.author: 110.0, GraphCell.date: 56.0, GraphCell.hash: 56.0};
+  final Set<HistoryColumn> columns;
+
+  static const _gap = 8.0, _minText = 160.0, _minLabels = 80.0;
+
+  /// The columns of one width, in the order they stand in the row.
+  static const _widths = {HistoryColumn.author: 110.0, HistoryColumn.date: 56.0, HistoryColumn.hash: 56.0};
 
   /// In the order they go.
-  static const _dropOrder = [GraphCell.author, GraphCell.hash, GraphCell.date];
+  static const _dropOrder = [HistoryColumn.author, HistoryColumn.hash, HistoryColumn.date];
+
+  bool get _subject => columns.contains(HistoryColumn.subject);
+  bool get _labels => columns.contains(HistoryColumn.labels);
 
   @override
   void performLayout(Size size) {
-    final left = _place(GraphCell.lanes, 0, size.width * .4, size);
-    final shown = _shownColumns(size.width - left);
-    var right = size.width;
-    for (final MapEntry(key: cell, value: width) in _columns.entries.toList().reversed) {
-      final w = shown.contains(cell) ? width : 0.0;
+    final left = _placeLanes(size);
+    final fit = _fitting(size.width - left);
+    final wanted = fit.fold(0.0, (sum, c) => sum + _widths[c]!);
+    var right = _subject || _labels ? size.width : math.min(size.width, left + wanted);
+    for (final MapEntry(key: column, value: width) in _widths.entries.toList().reversed) {
+      if (!hasChild(column)) continue;
+      final w = fit.contains(column) ? math.min(width, math.max(0.0, right - left)) : 0.0;
       right -= w;
-      _place(cell, right, w, size, tight: true);
+      _place(column, right, w, size, tight: true);
     }
-    if (shown.isNotEmpty) right -= _gap;
-    final text = right - left;
-    final labels = hasChild(GraphCell.labels) ? _place(GraphCell.labels, left, text / 2, size) : 0.0;
-    _place(GraphCell.subject, left + labels, text - labels, size, tight: true);
+    _placeText(left, math.max(0.0, right - left - (fit.isEmpty ? 0 : _gap)), size);
   }
 
-  static Set<GraphCell> _shownColumns(double room) {
-    final shown = {..._columns.keys};
-    for (final cell in _dropOrder) {
-      final taken = shown.fold(_gap, (sum, c) => sum + _columns[c]!);
-      if (room - taken >= _minText) break;
-      shown.remove(cell);
+  /// The lanes (or the grouped view's dot) first; without them a small margin. Returns where the
+  /// rest starts.
+  double _placeLanes(Size size) {
+    if (!hasChild(HistoryColumn.lanes)) return math.min(_gap, size.width);
+    final alone = columns.length == 1 && columns.contains(HistoryColumn.lanes);
+    return _place(HistoryColumn.lanes, 0, size.width * (alone ? 1 : .4), size);
+  }
+
+  void _placeText(double left, double room, Size size) {
+    var x = left;
+    if (hasChild(HistoryColumn.labels)) x += _place(HistoryColumn.labels, left, _subject ? room / 2 : room, size);
+    if (hasChild(HistoryColumn.subject)) _place(HistoryColumn.subject, x, left + room - x, size, tight: true);
+  }
+
+  /// The columns of one width that fit in [room]. One stays when nothing else is sure to show
+  /// something on every row (the labels are not).
+  Set<HistoryColumn> _fitting(double room) {
+    final fit = {for (final c in _widths.keys) if (columns.contains(c)) c};
+    final keepOne = !_subject && !columns.contains(HistoryColumn.lanes);
+    final minText = _subject ? _minText : (_labels ? _minLabels : 0.0);
+    final gap = _subject || _labels ? _gap : 0.0;
+    for (final column in _dropOrder.where(columns.contains)) {
+      final taken = fit.fold(gap, (sum, c) => sum + _widths[c]!);
+      if (room - taken >= minText || (keepOne && fit.length == 1)) break;
+      fit.remove(column);
     }
-    return shown;
+    return fit;
   }
 
   /// Lays [cell] out at [x], centred in the row's height; returns the width it took.
-  double _place(GraphCell cell, double x, double width, Size row, {bool tight = false}) {
+  double _place(HistoryColumn cell, double x, double width, Size row, {bool tight = false}) {
     final s = layoutChild(
       cell,
       BoxConstraints(minWidth: tight ? width : 0, maxWidth: width, maxHeight: row.height),
@@ -221,7 +264,7 @@ class GraphRowLayout extends MultiChildLayoutDelegate {
   }
 
   @override
-  bool shouldRelayout(GraphRowLayout oldDelegate) => false;
+  bool shouldRelayout(GraphRowLayout oldDelegate) => !setEquals(oldDelegate.columns, columns);
 }
 
 /// The grouped view: a foldable heading per stack, its commits under it by branch; one height per
@@ -232,6 +275,7 @@ class GroupedList extends StatelessWidget {
     required this.graph,
     required this.items,
     required this.selected,
+    required this.columns,
     required this.onTap,
     required this.onFold,
     required this.scroll,
@@ -240,6 +284,7 @@ class GroupedList extends StatelessWidget {
   final HistoryGraph graph;
   final List<GroupItem> items;
   final ValueListenable<int?> selected;
+  final ValueListenable<Set<HistoryColumn>> columns;
   final ValueChanged<int> onTap;
   final ValueChanged<String> onFold;
   final ScrollController scroll;
@@ -257,7 +302,10 @@ class GroupedList extends StatelessWidget {
     BranchHeading b => BranchHeadingRow(graph: graph, heading: b),
     CommitItem c => ValueListenableBuilder<int?>(
       valueListenable: selected,
-      child: GraphRowContent(graph: graph, row: graph.rows[c.row], lanes: false),
+      child: ValueListenableBuilder(
+        valueListenable: columns,
+        builder: (context, on, _) => GraphRowContent(graph: graph, row: graph.rows[c.row], columns: on, grouped: true),
+      ),
       builder: (context, sel, child) => HoverRow(
         selected: sel == c.row,
         padding: const EdgeInsets.only(right: 10),
