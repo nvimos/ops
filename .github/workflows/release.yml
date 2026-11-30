@@ -24,7 +24,7 @@ jobs:
       build: ${{ steps.gate.outputs.build }}
       version: ${{ steps.gate.outputs.version }}
     steps:
-      - name: release is older than a week
+      - name: release is older than a day
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
