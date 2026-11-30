@@ -1550,7 +1550,7 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
   - the labels at a commit: local branches, remote ones (muted), tags (◆), in a column of their own
     between the lanes and the subject (2026-11-30): as wide on every row and empty at a commit
-    without labels, so the subjects line up; a stack's note ("on <parent> · N commits") is in it too
+    without labels, so the subjects line up; each pill has a tooltip with its full name
   - subject, author, relative date, short hash
   - a merge commit's row has a slightly different background, a gradient that fades out to the
     right, as a marker between the commits around it (2026-11-30)
@@ -1563,7 +1563,7 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     - the lanes take at most 40 % of the row and draw closer together
     - the author goes first, then the hash, then the date, but never the last column showing
     - the labels' column takes at most 200 px and 40 % of what is left, whatever is in it; labels
-      are cut short (their tooltip has them in full); the subject gets the rest
+      are cut short (a pill's tooltip has its name in full); the subject gets the rest
   - the columns menu (the button beside the range, 2026-11-30): lanes, labels, subject, author,
     date and hash, each with a check mark; a click shows or hides one and the menu stays open
     - at least one stays on: the last one showing is checked and dimmed
@@ -1580,7 +1580,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
   "unnamed"
 - stacks: a branch whose nearest local ancestor branch is not the default branch has a coloured bar
-  on its rows, and its tip row says "on <parent> · N commits"
+  on its rows; "on <parent> · N commits" is only in the tooltip of its pill (2026-11-30), as it is
+  for the pills of the grouped view's branch headings
 - the detail (right, top): subject, the line of work (branch, deleted, on <parent>, merged into
   <x> by <sha>), author with email and date, the committer when different, the hash (copy), the
   parents (a click jumps to one), the message, the files with +/− counts
