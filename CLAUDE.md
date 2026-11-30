@@ -285,6 +285,12 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
 
 - Commit per feature, message `area: what changed`, the body says why; end with the
   Co-Authored-By line.
+- A commit that belongs to a task or a proposal names it twice: a hash line in the body
+  (`#TASK-230 #ops-quoted-diff-paths`), then, after a blank line, the trailers `Task: TASK-230` and
+  `Proposal: ops-quoted-diff-paths` right above the Co-Authored-By line
+  - only the marks that apply; a commit that belongs to neither has none
+  - never a bare `#230` for a task: on GitHub that is an issue
+  - a pull request description repeats the lines
 - The backend repo often has the user's uncommitted work: add only your own paths, never `-a`.
 - A worktree starts from the local `main`, not `origin/main`: local main has commits that are not
   pushed yet, and a worktree made from the remote would lack them. Create it from local HEAD
