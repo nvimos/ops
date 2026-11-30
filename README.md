@@ -2,7 +2,7 @@
 
 [![ops test](https://github.com/nvimos/ops/actions/workflows/test.yml/badge.svg)](https://github.com/nvimos/ops/actions/workflows/test.yml)
 
-A Flutter Windows app for reviewing repositories locally, with an optional Neovim connection for the live editor and remote checkouts. Plan: [PLAN.md](PLAN.md).
+A Flutter Windows app for reviewing repositories locally, with an optional Neovim connection for the live editor and remote checkouts. Plan: [PLAN.md](PLAN.md). Security: [SECURITY.md](SECURITY.md) (supported remote is SSH port forwarding; a token on attach does not protect the session).
 
 Backend: [relay](https://github.com/nvimos/relay), the Neovim plugin used by the remote backend
 [![relay test](https://github.com/nvimos/relay/actions/workflows/test.yml/badge.svg)](https://github.com/nvimos/relay/actions/workflows/test.yml)

@@ -326,7 +326,7 @@ Initial one shot vibe code decisions (this section will disappear, it serves as 
 | Topic       | Choice                                                                             |
 |-------------|------------------------------------------------------------------------------------|
 | Platform    | native Windows app; Flutter in `C:/tools/flutter`, Visual Studio 2022 C++ tools          |
-| Connection  | TCP 127.0.0.1:6666 (`nvim --listen` or `:NvimosServe`); Dart can't open named pipes |
+| Connection  | TCP 127.0.0.1:6666 (`nvim --listen` or `:NvimosServe`); Dart can't open named pipes; supported remote is SSH port forwarding (see SECURITY.md); non-loopback is marked `remote, unencrypted` and not saved in Recent |
 | Git         | the app runs no git itself; everything goes through the backend's `git.*`          |
 | Editing     | Primarily in Neovim if it's open as a non-headless instance |
 | Reference   | Purrage (`C:/Users/jazzo/ws/Purrage`) is the app Ops ports Add and Ignore and Repos from: its views, its `Prefs` and its `PLAN.md` are the reference when the two disagree about those modes |
@@ -593,7 +593,10 @@ mode area, which shrinks upward.
   - a lost connection shows "Neovim went away" and returns to this view
   - a box with the ways to start the backend, selectable for copying:
     `nvim --listen 127.0.0.1:6666`, `:NvimosServe` in a running Neovim,
-    `make nvim` in this repo
+    `make nvim` in this repo, and `ssh -L …` for the supported remote path
+  - a non-loopback address shows the badge `remote, unencrypted`, explains that anyone on the
+    path can read and change the session, and is not saved in Recent; the status bar keeps the
+    badge for the session (SECURITY.md)
   - once connected, the app subscribes to buffers, windows, git and jobs,
     and the selected mode replaces this view.
   <!-- }}} -->

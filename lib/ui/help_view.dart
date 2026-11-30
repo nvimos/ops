@@ -151,6 +151,15 @@ const keyTable = [
       ('Right click a rail icon', 'hide that mode; Settings shows it again'),
     ],
   ),
+  (
+    'Security',
+    [
+      ('Remote', 'SSH port forwarding to a loopback Neovim; see SECURITY.md'),
+      ('Badge', 'a non-loopback address shows remote, unencrypted and is not saved in Recent'),
+      ('Token', 'a token on nvimos.attach does not protect nvim_exec_lua; only bind and transport do'),
+      ('Serve', ':NvimosServe refuses a non-loopback bind unless called with !'),
+    ],
+  ),
 ];
 
 /// Splits the key groups, in order, into at most [columns] columns so the tallest is lowest.
