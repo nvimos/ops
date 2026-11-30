@@ -80,13 +80,18 @@ String? repoAround(String folder, {String? home}) {
   return null;
 }
 
+/// [path] as it stands in a `:set` value: a bare space ends the value, and a bare comma starts the
+/// next entry of a list.
+String optionValue(String path) =>
+    path.replaceAllMapped(RegExp(r'[ \t|"]'), (m) => '\\${m[0]}').replaceAll(',', r'\\,');
+
 /// The arguments for a Neovim listening on [address] with the backend plugin loaded
 /// after the user's config (which may reset 'runtimepath'), like `make nvim`.
 List<String> nvimArgs(String address, String backendDir) => [
   '--listen',
   address,
   '-c',
-  'set rtp^=$backendDir',
+  'set rtp^=${optionValue(backendDir)}',
   '-c',
   'runtime plugin/nvimos.lua',
 ];

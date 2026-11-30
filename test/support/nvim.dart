@@ -79,7 +79,7 @@ class TestNvim {
       '--listen',
       '127.0.0.1:$port',
       '--cmd',
-      'set rtp^=$backendDir',
+      'set rtp^=${optionValue(backendDir)}',
     ], workingDirectory: dir.path);
     p.stdout.drain<void>();
     p.stderr.drain<void>();
