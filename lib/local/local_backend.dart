@@ -159,6 +159,7 @@ class LocalBackend implements RepoBackend {
     _watcher = null;
     await _stopPlanning();
     await _planning.close();
+    await files.close();
     _cancelJobs();
     await _events.close();
     if (!_done.isCompleted) _done.complete();
@@ -709,7 +710,11 @@ class LocalBackend implements RepoBackend {
 
   @override
   Future<void> setLines(String path, List<LineEdit> edits) async {
-    final file = File(await _trackingPath(path));
+    final full = await _trackingPath(path);
+    await LocalFiles.lock.access(() => _setLines(File(full), path, edits));
+  }
+
+  Future<void> _setLines(File file, String path, List<LineEdit> edits) async {
     if (!await file.exists()) throw GitException('nvimos: no such file $path');
     final text = await file.readAsString();
     final hadFinalNewline = text.endsWith('\n');
@@ -734,15 +739,22 @@ class LocalBackend implements RepoBackend {
   @override
   Future<void> create(String path, List<String> lines) async {
     final file = File(await _trackingPath(path));
-    if (await file.exists()) throw GitException('nvimos: $path already exists');
-    await file.parent.create(recursive: true);
-    await file.writeAsString('${lines.join('\n')}\n');
+    await LocalFiles.lock.access(() async {
+      if (await file.exists()) throw GitException('nvimos: $path already exists');
+      await file.parent.create(recursive: true);
+      await file.writeAsString('${lines.join('\n')}\n');
+    });
   }
 
   @override
   Future<void> move(String from, String to) async {
     final src = await _trackingPath(from);
     final dst = await _trackingPath(to);
+    // Alone: our own reads of the folder would make Windows refuse the rename.
+    await LocalFiles.lock.move(() => _rename(src, dst, from, to));
+  }
+
+  Future<void> _rename(String src, String dst, String from, String to) async {
     if (!await FileSystemEntity.isFile(src) && !await Directory(src).exists()) {
       throw GitException('nvimos: no such file or folder $from');
     }
@@ -758,32 +770,40 @@ class LocalBackend implements RepoBackend {
   }
 
   @override
-  Future<bool> pathExists(String path) async =>
-      await FileSystemEntity.type(await _trackingPath(path)) != FileSystemEntityType.notFound;
+  Future<bool> pathExists(String path) async {
+    final full = await _trackingPath(path);
+    return LocalFiles.lock.access(() async => await FileSystemEntity.type(full) != FileSystemEntityType.notFound);
+  }
 
   @override
   Future<List<int>?> readBytes(String path) async {
     final full = await _trackingPath(path);
-    final type = await FileSystemEntity.type(full);
-    if (type == FileSystemEntityType.notFound) return null;
-    if (type != FileSystemEntityType.file) throw GitException('nvimos: cannot read $path');
-    return File(full).readAsBytes();
+    return LocalFiles.lock.access(() async {
+      final type = await FileSystemEntity.type(full);
+      if (type == FileSystemEntityType.notFound) return null;
+      if (type != FileSystemEntityType.file) throw GitException('nvimos: cannot read $path');
+      return File(full).readAsBytes();
+    });
   }
 
   @override
   Future<void> writeBytes(String path, List<int> bytes) async {
     final file = File(await _trackingPath(path));
-    await file.parent.create(recursive: true);
-    await file.writeAsBytes(bytes, flush: true);
+    await LocalFiles.lock.access(() async {
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    });
   }
 
   @override
   Future<void> deleteFile(String path) async {
     final full = await _trackingPath(path);
-    final type = await FileSystemEntity.type(full);
-    if (type == FileSystemEntityType.notFound) return;
-    if (type == FileSystemEntityType.directory) throw GitException('nvimos: $path is a folder');
-    await File(full).delete();
+    await LocalFiles.lock.access(() async {
+      final type = await FileSystemEntity.type(full);
+      if (type == FileSystemEntityType.notFound) return;
+      if (type == FileSystemEntityType.directory) throw GitException('nvimos: $path is a folder');
+      await File(full).delete();
+    });
   }
 
   Future<String> _trackingPath(String path) async =>

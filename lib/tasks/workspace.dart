@@ -353,7 +353,8 @@ class Workspace extends ChangeNotifier {
       error = null;
       loaded = true;
     } catch (e) {
-      if (gen == _gen) error = '$e';
+      // A backend that was left (disconnect, another folder) fails its reads: not an error here.
+      if (gen == _gen && identical(b, session.backend)) error = '$e';
     } finally {
       if (gen == _gen) {
         span.end();

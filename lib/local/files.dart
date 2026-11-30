@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:nvimos_poc/backend/models.dart';
 
+import 'git_repo.dart' show GitException;
+import 'move_lock.dart';
 import 'paths.dart';
 import 'system.dart';
 
@@ -17,6 +19,33 @@ class LocalFiles {
 
   /// Absolute, forward-slash path of the repository root.
   final String repoRoot;
+
+  /// Every read, listing and write of planning files goes through [MoveLock.access], a folder move
+  /// through [MoveLock.move]. One for the process: repos may share a planning folder, and the
+  /// reads of the repo just left may still run.
+  static final lock = MoveLock();
+
+  final _running = <Future<void>>{};
+  var _closed = false;
+
+  /// Stop the listings and reads that run and wait until they hold no file. Windows can't delete
+  /// or rename a folder with an open file in it. Later calls fail.
+  Future<void> close() async {
+    _closed = true;
+    await Future.wait([..._running]);
+  }
+
+  /// [work], waited for by [close].
+  Future<T> _tracked<T>(Future<T> work) {
+    late final Future<void> ended;
+    ended = work.then<void>((_) {}, onError: (_) {}).whenComplete(() => _running.remove(ended));
+    _running.add(ended);
+    return work;
+  }
+
+  void _checkOpen() {
+    if (_closed) throw GitException('nvimos: the repository was closed');
+  }
 
   /// The planning folder: [Tracking.root] is the repo root without a `.nvimos`,
   /// or when the folder its `tracking` line names is missing.
@@ -51,55 +80,70 @@ class LocalFiles {
 
   /// Every file under each of [dirs] (relative to the planning folder), sorted
   /// by path. Missing dirs are skipped, and links are not followed.
-  Future<List<FileEntry>> listFiles(List<String> dirs) async {
+  Future<List<FileEntry>> listFiles(List<String> dirs) => _tracked(_listFiles(dirs));
+
+  Future<List<FileEntry>> _listFiles(List<String> dirs) async {
     final root = (await tracking()).root;
     final out = <FileEntry>[];
     for (final dir in dirs) {
-      final base = pathIn(root, dir);
-      if (!await Directory(base).exists()) continue;
-      try {
-        await for (final entity in Directory(base).list(recursive: true, followLinks: false)) {
-          if (entity is! File) continue;
-          FileStat stat;
-          try {
-            stat = await entity.stat();
-          } on FileSystemException {
-            continue;
-          }
-          out.add(
-            FileEntry({
-              'path': _relative(root, entity.path),
-              'size': stat.size,
-              'mtime': stat.modified.millisecondsSinceEpoch ~/ 1000,
-            }),
-          );
-        }
-      } on FileSystemException {
-        // A directory that cannot be read is as good as missing.
-      }
+      _checkOpen();
+      await lock.access(() => _list(root, pathIn(root, dir), out));
     }
     out.sort((a, b) => a.path.compareTo(b.path));
     return out;
   }
 
+  /// Add every file under [base] to [out].
+  Future<void> _list(String root, String base, List<FileEntry> out) async {
+    if (!await Directory(base).exists()) return;
+    try {
+      await for (final entity in Directory(base).list(recursive: true, followLinks: false)) {
+        _checkOpen();
+        if (entity is! File) continue;
+        FileStat stat;
+        try {
+          stat = await entity.stat();
+        } on FileSystemException {
+          continue;
+        }
+        out.add(
+          FileEntry({
+            'path': _relative(root, entity.path),
+            'size': stat.size,
+            'mtime': stat.modified.millisecondsSinceEpoch ~/ 1000,
+          }),
+        );
+      }
+    } on FileSystemException {
+      // A directory that cannot be read is as good as missing.
+    }
+  }
+
   /// Contents of [paths] (relative to the planning folder, or absolute). A
   /// missing file answers `exists: false` and no lines.
-  Future<List<FileText>> readFiles(List<String> paths) async {
+  Future<List<FileText>> readFiles(List<String> paths) => _tracked(_readFiles(paths));
+
+  Future<List<FileText>> _readFiles(List<String> paths) async {
     final root = (await tracking()).root;
     final out = <FileText>[];
     for (final path in paths) {
-      final file = File(_resolve(root, path));
-      if (!await file.exists()) {
-        out.add(FileText({'path': path, 'exists': false, 'lines': const <String>[]}));
-        continue;
-      }
-      // vim.fn.readfile never rejects bytes, so malformed UTF-8 is replaced
-      // rather than thrown.
-      final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
-      final mtime = (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
-      out.add(FileText({'path': path, 'exists': true, 'lines': _lines(text), 'mtime': mtime}));
+      _checkOpen();
+      out.add(await lock.access(() => _read(path, _resolve(root, path))));
     }
     return out;
+  }
+
+  /// One file of [readFiles], named [path] in the answer.
+  static Future<FileText> _read(String path, String full) async {
+    final file = File(full);
+    if (!await file.exists()) {
+      return FileText({'path': path, 'exists': false, 'lines': const <String>[]});
+    }
+    // vim.fn.readfile never rejects bytes, so malformed UTF-8 is replaced
+    // rather than thrown.
+    final text = utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    final mtime = (await file.lastModified()).millisecondsSinceEpoch ~/ 1000;
+    return FileText({'path': path, 'exists': true, 'lines': _lines(text), 'mtime': mtime});
   }
 
   /// `key = value` lines of a `.nvimos` file; `#` starts a comment line.
