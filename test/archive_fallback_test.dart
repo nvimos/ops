@@ -8,6 +8,7 @@ import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/workspace.dart';
 
 import 'session_test.dart' show until;
+import 'support/nvim.dart' show makeRepo;
 import 'workspace_test.dart' show planRepo;
 
 /// A change with two spec deltas, so the fallback's second spec write can fail.
@@ -132,6 +133,10 @@ void main() {
     expect(err, contains('spec write failed'));
     expect(gate.writes, 2);
     expect(gate.writePaths, ['openspec/specs/sidebar/spec.md']);
+    expect(gate.existsChecks, 1);
+    expect(gate.byteReadPaths, ['openspec/specs/sidebar/spec.md', 'openspec/specs/toolbar/spec.md']);
+    expect(gate.byteWritePaths, ['openspec/specs/sidebar/spec.md', 'openspec/specs/toolbar/spec.md']);
+    expect(gate.byteDeletes, 0);
     expect(gate.moves, 0);
     expect(ws.task('TASK-1')!.status, 'In Progress');
     before.expectUnchanged();
@@ -151,6 +156,8 @@ void main() {
 
     expect(err, contains('spec write failed'));
     expect(gate.writePaths, ['openspec/specs/sidebar/spec.md']);
+    expect(gate.byteDeletePaths, ['openspec/specs/sidebar/spec.md']);
+    expect(gate.byteWritePaths, ['openspec/specs/toolbar/spec.md']);
     expect(File('${repo.path}/openspec/specs/sidebar/spec.md').existsSync(), isFalse);
     expect(ws.task('TASK-1')!.status, 'In Progress');
     before.expectUnchanged();
@@ -170,6 +177,8 @@ void main() {
     expect(err, contains('move failed'));
     expect(gate.moves, 1);
     expect(gate.writePaths, ['openspec/specs/sidebar/spec.md', 'openspec/specs/toolbar/spec.md']);
+    expect(gate.byteWritePaths, ['openspec/specs/sidebar/spec.md', 'openspec/specs/toolbar/spec.md']);
+    expect(gate.byteDeletes, 0);
     expect(ws.task('TASK-1')!.status, 'In Progress');
     before.expectUnchanged();
     expect(Directory('${repo.path}/openspec/changes/archive/$when-1-first').existsSync(), isFalse);
@@ -190,6 +199,8 @@ void main() {
 
     expect(err, contains('already exists'));
     expect(err, contains('move'));
+    expect(gate.existsChecks, 1);
+    expect(gate.byteReads, 0);
     expect(gate.writes, 0);
     expect(gate.moves, 0);
     expect(ws.task('TASK-1')!.status, 'In Progress');
@@ -236,11 +247,41 @@ void main() {
 
     expect(err, 'not running openspec');
     expect(gate.archiveCalls, 1);
+    expect(gate.existsChecks, 0);
+    expect(gate.byteReads, 0);
     expect(gate.writes, 0);
     expect(gate.moves, 0);
     expect(ws.task('TASK-1')!.status, 'In Progress');
     before.expectUnchanged();
     expect(Directory('${repo.path}/openspec/changes/archive/$when-1-first').existsSync(), isFalse);
+  });
+
+  test('a planning folder outside the repo is restored, not a decoy at the repo root', () async {
+    final plan = await twoCapRepo();
+    final code = await makeRepo();
+    final decoy = utf8.encode('decoy spec, not the planning file\n');
+    final decoyFile = File('${code.path}/openspec/specs/sidebar/spec.md');
+    await decoyFile.parent.create(recursive: true);
+    await decoyFile.writeAsBytes(decoy);
+    final tracking = plan.path.replaceAll('\\', '/');
+    await File('${code.path}/.nvimos').writeAsString('tracking = $tracking\nproject = frontend\n');
+    final before = fileBytes(plan, 'openspec/specs/sidebar/spec.md');
+
+    final s = await openSession(code);
+    final ws = await loadWs(s);
+    expect(ws.tracking!.elsewhere, isTrue);
+    final gate = _Gate(s.backend!)..failWriteAt = 2;
+    s.backend = gate;
+
+    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    await until(() => !ws.loading);
+
+    expect(err, contains('spec write failed'));
+    expect(gate.byteWritePaths, contains('openspec/specs/sidebar/spec.md'));
+    expect(fileBytes(plan, 'openspec/specs/sidebar/spec.md'), before);
+    expect(before, contains(13)); // CR, so the restore kept the Windows line ending
+    expect(fileBytes(code, 'openspec/specs/sidebar/spec.md'), decoy);
+    expect(File('${code.path}/openspec/changes').existsSync(), isFalse);
   });
 }
 
@@ -255,7 +296,14 @@ class _Gate implements RepoBackend {
   var writes = 0;
   var moves = 0;
   var archiveCalls = 0;
+  var existsChecks = 0;
+  var byteReads = 0;
+  var byteWrites = 0;
+  var byteDeletes = 0;
   final writePaths = <String>[];
+  final byteReadPaths = <String>[];
+  final byteWritePaths = <String>[];
+  final byteDeletePaths = <String>[];
 
   Future<void> _gateWrite(String path) async {
     writes++;
@@ -340,6 +388,33 @@ class _Gate implements RepoBackend {
     moves++;
     if (failMove) throw StateError('move failed');
     await inner.move(from, to);
+  }
+
+  @override
+  Future<bool> pathExists(String path) async {
+    existsChecks++;
+    return inner.pathExists(path);
+  }
+
+  @override
+  Future<List<int>?> readBytes(String path) async {
+    byteReads++;
+    byteReadPaths.add(path);
+    return inner.readBytes(path);
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    byteWrites++;
+    byteWritePaths.add(path);
+    await inner.writeBytes(path, bytes);
+  }
+
+  @override
+  Future<void> deleteFile(String path) async {
+    byteDeletes++;
+    byteDeletePaths.add(path);
+    await inner.deleteFile(path);
   }
 
   @override

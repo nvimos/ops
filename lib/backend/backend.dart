@@ -270,6 +270,22 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> create(String path, List<String> lines) => _files('create', [path, lines]);
 
+  @override
+  Future<bool> pathExists(String path) async => await _files('path_exists', [path]) == true;
+
+  @override
+  Future<List<int>?> readBytes(String path) async {
+    final v = await _files('read_bytes', [path]);
+    if (v == null) return null;
+    return [for (final b in asList(v)) b is int ? b : (b as num).toInt()];
+  }
+
+  @override
+  Future<void> writeBytes(String path, List<int> bytes) => _files('write_bytes', [path, bytes]);
+
+  @override
+  Future<void> deleteFile(String path) => _files('delete_file', [path]);
+
   // Ignore files --------------------------------------------------------------------------------
 
   Future<Object?> _ignore(String fn, [List<Object?> args = const []]) =>
