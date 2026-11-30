@@ -35,6 +35,17 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
   timers). Use `pump(duration)`. For real Neovim in a widget test, do the I/O inside
   `tester.runAsync` (see `test/tasks_view_test.dart`).
 - Tests that need Neovim are plain `test()`s with `TestNvim` (`test/support/nvim.dart`).
+- A state that shows a file in more than one step (the ignore panes set the file's text, then read
+  the files above it for the dead-line marks) is read by a test only after it settles: wait with
+  `until(...)`, not straight after the action. A write returns when its own read finished, but a
+  watcher reload can take that read over, and the pane then catches up a moment later — reading it
+  early passed alone and failed on a full run (2026-11-30).
+- On a full run (2026-11-30, 2 files at a time) a dozen git-heavy tests failed and each one passed
+  when its file ran alone: `changes_state_test` (stage a hunk; stage all), `pr_state_test` (merge,
+  rebase, narrow to one commit), `local_changes_test` (stage/commit; a clean and a conflicting
+  merge), `local_mode_test`, `dirs_flow_test` (filter + Enter), `milestone_assign_test`,
+  `ignorefile_test` (a pane read too early, fixed) and `tasks_meta_test` (a planning file's shape,
+  fixed). Rerun one file before calling a failure a regression.
 - A test cleans up after itself: no fixture, scratch folder or other artifact may be left behind.
   Polluting the temp folder is not acceptable (1,000+ `nvimos_repo_*` folders and 80+ git
   fsmonitor daemons piled up once and slowed the machine).
