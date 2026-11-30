@@ -134,10 +134,9 @@ class GraphRowContent extends StatelessWidget {
   /// What [column] shows after the lanes; null for the lanes, and for a commit without labels.
   Widget? _cell(HistoryColumn column) {
     final c = row.commit;
-    final head = grouped ? null : graph.stackHead(row);
     return switch (column) {
       HistoryColumn.lanes => null,
-      HistoryColumn.labels => row.labels.isEmpty && head == null ? null : _labels(head),
+      HistoryColumn.labels => row.labels.isEmpty ? null : _labels(),
       HistoryColumn.subject => _text(c.subject, T.body),
       HistoryColumn.author => _text(c.author, T.small),
       HistoryColumn.date => _text(ago(c.date), T.tiny, align: TextAlign.right),
@@ -159,38 +158,55 @@ class GraphRowContent extends StatelessWidget {
     child: Icon(Icons.circle, size: 8, color: segmentColor(graph, row.segment)),
   );
 
-  /// The labels and the stack note share the labels' column, each cut short with an ellipsis; the
-  /// tooltip has them in full.
-  Widget _labels(Segment? head) {
-    final note = head == null ? null : _stackNote(head);
-    return Semantics(
-      container: true,
-      child: Tooltip(
-        message: [for (final l in row.labels) _labelText(l), ?note].join('\n'),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final l in row.labels) Flexible(child: _label(l)),
-            if (note != null)
-              Flexible(child: Padding(padding: const EdgeInsets.only(right: 8), child: _text(note, T.tiny))),
-          ],
-        ),
-      ),
+  /// The labels share the labels' column, each cut short with an ellipsis.
+  Widget _labels() {
+    final head = graph.stackHead(row);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [for (final l in row.labels) Flexible(child: _label(l, head))],
     );
   }
 
-  Widget _label(GraphLabel l) {
+  /// [head]: the stacked branch whose tip this is; only its own label says what it sits on.
+  Widget _label(GraphLabel l, Segment? head) {
     final color = switch (l.kind) {
       LabelKind.branch => segmentColor(graph, graph.segments.indexWhere((s) => s.live && s.name == l.name)),
       LabelKind.remote => C.muted,
       LabelKind.tag => C.yellow,
     };
-    return Padding(padding: const EdgeInsets.only(right: 6), child: Pill(_labelText(l), color: color, maxLines: 1));
+    final stacked = head != null && l.kind == LabelKind.branch && l.name == head.name;
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: LabelPill(
+        l.kind == LabelKind.tag ? '◆ ${l.name}' : l.name,
+        color: color,
+        note: stacked ? _branchNote(head, head.commits) : null,
+      ),
+    );
   }
+}
 
-  static String _labelText(GraphLabel l) => l.kind == LabelKind.tag ? '◆ ${l.name}' : l.name;
+/// "on PR-a · 2 commits": what a branch sits on (if anything) and its own commits.
+String _branchNote(Segment s, int commits) =>
+    '${s.stackedOn == null ? '' : 'on ${s.stackedOn} · '}$commits commit${commits == 1 ? '' : 's'}';
 
-  static String _stackNote(Segment s) => 'on ${s.stackedOn} · ${s.commits} commit${s.commits == 1 ? '' : 's'}';
+/// A branch's or tag's pill, cut short when it has to be; its tooltip has the full name and, on a
+/// line of its own, the [note].
+class LabelPill extends StatelessWidget {
+  const LabelPill(this.text, {super.key, required this.color, this.note});
+
+  final String text;
+  final Color color;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Tooltip(
+      message: [text, ?note].join('\n'),
+      child: Pill(text, color: color, maxLines: 1),
+    ),
+  );
 }
 
 /// Lays a commit's row out in whatever width the pane has, so a new width is layout only (no
@@ -351,7 +367,8 @@ class StackHeadingRow extends StatelessWidget {
   );
 }
 
-/// A branch's heading inside a stack: its name, what it sits on, how many commits.
+/// A branch's heading inside a stack: its pill; the tooltip says what it sits on and how many
+/// commits it has.
 class BranchHeadingRow extends StatelessWidget {
   const BranchHeadingRow({super.key, required this.graph, required this.heading});
 
@@ -363,19 +380,9 @@ class BranchHeadingRow extends StatelessWidget {
     final s = heading.segment;
     return Padding(
       padding: const EdgeInsets.only(left: 22),
-      child: Row(
-        children: [
-          Flexible(child: Pill(s.name, color: segmentColor(graph, s.index), maxLines: 1)),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              '${s.stackedOn == null ? '' : 'on ${s.stackedOn} · '}${heading.count} commit${heading.count == 1 ? '' : 's'}',
-              style: T.tiny,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-        ],
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: LabelPill(s.name, color: segmentColor(graph, s.index), note: _branchNote(s, heading.count)),
       ),
     );
   }

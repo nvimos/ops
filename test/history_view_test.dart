@@ -179,12 +179,42 @@ void main() {
     for (final s in ['b two', 'a one', 'main two', 'x one', 'root']) {
       expect(find.text(s), findsWidgets);
     }
-    expect(find.text('on PR-a · 2 commits'), findsOneWidget); // the stack's header
+    // what a stacked branch sits on is only in its pill's tooltip
+    expect(find.textContaining('· 2 commits'), findsNothing);
+    expect(find.byTooltip('PR-b\non PR-a · 2 commits'), findsOneWidget);
+    expect(find.byTooltip('main'), findsOneWidget);
     expect(state.selection.value, 0);
     expect(find.textContaining('The body of b2.'), findsOneWidget);
     expect(find.text('lib/b2.dart'), findsWidgets); // the file row and the diff's header
     expect(find.byType(DiffView), findsOneWidget);
     expect(find.text('new b2'), findsOneWidget);
+  });
+
+  testWidgets('hovering a stacked branch\'s pill says what it sits on; another pill of the commit does not', (t) async {
+    final commits = [
+      c('b2', ['a1'], 'b two', ['PR-b', 'origin/PR-b', 'tag: v1']),
+      c('a1', ['m1'], 'a one', ['PR-a']),
+      c('m1', [], 'root', ['main']),
+    ];
+    const branches = [
+      {'name': 'main', 'sha': 'm1'},
+      {'name': 'PR-a', 'sha': 'a1'},
+      {'name': 'PR-b', 'sha': 'b2'},
+    ];
+    await mount(t, with_: FakeHistoryBackend(commits: commits, branches: branches));
+    expect(find.byTooltip('origin/PR-b'), findsOneWidget);
+    expect(find.byTooltip('◆ v1'), findsOneWidget);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(t.getCenter(find.byTooltip('PR-b\non PR-a · 1 commit')));
+    await t.pump(const Duration(seconds: 1));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.text('PR-b\non PR-a · 1 commit'), findsOneWidget); // the bubble
+    await mouse.moveTo(Offset.zero);
+    await t.pumpAndSettle();
+    expect(find.text('PR-b\non PR-a · 1 commit'), findsNothing);
+    await expectTooltipsInSemantics(t);
   });
 
   testWidgets('j moves the selection and the detail follows; a deleted branch is named from its merge', (t) async {
@@ -297,7 +327,8 @@ void main() {
     expect(state.grouped, isTrue);
     expect(find.text('stack: PR-a → PR-b, 3 commits'), findsOneWidget);
     expect(find.text('main and merged work, 4 commits'), findsOneWidget);
-    expect(find.text('on PR-a · 2 commits'), findsOneWidget); // PR-b's heading
+    expect(find.textContaining('· 2 commits'), findsNothing);
+    expect(find.byTooltip('PR-b\non PR-a · 2 commits'), findsNWidgets(2)); // its heading and its tip
     Finder inList(String s) => find.descendant(of: find.byType(GroupedList), matching: find.text(s));
     expect(inList('b two'), findsOneWidget);
     // the grouped order: PR-a's commit, then PR-b's two
