@@ -143,14 +143,14 @@ void main() {
     await state.load([untracked('go.lnk')]);
     expect(described(state), [
       '# go.lnk',
-      r'[open] Windows shortcut | Target: C:\tools\app.exe | Arguments: --fast | Start in: C:\tools',
+      r'[run] Windows shortcut | Target: C:\tools\app.exe | Arguments: --fast | Start in: C:\tools',
     ]);
   });
 
   test('a broken shortcut falls back to a sentence', () async {
     final state = previewOf({'bad.lnk': Uint8List.fromList([0x4c, 0, 0, 0, 1, 2])});
     await state.load([untracked('bad.lnk')]);
-    expect(described(state), ['# bad.lnk', '[open] Windows shortcut, unreadable']);
+    expect(described(state), ['# bad.lnk', '[run] Windows shortcut, unreadable']);
   });
 
   test('a folder, a missing file and an empty one say so', () async {

@@ -39,7 +39,7 @@ void main() {
     await t.pump();
     expect(find.text('alpha'), findsNothing);
     expect(find.text('binary file, 4 bytes'), findsOneWidget);
-    expect(find.byTooltip('Open with the default app'), findsOneWidget);
+    expect(find.byTooltip('Open with the default app:\nC:/repo/a.bin'), findsOneWidget, reason: 'names the file');
     await t.tap(find.text('Open'));
     expect(launched, 'C:/repo/a.bin');
     await expectTooltipsInSemantics(t);
@@ -104,7 +104,8 @@ void main() {
     expect(find.byType(RenderedSwitch), findsOneWidget);
     expect(find.text('Welcome', findRichText: true), findsOneWidget);
     expect(find.textContaining('alert', findRichText: true), findsNothing, reason: 'no script text');
-    expect(find.byTooltip('Open with the default app'), findsOneWidget, reason: 'Open shows the real page');
+    final open = find.byTooltip('Open with the default app:\nC:/repo/docs/index.html');
+    expect(open, findsOneWidget, reason: 'Open shows the real page');
 
     await t.tapOnText(find.textRange.ofSubstring('next'));
     await t.pump();

@@ -96,22 +96,29 @@ class PreviewState extends ChangeNotifier {
   /// The paths the last load showed, as given; a link's way back.
   List<String> get paths => _paths;
 
+  /// The last load followed a link to a file, so each file it showed has a button that opens it.
+  bool get followed => _followed;
+  bool _followed = false;
+
   /// Show [paths]: each file, in the order given, one under the other. A path is relative to [root],
-  /// or absolute (a followed link outside the repo). A load that is overtaken by a newer one is dropped.
-  Future<void> load(List<String> paths) async {
+  /// or absolute (a followed link outside the repo). A [followed] link's file gets an Open (or Run)
+  /// button even when it shows as text. A load that is overtaken by a newer one is dropped.
+  Future<void> load(List<String> paths, {bool followed = false}) async {
     final generation = ++_generation;
     final shown = paths.take(maxFiles).toList();
     final items = <PreviewItem>[];
     for (final path in shown) {
+      final file = await _of(path);
       items
         ..add(PreviewHeader(path))
-        ..addAll(await _of(path));
+        ..addAll(followed ? _openable(_absolute(path), file) : file);
       if (generation != _generation || _disposed) return;
     }
     if (paths.length > maxFiles) {
       items.add(PreviewNote('${paths.length - maxFiles} more highlighted files are not shown'));
     }
     _paths = List.unmodifiable(paths);
+    _followed = followed;
     bool drawn(PreviewItem item) => item is PreviewDocument && renderable.contains(item.kind);
     _rendered = [
       for (final item in items)
@@ -128,10 +135,18 @@ class PreviewState extends ChangeNotifier {
     notifyListeners();
   }
 
+  String _absolute(String path) => isAbsolute(path) ? path : '${root()}/$path';
+
+  /// [items] with the button in front, unless they have one or are only a note (nothing to open).
+  List<PreviewItem> _openable(String path, List<PreviewItem> items) {
+    if (items.any((i) => i is PreviewLaunch) || items.every((i) => i is PreviewNote)) return items;
+    return [PreviewLaunch(path, 'linked file', program: isProgramName(path)), ...items];
+  }
+
   Future<List<PreviewItem>> _of(String relative) async {
     if (relative.endsWith('/')) return const [PreviewNote('folder')];
     try {
-      final path = isAbsolute(relative) ? relative : '${root()}/$relative';
+      final path = _absolute(relative);
       final bytes = await _read(path, limit + 1);
       if (bytes.isEmpty) return const [PreviewNote('empty file')];
       final source = PreviewSource(path: path, bytes: bytes, readSize: () => _size(path), renderPdf: renderPdf);

@@ -146,7 +146,7 @@ const keyTable = [
       ('Ctrl+click', 'task: open its file in nvim-qt'),
       ('Back', 'the previous place: a task link, a mode switch, a markdown link'),
       ('Forward', 'redo the jump Back undid (a markdown link)'),
-      ('Click a markdown or HTML link', 'preview: another page shows there; a web link opens in the browser'),
+      ('Click a markdown or HTML link', 'preview: a file shows there; web and mail links open; others show as text'),
       ('Drag a rail icon', 'reorder the modes; the order is remembered'),
       ('Right click a rail icon', 'hide that mode; Settings shows it again'),
     ],

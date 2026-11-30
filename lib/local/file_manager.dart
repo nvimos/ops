@@ -4,6 +4,7 @@ library;
 
 import 'dart:io';
 
+import '../state/preview_links.dart';
 import 'system.dart';
 
 /// A folder that could not be shown, in one line.
@@ -57,13 +58,16 @@ class FileManager {
     return ('xdg-open', [url]);
   }
 
-  /// Open [url] the way the system opens a link. Detached, like [launch].
+  /// Open [url] the way the system opens a link. Detached, like [launch]. Only a web or mail
+  /// address ([classifyLink]) goes to the system; anything else throws.
   Future<void> openUrl(String url) async {
-    final (exe, args) = urlCommand(url);
+    final link = classifyLink(url);
+    if (link is! OpenWeb) throw FileManagerException('Not opened, only web and mail links are: ${visibleText(url)}');
+    final (exe, args) = urlCommand(link.url);
     try {
       await runner.startDetached(exe, args);
     } on ProcessException catch (error) {
-      throw FileManagerException('Could not open $url with $exe: ${error.message}');
+      throw FileManagerException('Could not open ${link.url} with $exe: ${error.message}');
     }
   }
 

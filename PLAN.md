@@ -1546,9 +1546,16 @@ keyboard J/K/Enter/Esc/C and /.
     markdown file is shown) flips to the numbered lines; the choice is remembered
     (`previewRendered`). Both views are built at load, so the switch reads nothing
   - links in rendered markdown work like a small browser: another markdown file shows in the
-    preview (the mouse's back and forward buttons walk the trail), a web address goes to the
-    system's browser, any other local file opens like the Open button; a picture from the repo is
+    preview (the mouse's back and forward buttons walk the trail); a picture from the repo is
     drawn, a web picture shows its alt text
+  - a link is repository content, so it is classified before anything acts on it
+    (`classifyLink`)
+    - only `http`, `https` and `mailto` go to the system (its browser or mail app)
+    - a local path or `file:` URL stays in the preview: the file shows there with **Open** (or
+      **Run** for a file Windows would execute), a second click whose tooltip names the absolute path
+    - everything else (another scheme, control characters, a share on another machine) opens a
+      **Link not opened** note with the reason, the link as text and **Copy**
+    - a document that is itself on a share may link to files on that same share
   - rendering is a build option, on by default: `make configure markdown=off` builds without it
     (`packages/ops_markdown_off`), and the preview shows markdown as text without the switch
   - an HTML file (`.html`, `.htm`) gets the sentence with **Open** (the browser shows the real
