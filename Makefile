@@ -124,9 +124,11 @@ configure: ## build options: pdf, markdown, html = on|off
 # Only the options given on the command line; the rest keep what is configured.
 configure_args = $(strip $(if $(pdf),-Pdf '$(pdf)') $(if $(markdown),-Markdown '$(markdown)') $(if $(html),-Html '$(html)'))
 
-# windows/runner/resources/app_icon.ico from assets/icon/ops.svg.
-icon: ## redraw the app icon
+# windows/runner/resources/app_icon.ico from assets/icon/ops.svg, and app_icon_dev.ico (a wrench on
+# the logo) from assets/icon/ops-dev.svg; Runner.rc picks the dev one under _DEBUG.
+icon: ## redraw the app icons
 	pwsh -NoProfile -File tool/icon.ps1
+	pwsh -NoProfile -File tool/icon.ps1 -Svg assets/icon/ops-dev.svg -Out windows/runner/resources/app_icon_dev.ico
 
 help: ## this list
 	@Select-String -Path Makefile -Pattern '^##@ (.*)', '^([a-z-]+):.*## (.*)' | ForEach-Object { $$g = $$_.Matches[0].Groups; if ($$_.Line.StartsWith('##@')) { ''; $$g[1].Value } else { '  {0,-16} {1}' -f $$g[1].Value, $$g[2].Value } }

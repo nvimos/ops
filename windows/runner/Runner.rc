@@ -52,7 +52,13 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
+// A debug build gets the wrench (assets/icon/ops-dev.svg) so it reads apart from a release console;
+// the resource compiler is given /D_DEBUG for the Debug configuration, like the C++ compiler.
+#ifdef _DEBUG
+IDI_APP_ICON            ICON                    "resources\\app_icon_dev.ico"
+#else
 IDI_APP_ICON            ICON                    "resources\\app_icon.ico"
+#endif
 
 
 /////////////////////////////////////////////////////////////////////////////
