@@ -62,13 +62,20 @@ An agent may follow it or implement something better.
 
 - Modals (the discard, merge and archive questions, the forms)
   - the title and the text of every modal are selectable, so a warning can be copied or quoted
-  - a question modal is the shared `ConfirmDialog` / `confirm()` (`lib/ui/confirm_dialog.dart`):
-    one drag selects across the title and the text; the buttons stay buttons
-  - the form modals (`DialogFrame`) are selectable too, their fields typing and selecting as usual;
-    the command palette is the exception (a list of actions, no prose)
-  - the checkout modal (`lib/ui/checkout_dialog.dart`) has three buttons, not two: see the branch switcher
-    in Changes
-  - a new modal uses these, so the rule holds without thinking of it
+    - one drag selects across the title and the text
+    - the buttons, chips and pickable rows are not part of the selection: they stay buttons, with the
+      pointing hand and a tooltip saying what they do
+    - Esc closes every modal
+  - a question with one action is the shared `ConfirmDialog` / `confirm()`
+    (`lib/ui/confirm_dialog.dart`): discard, delete, archive, and the merge's unsaved buffer and rebase
+    offer
+  - a question with more ways on has its own modal under the same rule: the checkout modal
+    (`lib/ui/checkout_dialog.dart`, see the branch switcher in Changes) and the merge's overlap modal
+    (`lib/ui/merge_dialogs.dart`)
+  - the form modals (new task and new change in `DialogFrame`, new milestone, Ignore, the commit
+    message) are selectable too, their fields typing and selecting as usual
+  - the command palette is the exception (a list of actions, no prose)
+  - a new modal uses the shared question modal, or follows this rule
 
 - The Mouse is the main input device. All actions are mousable.
   - an interactive item shows the pointer cursor (the pointing hand) and has a tooltip saying what it

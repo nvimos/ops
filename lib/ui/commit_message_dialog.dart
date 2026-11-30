@@ -40,33 +40,53 @@ class _CommitMessageDialogState extends State<CommitMessageDialog> {
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
-    return AlertDialog(
-      backgroundColor: C.surface,
-      title: const Text('Commit message', style: T.title),
-      content: SizedBox(
-        width: (size.width * .6).clamp(360, 900),
-        height: size.height * .6,
-        child: CallbackShortcuts(
-          bindings: {const SingleActivator(LogicalKeyboardKey.enter, control: true): _accept},
-          child: TextField(
-            controller: _text,
-            focusNode: _focus,
-            autofocus: true,
-            expands: true,
-            maxLines: null,
-            minLines: null,
-            textAlignVertical: TextAlignVertical.top,
-            style: T.code,
+    return SelectionArea(
+      child: AlertDialog(
+        backgroundColor: C.surface,
+        title: const Text('Commit message', style: T.title),
+        content: SizedBox(
+          width: (size.width * .6).clamp(360, 900),
+          height: size.height * .6,
+          child: CallbackShortcuts(
+            bindings: {const SingleActivator(LogicalKeyboardKey.enter, control: true): _accept},
+            child: TextField(
+              controller: _text,
+              focusNode: _focus,
+              autofocus: true,
+              expands: true,
+              maxLines: null,
+              minLines: null,
+              textAlignVertical: TextAlignVertical.top,
+              style: T.code,
+            ),
           ),
         ),
+        actions: [_Buttons(onCancel: () => Navigator.pop(context), onAccept: _accept)],
       ),
-      actions: [
-        SmallButton('Cancel', onPressed: () => Navigator.pop(context)),
-        const SizedBox(width: 8),
-        SmallButton('Use message  (Ctrl+Enter)', primary: true, onPressed: _accept),
-      ],
     );
   }
+}
+
+/// Cancel and the action; not part of the dialog's text selection.
+class _Buttons extends StatelessWidget {
+  const _Buttons({required this.onCancel, required this.onAccept});
+
+  final VoidCallback onCancel, onAccept;
+
+  @override
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Tip('Close, the message stays as it was (Esc)', child: SmallButton('Cancel', onPressed: onCancel)),
+        const SizedBox(width: 8),
+        Tip(
+          'Put this text into the commit message field',
+          child: SmallButton('Use message  (Ctrl+Enter)', primary: true, onPressed: onAccept),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Opens the dialog; the edited message without comment lines, or null when cancelled.

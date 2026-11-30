@@ -358,6 +358,9 @@ void main() {
       reason: 'neither .gitignore is there yet; .git/info/exclude is',
     );
     await expectTooltipsInSemantics(t);
+    for (final text in ['Ignore src/a.log', '/src/a.log', '1 file → 1 rule']) {
+      expect(find.descendant(of: find.byType(SelectionArea), matching: find.text(text)), findsOneWidget);
+    }
 
     await t.tap(find.text('this extension'));
     await t.pump();

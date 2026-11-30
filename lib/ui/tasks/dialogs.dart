@@ -117,7 +117,9 @@ class _NewTaskFooter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      StatusPicker(statuses: statuses, value: status, onPick: onStatus),
+      SelectionContainer.disabled(
+        child: StatusPicker(statuses: statuses, value: status, onPick: onStatus),
+      ),
       const SizedBox(width: 8),
       Expanded(
         child: SizedBox(
@@ -130,7 +132,12 @@ class _NewTaskFooter extends StatelessWidget {
         ),
       ),
       const SizedBox(width: 12),
-      SmallButton('Create task', primary: true, onPressed: onCreate),
+      SelectionContainer.disabled(
+        child: Tip(
+          'Write the new task file (Enter in the title)',
+          child: SmallButton('Create task', primary: true, onPressed: onCreate),
+        ),
+      ),
     ],
   );
 }
@@ -146,14 +153,19 @@ class StatusPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PopupMenuButton<String>(
     color: C.surface2,
+    tooltip: 'The status: pick another',
     onSelected: onPick,
     itemBuilder: (_) => [
       for (final s in statuses) PopupMenuItem(value: s, height: 32, child: _StatusLabel(s, style: T.body)),
     ],
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(border: Border.all(color: C.border), borderRadius: BorderRadius.circular(5)),
-      child: _StatusLabel(value, style: T.small),
+    // the button's InkWell keeps the plain cursor on desktop
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(border: Border.all(color: C.border), borderRadius: BorderRadius.circular(5)),
+        child: _StatusLabel(value, style: T.small),
+      ),
     ),
   );
 }
@@ -413,7 +425,13 @@ class _NewChangeDialogState extends State<NewChangeDialog> {
             decoration: const InputDecoration(hintText: 'e.g. the aerial sidebar follows the file shown in the source window'),
           ),
           const SizedBox(height: 12),
-          DialogButtons(cancel: _cancel, okLabel: 'Draft with an agent', okIcon: Icons.auto_awesome, ok: _draft),
+          DialogButtons(
+            cancel: _cancel,
+            okLabel: 'Draft with an agent',
+            okTip: 'Start the agent on this sentence',
+            okIcon: Icons.auto_awesome,
+            ok: _draft,
+          ),
         ],
       ),
     ),
@@ -430,25 +448,42 @@ class ArchiveDialog extends StatelessWidget {
   final List<String> lines;
 
   @override
-  Widget build(BuildContext context) =>
-      ConfirmDialog(title: 'Archive this change?', text: lines.join('\n'), okLabel: 'Archive');
+  Widget build(BuildContext context) => ConfirmDialog(
+    title: 'Archive this change?',
+    text: lines.join('\n'),
+    okLabel: 'Archive',
+    okTip: 'Merge the spec deltas and move the change to the archive',
+  );
 }
 
 /// Cancel and a primary button, right-aligned.
 class DialogButtons extends StatelessWidget {
-  const DialogButtons({super.key, required this.cancel, required this.okLabel, required this.ok, this.okIcon});
+  const DialogButtons({
+    super.key,
+    required this.cancel,
+    required this.okLabel,
+    required this.okTip,
+    required this.ok,
+    this.okIcon,
+  });
 
   final VoidCallback cancel, ok;
-  final String okLabel;
+  final String okLabel, okTip;
   final IconData? okIcon;
 
+  /// Not part of the dialog's text selection: the buttons stay buttons.
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisAlignment: MainAxisAlignment.end,
-    children: [
-      SmallButton('Cancel', onPressed: cancel),
-      const SizedBox(width: 8),
-      SmallButton(okLabel, icon: okIcon, primary: true, onPressed: ok),
-    ],
+  Widget build(BuildContext context) => SelectionContainer.disabled(
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Tip('Close, nothing happens (Esc)', child: SmallButton('Cancel', onPressed: cancel)),
+        const SizedBox(width: 8),
+        Tip(
+          okTip,
+          child: SmallButton(okLabel, icon: okIcon, primary: true, onPressed: ok),
+        ),
+      ],
+    ),
   );
 }

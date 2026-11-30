@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../tasks/workspace.dart';
 import '../theme.dart';
-import '../widgets.dart';
+import 'dialogs.dart';
 
 /// The milestones a task or a proposal can be planned for, by date: the milestone files not yet
 /// completed, and the names tasks and proposals use without a file ('Next' is not one: it is
@@ -144,24 +144,23 @@ class _MilestoneNameDialogState extends State<MilestoneNameDialog> {
   void _cancel() => Navigator.of(context).pop();
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    backgroundColor: C.surface,
-    title: Text('New milestone', style: T.title),
-    content: SizedBox(
-      width: 320,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _field(_name, '2027 Q1, 2027-03 or a name', autofocus: true),
-          const SizedBox(height: 10),
-          _field(_due, 'Due date, YYYY-MM-DD (optional)', error: _badDate ? 'Not a date: YYYY-MM-DD' : null),
-        ],
+  Widget build(BuildContext context) => SelectionArea(
+    child: AlertDialog(
+      backgroundColor: C.surface,
+      title: Text('New milestone', style: T.title),
+      content: SizedBox(
+        width: 320,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _field(_name, '2027 Q1, 2027-03 or a name', autofocus: true),
+            const SizedBox(height: 10),
+            _field(_due, 'Due date, YYYY-MM-DD (optional)', error: _badDate ? 'Not a date: YYYY-MM-DD' : null),
+          ],
+        ),
       ),
+      actions: [DialogButtons(cancel: _cancel, okLabel: 'Plan', okTip: 'Create the milestone (Enter)', ok: _submit)],
     ),
-    actions: [
-      SmallButton('Cancel', onPressed: _cancel),
-      SmallButton('Plan', primary: true, onPressed: _submit),
-    ],
   );
 
   Widget _field(TextEditingController c, String hint, {bool autofocus = false, String? error}) => TextField(

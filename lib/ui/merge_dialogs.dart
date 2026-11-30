@@ -69,6 +69,7 @@ Future<void> _unsaved(BuildContext context, ConflictController controller, Unsav
     text: '${u.path} (buffer ${u.buf}) has unsaved changes, and the merge changes it.\n'
         'Save or drop them, then merge again. Nothing was merged.',
     okLabel: 'Open in a new tab',
+    okTip: 'Show buffer ${u.buf} in a new tab of Neovim',
   );
   if (!open || !context.mounted) return;
   final err = await controller.openBuffer(u.buf);
@@ -82,6 +83,7 @@ Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async
     text: '${f.base} moved while the merge ran, so nothing was saved.\n'
         'The rebase happens beside your checkout: your folder and the branch you are on stay as they are.',
     okLabel: 'Rebase and merge',
+    okTip: 'Rebase ${f.head} onto ${f.base} beside the checkout, then merge it',
   );
   if (!ok || !context.mounted) return;
   final err = await f.rebase();
@@ -205,8 +207,8 @@ class _ChoiceButtons extends StatelessWidget {
     runSpacing: 8,
     children: [
       for (final (how, label, tip) in choices)
-        Tooltip(
-          message: tip,
+        Tip(
+          tip,
           child: SmallButton(
             label,
             primary: how == MergeHow.stash,

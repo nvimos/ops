@@ -91,11 +91,15 @@ class _IgnoreDialogState extends State<IgnoreDialog> {
     onKeyEvent: _onKey,
     child: ListenableBuilder(
       listenable: choice,
-      builder: (context, _) => AlertDialog(
-        backgroundColor: C.surface,
-        title: Text(_title(), style: T.title),
-        content: SizedBox(width: 520, child: _Body(choice: choice)),
-        actions: [_Buttons(summary: choice.summary, canWrite: choice.problem == null, onCancel: _cancel, onWrite: _write)],
+      builder: (context, _) => SelectionArea(
+        child: AlertDialog(
+          backgroundColor: C.surface,
+          title: Text(_title(), style: T.title),
+          content: SizedBox(width: 520, child: _Body(choice: choice)),
+          actions: [
+            _Buttons(summary: choice.summary, canWrite: choice.problem == null, onCancel: _cancel, onWrite: _write),
+          ],
+        ),
       ),
     ),
   );
@@ -140,12 +144,16 @@ class _Body extends StatelessWidget {
       children: [
         const Text('Scope  (1 2 3, or f x d)', style: T.small),
         const SizedBox(height: 4),
-        _ScopeChips(current: choice.scope, onPick: choice.setScope),
+        SelectionContainer.disabled(
+          child: _ScopeChips(current: choice.scope, onPick: choice.setScope),
+        ),
         const SizedBox(height: 12),
         const Text('Where  (j / k)', style: T.small),
         const SizedBox(height: 4),
         for (final (i, t) in choice.targets.indexed)
-          _TargetTile(target: t, chosen: i == choice.targetIndex, onPick: () => choice.setTarget(i)),
+          SelectionContainer.disabled(
+            child: _TargetTile(target: t, chosen: i == choice.targetIndex, onPick: () => choice.setTarget(i)),
+          ),
         const SizedBox(height: 12),
         _Preview(choice: choice),
       ],
@@ -267,7 +275,7 @@ class _Preview extends StatelessWidget {
       children: [
         Text(choice.summary, style: T.small),
         const SizedBox(height: 4),
-        for (final line in _lines) SelectableText(line, style: T.code),
+        for (final line in _lines) Text(line, style: T.code),
       ],
     ),
   );
