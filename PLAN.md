@@ -521,6 +521,7 @@ mode area, which shrinks upward.
   review panel; Changes' left pane holds Staged, Changed and the commit message instead
 - Tasks, Repos and Help fill the mode area with one pane
 - the bug button at the right end of the status bar shows and hides the debug bar
+- in a debug build, Inspect beside the bug button toggles Flutter's widget select mode
 - the status bar shows the backend in front of the connection dot
   - a little desktop for the local backend, Neovim's mark for Neovim; faint while not connected
   - the tooltip reads "Backend is local" or "Backend is nvim"
@@ -918,6 +919,8 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
 <!-- {{{ debug bar -->
 - for finding out where the focus goes; off at start, toggled with the bug button in the status bar
   or the `b` key (not while typing in a field, and not in Help, where `b` is search text)
+- the status bar's Inspect button (debug builds only) is separate: it turns on Flutter's widget
+  select mode, which names the Flutter class under a click, not the role this bar shows
 - a pane above the status bar that takes its height from the mode area (not an overlay)
 - three lines high, made of boxes (a border, rounded corners, a margin around each) so neighbours read
   as separate widgets: the focus box and the network monitor
@@ -967,6 +970,9 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
 - appears at the bottom of the app
 - Active Directory, current branch, Neovim's current file and cursor (live), connection state
 - at the right end, a bug button shows and hides the debug bar (see "Debug bar")
+- in a debug build, an Inspect button sits beside the bug button: it toggles Flutter's widget
+  select mode (`debugShowWidgetInspectorOverrideNotifier`); a click then outlines the element under
+  the pointer and names its Flutter class; the button is lit while on; release builds have no button
 - the status bar and the debug bar are the window's bottom bar, so snackbars slide in above them
 <!-- }}} -->
 
