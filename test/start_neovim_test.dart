@@ -6,30 +6,31 @@ import 'package:nvimos_poc/state/session.dart';
 
 import 'support/nvim.dart';
 
+/// A session that quits the Neovim it started when the test ends, also when it fails.
+Session startingSession(int port) {
+  final s = Session(port: port);
+  addTearDown(s.dispose);
+  addTearDown(() => quitNvimAt(s.address)); // runs first
+  return s;
+}
+
 void main() {
   test('Start headless: launches Neovim with the plugin and connects to it', () async {
-    final port = await TestNvim.freePort();
-    final s = Session(port: port);
+    final s = startingSession(await TestNvim.freePort());
     await s.startNeovim(kind: NvimKind.headless).timeout(const Duration(seconds: 10));
-    final (conn, error, starting) = (s.conn, s.error, s.starting);
-    await s.stopHeadlessNeovims(); // before the checks: never leave a Neovim behind
-    expect(error, isNull);
-    expect(conn, Conn.connected);
-    expect(starting, isNull);
-    s.dispose();
+    expect(s.error, isNull);
+    expect(s.conn, Conn.connected);
+    expect(s.starting, isNull);
   });
 
   test('Start headless in a directory: Neovim opens there and the project opens on connect', () async {
     final repo = await makeRepo();
-    final s = Session();
+    final s = startingSession(await TestNvim.freePort()); // never 6666: the user's Neovim listens there
     await s.startNeovim(kind: NvimKind.headless, dir: repo.path).timeout(const Duration(seconds: 10));
-    final (conn, error, cwd, open) = (s.conn, s.error, s.repo?.cwd, s.openProjectOnConnect);
-    await s.stopHeadlessNeovims(); // before the checks: never leave a Neovim behind
-    expect(error, isNull);
-    expect(conn, Conn.connected);
-    expect(cwd, anyOf(repo.path, repo.path.replaceAll(r'\', '/')));
-    expect(open, isTrue);
-    s.dispose();
+    expect(s.error, isNull);
+    expect(s.conn, Conn.connected);
+    expect(s.repo?.cwd, anyOf(repo.path, repo.path.replaceAll(r'\', '/')));
+    expect(s.openProjectOnConnect, isTrue);
   });
 
   test('Start on a port a silent program holds: says so at once, starts nothing, no stuck button', () async {

@@ -70,7 +70,7 @@ class ActionQueue {
     int changed = 0,
   }) {
     final span = UiTiming.instance.span('$area.$name');
-    store.pending++;
+    store.hold();
     final undo = predict == null ? null : store.predict(predict);
     optimistic?.call();
     store.changed();

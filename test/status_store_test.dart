@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/backend/models.dart';
+import 'package:nvimos_poc/backend/repo_backend.dart';
 import 'package:nvimos_poc/state/changes.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/state/status_store.dart';
@@ -10,6 +12,25 @@ import 'session_test.dart' show until;
 import 'support/nvim.dart';
 
 Map<String, Object?> row(String path) => {'path': path, 'index': ' ', 'worktree': 'M', 'unstaged': true};
+
+/// A backend whose status calls wait until the test answers them, in any order.
+class _Answers implements RepoBackend {
+  final _asked = <Completer<Status>>[];
+
+  void answer(int i, String path) => _asked[i].complete(Status({'branch': 'main', 'files': [row(path)]}));
+
+  @override
+  Future<Status> status() => (_asked..add(Completer())).last.future;
+
+  @override
+  Future<Branches> branches() async => Branches({'current': 'main', 'branches': <Object?>[]});
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   group('predict and undo', () {
@@ -49,6 +70,48 @@ void main() {
     });
   });
 
+  group('overlapping reloads', () {
+    late Session s;
+    late StatusStore store;
+    late _Answers git;
+
+    setUp(() {
+      s = Session()..backend = (git = _Answers());
+      store = s.store;
+    });
+    tearDown(() => s.dispose());
+
+    List<String> shown() => [for (final f in store.status?.files ?? const <StatusFile>[]) f.path];
+
+    test('a reload that a later one overtakes still shows its answer when it ends', () async {
+      final first = store.refresh(), second = store.refresh();
+      git.answer(0, 'first.txt');
+      await first;
+      expect(shown(), ['first.txt'], reason: 'whoever awaits a reload sees git\'s answer, not the rows from before');
+      git.answer(1, 'second.txt');
+      await second;
+      expect(shown(), ['second.txt']);
+    });
+
+    test('an older answer never replaces a newer one', () async {
+      final first = store.refresh(), second = store.refresh();
+      git.answer(1, 'second.txt');
+      await second;
+      git.answer(0, 'first.txt');
+      await first;
+      expect(shown(), ['second.txt']);
+    });
+
+    test('a reload that began before an action shows nothing', () async {
+      final first = store.refresh();
+      store.hold();
+      store.pending--; // the action is done before git answers the old read
+      git.answer(0, 'first.txt');
+      await first;
+      expect(store.status, isNull);
+    });
+  });
+
   test('two mode states over one store see the same rows after an action', () async {
     final repo = await makeRepo();
     await File('${repo.path}/a.txt').writeAsString('changed\n');
@@ -56,6 +119,7 @@ void main() {
     await nvim.connect().then((r) => r.close());
     final s = Session(port: nvim.port);
     addTearDown(s.dispose);
+    addTearDown(s.disconnect); // runs first: the connection closes before Neovim is stopped
     await s.connect();
     final one = ChangesState(s), two = ChangesState(s);
     addTearDown(one.dispose);
@@ -83,9 +147,9 @@ void main() {
       await b.stage('a.txt');
       order.add('stage end');
     });
-    // (git may refuse one of them while a status reload holds the index lock; the order is the point)
-    await a;
-    await c;
+    // The relay runs one git command at a time, so no reload can make either fail: a failure shows
+    // git's or the connection's own words.
+    expect(((await a).error, (await c).error), (null, null));
     expect(order, ['unstage start', 'unstage end', 'stage start', 'stage end']);
   });
 }

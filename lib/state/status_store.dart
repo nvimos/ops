@@ -19,7 +19,8 @@ class Undo {
 ///
 /// It reloads on every git hint from the session. While an action runs ([pending]) a reload is
 /// skipped: it could predate the action and flip a predicted move back; the action's own reload
-/// follows.
+/// follows. Overlapping reloads show their answers as they arrive, never an older one over a newer
+/// one, so the future of [refresh] ends with git's answer of that moment or a later one.
 class StatusStore extends ChangeNotifier {
   StatusStore(this.session) {
     session.gitChanged.addListener(refresh);
@@ -32,14 +33,22 @@ class StatusStore extends ChangeNotifier {
   /// The last reload's error (full text); the old [status] stays.
   String? error;
 
-  /// Actions still waiting for git; the action queue counts them.
+  /// Actions still waiting for git; the action queue counts them ([hold]).
   int pending = 0;
 
   /// Bumps after every reload (also a failed one): what a mode looks at to follow the new rows.
   final refreshed = ValueNotifier<int>(0);
 
-  int _gen = 0;
+  /// Reloads started, and the newest one whose answer counts no more: shown, or older than an
+  /// action or a [reset].
+  int _gen = 0, _shown = 0;
   bool _disposed = false;
+
+  /// An action starts: what is being read now predates it.
+  void hold() {
+    pending++;
+    _shown = _gen;
+  }
 
   Future<void> refresh() => UiTiming.instance.time('status.refresh', _refresh);
 
@@ -49,14 +58,15 @@ class StatusStore extends ChangeNotifier {
     final gen = ++_gen;
     try {
       final (st, br) = await (b.status(), b.branches()).wait;
-      if (gen != _gen || pending > 0 || _disposed) return;
+      if (gen <= _shown || pending > 0 || _disposed) return;
       status = st;
       branches = br;
       error = null;
     } catch (e) {
-      if (gen != _gen || _disposed) return;
+      if (gen <= _shown || _disposed) return;
       error = '$e';
     }
+    _shown = gen;
     refreshed.value++;
     notifyListeners();
   }
@@ -86,7 +96,7 @@ class StatusStore extends ChangeNotifier {
 
   /// The backend went away or was swapped: nothing it said is true any more.
   void reset() {
-    _gen++;
+    _shown = _gen;
     status = null;
     branches = null;
     error = null;
@@ -112,7 +122,6 @@ class StatusStore extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _gen++;
     session.gitChanged.removeListener(refresh);
     refreshed.dispose();
     super.dispose();
