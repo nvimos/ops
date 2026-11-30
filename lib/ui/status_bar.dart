@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
 import '../backend/models.dart';
@@ -47,6 +48,10 @@ class StatusBar extends StatelessWidget {
             ),
           ],
           const SizedBox(width: 10),
+          if (kDebugMode) ...[
+            const _InspectToggle(),
+            const SizedBox(width: 8),
+          ],
           const _DebugToggle(),
         ],
       ),
@@ -173,6 +178,30 @@ class _Connection extends StatelessWidget {
           ),
         ],
       ],
+    );
+  }
+}
+
+/// Debug only: toggles Flutter's widget select mode
+/// (`WidgetsBinding.instance.debugShowWidgetInspectorOverrideNotifier`).
+class _InspectToggle extends StatelessWidget {
+  const _InspectToggle();
+
+  static const tip = 'Inspect: click an element to see its Flutter class';
+
+  @override
+  Widget build(BuildContext context) {
+    final notifier = WidgetsBinding.instance.debugShowWidgetInspectorOverrideNotifier;
+    return ValueListenableBuilder<bool>(
+      valueListenable: notifier,
+      builder: (context, on, _) => Tooltip(
+        message: tip,
+        child: InkWell(
+          mouseCursor: SystemMouseCursors.click,
+          onTap: () => notifier.value = !on,
+          child: Icon(Icons.filter_center_focus, size: 14, color: on ? C.yellow : C.muted),
+        ),
+      ),
     );
   }
 }

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
@@ -40,5 +41,43 @@ void main() {
     expect(find.byTooltip('Active Directory'), findsOneWidget);
     expect(find.byTooltip('Current branch'), findsOneWidget);
     await expectTooltipsInSemantics(t);
+  });
+
+  // flutter test always runs with kDebugMode; release absence is the `if (kDebugMode)` gate.
+  testWidgets('Inspect toggles Flutter widget select mode', (t) async {
+    expect(kDebugMode, isTrue);
+    final notifier = WidgetsBinding.instance.debugShowWidgetInspectorOverrideNotifier;
+    notifier.value = false;
+    addTearDown(() => notifier.value = false);
+
+    Prefs.baseOverride = keepForCleanup(Directory.systemTemp.createTempSync('nvimos_inspect_')).path;
+    addTearDown(() => Prefs.baseOverride = null);
+    final s = Session(port: 1)..repo = RepoInfo({'cwd': '/repo', 'root': '/repo', 'head': 'main'});
+    addTearDown(s.dispose);
+    await t.pumpWidget(SessionScope(
+      session: s,
+      child: MaterialApp(
+        theme: buildTheme(),
+        home: const Scaffold(body: Align(alignment: Alignment.topCenter, child: StatusBar())),
+      ),
+    ));
+    await t.pump();
+
+    expect(find.byTooltip('Inspect: click an element to see its Flutter class'), findsOneWidget);
+    final icon = find.byIcon(Icons.filter_center_focus);
+    expect(icon, findsOneWidget);
+    expect(notifier.value, isFalse);
+
+    await t.tap(icon);
+    await t.pump();
+    expect(notifier.value, isTrue);
+    expect(t.widget<Icon>(icon).color, C.yellow);
+
+    // While select mode is on, WidgetInspector intercepts taps; drive the button directly.
+    final ink = t.widget<InkWell>(find.ancestor(of: icon, matching: find.byType(InkWell)));
+    ink.onTap!();
+    await t.pump();
+    expect(notifier.value, isFalse);
+    expect(t.widget<Icon>(icon).color, C.muted);
   });
 }
