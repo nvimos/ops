@@ -1976,3 +1976,7 @@ _not strictly normative_
     `GCL_HICON` reading settles those), the feel of a mode, the log of a `make live` run
   - the shots are drawn with the machine's fonts, but text whose style carries no family of its own
     (tooltip bubbles, some `TextButton` labels) comes out as `flutter test`'s square glyphs
+- its print-true twin is `make shots-live` (`tool/shots_live.ps1`): starts the built exe (so `make
+  dev` first), captures the real window with `PrintWindow` - frame, title bar, icon, real fonts -
+  and optionally walks a few modes with `modes=1,5` (Alt+<n> then Enter). No assertions, and it
+  takes the keyboard for that walk, so it answers "how does it look", not "is it right"

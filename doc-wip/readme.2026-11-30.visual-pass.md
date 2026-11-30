@@ -110,7 +110,8 @@ The running total: **6 tests, 19 shots, 42 s**, all green on `main` (e9d17bd).
 
 - **The window around the app**: title bar, taskbar, Alt+Tab, the exe's icon. Those are the OS's,
   not Flutter's. The cheap method that works is already in the repo's history: launch the built exe,
-  read its window's `GCL_HICON` with `GetClassLongPtr` and save it as a PNG (TASK-201).
+  read its window's `GCL_HICON` with `GetClassLongPtr` and save it as a PNG (TASK-201). For the rest
+  of the frame, `make shots-live` (section 5) prints the real window, title bar included.
 - **Neovim in the loop**: the harness uses the local backend. A real Neovim edit is the same
   watcher event as `File.writeAsString`, which `10-changes-watch` already covers.
 - **Things a screen does not show**: "a watcher event without a full read", the `AXTree` warning,
@@ -118,7 +119,40 @@ The running total: **6 tests, 19 shots, 42 s**, all green on `main` (e9d17bd).
 - **Menus and clipboard**: the columns menu, "all files", the milestone menu, `y` copy are each a
   menu open plus an assertion; 10-20 lines each, worth adding the next time one of them changes.
 
-## 5. What it already found
+## 5. The print-true twin: `make shots-live`
+
+The pass above is fast and hands-off but paints with `flutter test`'s engine, so it cannot show the
+window's title bar, the taskbar icon, or what a text with no font family really looks like. When
+that is the question, there is a second, smaller tool with the same output folder:
+
+```
+make dev                     # once, so build\windows\x64\runner\Debug\ops.exe exists
+make shots-live              # the opening window as out/visual/live-00-open.png
+make shots-live modes=1,5    # also walk Pull request, then History, with Alt+<n> then Enter
+```
+
+`tool/shots_live.ps1` starts the exe, waits for its `MainWindowHandle`, and captures it with
+`PrintWindow(hwnd, hdc, PW_RENDERFULLCONTENT)`, so the shot includes the title bar, the frame and
+the real fonts. It then closes the window it opened. Costs a `make dev` and a few seconds in the
+Debug build; no screen-scraping, no coordinates, no focus needed to *capture*.
+
+The caveats are the reason this is the twin and not the main tool:
+
+- The window **does** appear for a moment and **does** take the keyboard while the mode walk runs
+  (Alt down, digit, Alt up, Enter). So it is not for a run you want to keep typing in. Without
+  `modes=` it only opens, shoots and closes.
+- From a background shell the key walk often does not reach the app: both shots come out identical.
+  The script notices (same size, so it prints a warning instead of pretending) and you can re-run
+  it with the window in front. The capture is reliable; the driving is the fragile half.
+- One shot per mode, no assertions. It answers "how does it look", not "is it right" - that is the
+  widget pass's job.
+
+| question | tool |
+|---|---|
+| did this step behave, and what did it look like | `make shots` (asserts, 19 shots, ~42 s) |
+| what does the real window/exe look like (title, icon, fonts) | `make shots-live` |
+
+## 6. What it already found
 
 - The task detail's Milestone row shows the **id** (`m-1`) where the task's file says
   `milestone: v1 launch`. Either that is intended ("the id is stable across a rename") or the row
@@ -130,11 +164,12 @@ The running total: **6 tests, 19 shots, 42 s**, all green on `main` (e9d17bd).
   Enter (or a click) goes in. That is the design (arrows walk the rail), but it is the sort of thing
   a manual pass would have stumbled on first.
 
-## 6. Where it lives
+## 7. Where it lives
 
 ```
 tool/visual_pass_test.dart   the pass: the fixture repo, the steps, the checks, the PNGs
-Makefile                     make shots
+tool/shots_live.ps1          the twin: launch the built exe, PrintWindow it to a PNG
+Makefile                     make shots, make shots-live [modes=]
 out/visual/*.png             the shots of the last run (gitignored)
 out/visual/shots.md          written by the run: each shot and the Phase 1 item it stands for
 ```

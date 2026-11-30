@@ -91,6 +91,10 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
   `--timeout 180s`. Two clocks: a step waits in `t.runAsync` for the backend **and** pumps the same
   duration, or a load that debounces (the History detail) never fires. Alt+N leaves the keyboard on
   the rail; Enter goes into the mode, and a mode loads what it shows only once it has the keys.
+  Its print-true twin is `make shots-live` (`tool/shots_live.ps1`): the built exe (so `make dev`
+  first), captured with `PrintWindow` so the title bar, icon and real fonts are in the shot;
+  `modes=1,5` walks Alt+<n> then Enter, which takes the keyboard and often fails from a background
+  shell (it warns when two shots are identical). No assertions - evidence only.
 - Measuring a Tasks interaction in a widget test
   - a tap on a sidebar entry leaves the keys in the sidebar: `j` then moves the sidebar, not the
     list. Press Right first; check `browser.view` / `selected` before trusting a number (a "26 ms
