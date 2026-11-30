@@ -1563,6 +1563,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     - a merge whose subject is exactly `Merge branch 'x'` shows a tiny merge icon and `x` instead,
       2 px smaller than the other subjects; any other subject stays (also `… into main`), and the
       detail and the text filter keep the full one
+    - the icon's room is in front of every subject and the heading, empty without the icon, so
+      their text lines up
   - in a narrow pane a row gives way instead of overflowing
     - the lanes take at most 40 % of the row and draw closer together
     - the author goes first, then the hash, then the date, but never the last column showing

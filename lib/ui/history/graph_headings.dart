@@ -68,10 +68,15 @@ class GraphHeadings extends StatelessWidget {
         else if (on.contains(HistoryColumn.lanes))
           LayoutId(id: HistoryColumn.lanes, child: _lanes()),
         for (final column in on)
-          if (column != HistoryColumn.lanes) LayoutId(id: column, child: _heading(column)),
+          if (column != HistoryColumn.lanes) LayoutId(id: column, child: _cell(column)),
       ],
     ),
   );
+
+  /// The subject's heading is above the text, not above the merge icon's room.
+  Widget _cell(HistoryColumn column) => column == HistoryColumn.subject
+      ? Padding(padding: subjectIndent, child: _heading(column))
+      : _heading(column);
 
   Widget _lanes() => SizedBox(
     width: lanesWidth(graph),
