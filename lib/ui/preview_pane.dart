@@ -6,6 +6,7 @@ import 'package:ops_html/ops_html.dart';
 import 'package:ops_markdown/ops_markdown.dart';
 import 'package:ops_pdf/ops_pdf.dart';
 
+import '../state/picture_sources.dart';
 import '../state/preview.dart';
 import '../state/preview_links.dart' show visibleText;
 import 'theme.dart';
@@ -164,6 +165,7 @@ class _Markdown extends StatelessWidget {
       folder: File(path).parent.path,
       look: _look,
       onLink: (href) => onLink?.call(href, path),
+      refusal: pictureRefusal,
     ),
   );
 }
@@ -185,6 +187,7 @@ class _Html extends StatelessWidget {
       folder: File(path).parent.path,
       style: T.body,
       onLink: (url) => onLink?.call(url, path),
+      refusal: pictureRefusal,
     ),
   );
 }
@@ -207,6 +210,7 @@ class _AsciiDoc extends StatelessWidget {
       folder: File(path).parent.path,
       style: T.body,
       onLink: (url) => onLink?.call(url, path),
+      refusal: pictureRefusal,
     ),
   );
 }

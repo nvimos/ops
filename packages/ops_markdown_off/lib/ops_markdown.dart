@@ -27,12 +27,14 @@ class MarkdownView extends StatelessWidget {
     required this.folder,
     required this.look,
     required this.onLink,
+    required this.refusal,
   });
 
   final String data;
   final String folder;
   final MarkdownLook look;
   final ValueChanged<String> onLink;
+  final String? Function(String source, {required String folder}) refusal;
 
   @override
   Widget build(BuildContext context) => Text(data, style: look.code);
