@@ -5,7 +5,9 @@ import '../backend/models.dart';
 import '../state/diff_prefs.dart';
 import '../state/history.dart';
 import 'diff_view.dart';
+import 'history/columns_menu.dart';
 import 'history/commit_detail.dart';
+import 'history/graph_headings.dart';
 import 'history/graph_list.dart';
 import 'history/history_header.dart';
 import 'history/history_split.dart';
@@ -251,6 +253,15 @@ class HistoryViewState extends State<HistoryView> {
     if (st.error != null) return Empty(st.error!);
     if (g == null) return st.loading ? const Center(child: Spinner()) : const Empty('Open the mode to load the history');
     if (g.rows.isEmpty) return Empty(st.hasFilter ? 'Nothing matches the filters (Esc clears them)' : 'No commits yet');
+    return Column(
+      children: [
+        GraphHeadings(graph: g, columns: st.columns, grouped: st.grouped, onMenuClose: focus.requestFocus),
+        Expanded(child: _list(g)),
+      ],
+    );
+  }
+
+  Widget _list(HistoryGraph g) {
     if (st.grouped) {
       return GroupedList(
         graph: g,

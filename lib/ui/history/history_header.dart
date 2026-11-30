@@ -137,53 +137,6 @@ class DetailToggle extends StatelessWidget {
   );
 }
 
-/// The columns menu: each column with a check mark; a click shows or hides it and the menu stays
-/// open. The last one showing is checked and dimmed. [onClose] takes the keys back.
-class ColumnsButton extends StatelessWidget {
-  const ColumnsButton({super.key, required this.columns, required this.onClose});
-
-  final HistoryColumns columns;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: ValueListenableBuilder(
-      valueListenable: columns,
-      builder: (context, shown, _) => MenuAnchor(
-        onClose: onClose,
-        menuChildren: [for (final c in HistoryColumn.values) _item(c, shown.contains(c))],
-        builder: (context, menu, _) => Semantics(
-          container: true,
-          child: IconAction(
-            icon: Icons.view_column_outlined,
-            tooltip: 'Pick the columns of the graph',
-            onPressed: () => menu.isOpen ? menu.close() : menu.open(),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget _item(HistoryColumn c, bool on) {
-    final last = columns.isLast(c);
-    final what = c.label.toLowerCase();
-    return Semantics(
-      container: true,
-      child: Tooltip(
-        message: last ? 'The last column stays' : (on ? 'Hide the $what' : 'Show the $what'),
-        child: CheckboxMenuButton(
-          value: on,
-          closeOnActivate: false,
-          style: const ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable),
-          onChanged: last ? null : (_) => columns.toggle(c),
-          child: Text(c.label),
-        ),
-      ),
-    );
-  }
-}
-
 /// A two-state icon button: lit while [on].
 class ToggleAction extends StatelessWidget {
   const ToggleAction({super.key, required this.icon, required this.on, required this.tooltip, required this.onPressed});

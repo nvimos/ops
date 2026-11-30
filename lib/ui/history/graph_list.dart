@@ -36,6 +36,20 @@ Color segmentColor(HistoryGraph g, int segment) {
 const laneWidth = 14.0;
 const graphRowHeight = 26.0;
 
+// The insets and the first cell of a row, for the heading row to line up with.
+
+/// Around a row's cells; the timeline's rows also have the stack bar on the left.
+const graphRowPadding = EdgeInsets.only(right: 10);
+const graphBarWidth = 3.0;
+
+/// The grouped view's dot, with the room around it.
+const _dotPadding = EdgeInsets.fromLTRB(28, 0, 10, 0);
+const _dotSize = 8.0;
+const groupedDotWidth = 28.0 + _dotSize + 10.0;
+
+/// The lanes' width where there is room for them.
+double lanesWidth(HistoryGraph g) => g.lanes * laneWidth + 6;
+
 /// The background of a merge commit's row: a marker in the list between the commits around it.
 const mergeRowBackground = BoxDecoration(gradient: LinearGradient(colors: [C.mergeRow, C.mergeRowEnd]));
 
@@ -95,7 +109,7 @@ class GraphList extends StatelessWidget {
         selected: sel == i,
         resting: _restingOf(row),
         bar: band,
-        padding: const EdgeInsets.only(right: 10),
+        padding: graphRowPadding,
         onTap: () => onTap(i),
         child: child!,
       ),
@@ -148,14 +162,14 @@ class GraphRowContent extends StatelessWidget {
       Text(text, style: style, textAlign: align, maxLines: 1, overflow: TextOverflow.ellipsis);
 
   Widget _lanes() => SizedBox(
-    width: graph.lanes * laneWidth + 6,
+    width: lanesWidth(graph),
     height: graphRowHeight,
     child: CustomPaint(painter: LanePainter(row, (s) => segmentColor(graph, s), graph.lanes)),
   );
 
   Widget _dot() => Padding(
-    padding: const EdgeInsets.fromLTRB(28, 0, 10, 0),
-    child: Icon(Icons.circle, size: 8, color: segmentColor(graph, row.segment)),
+    padding: _dotPadding,
+    child: Icon(Icons.circle, size: _dotSize, color: segmentColor(graph, row.segment)),
   );
 
   /// The labels share the labels' column, each cut short with an ellipsis.
@@ -332,7 +346,7 @@ class GroupedList extends StatelessWidget {
       builder: (context, sel, child) => HoverRow(
         selected: sel == c.row,
         resting: _restingOf(graph.rows[c.row]),
-        padding: const EdgeInsets.only(right: 10),
+        padding: graphRowPadding,
         onTap: () => onTap(c.row),
         child: child!,
       ),

@@ -12,6 +12,7 @@ import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/timing/ui_timing.dart';
 import 'package:nvimos_poc/ui/diff_view.dart';
 import 'package:nvimos_poc/ui/history/commit_detail.dart';
+import 'package:nvimos_poc/ui/history/graph_headings.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
 import 'package:nvimos_poc/ui/history/history_header.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
@@ -874,6 +875,109 @@ void main() {
       expect(view.focus.hasPrimaryFocus, isTrue);
       await key(t, LogicalKeyboardKey.keyJ);
       expect(state.selectedRow?.commit.sha, 'b1');
+    });
+
+    group('the heading row', () {
+      final bar = find.byType(GraphHeadings);
+      // in the row's layout: the open menu is below the bar in the widget tree too
+      Finder heading(HistoryColumn c) => find.descendant(
+        of: find.descendant(of: bar, matching: find.byType(CustomMultiChildLayout)),
+        matching: find.text(c.label),
+      );
+
+      /// Where [column]'s cell is, in the heading row or in the row of b2 (which has a label).
+      Rect place(WidgetTester t, Finder within, HistoryColumn column) => t.getRect(
+        find.descendant(of: within, matching: find.byWidgetPredicate((w) => w is LayoutId && w.id == column)),
+      );
+      final b2 = find.byWidgetPredicate((w) => w is GraphRowContent && w.row.commit.sha == 'b2');
+
+      void expectLinedUp(WidgetTester t, String reason) {
+        final on = state.grouped ? HistoryColumns.grouped(state.columns.value) : state.columns.value;
+        for (final c in on.where((c) => !state.grouped || c != HistoryColumn.lanes)) {
+          final head = place(t, bar, c), cell = place(t, b2, c);
+          expect(head.left, closeTo(cell.left, .01), reason: '${c.name} $reason');
+          // the text of a label is as wide as it is; the other cells are as wide as their column
+          if (c != HistoryColumn.labels) expect(head.right, closeTo(cell.right, .01), reason: '${c.name} $reason');
+        }
+        expect(t.takeException(), isNull, reason: reason);
+      }
+
+      testWidgets('names the columns, lined up with them in both views at every width', (t) async {
+        await mount(t);
+        for (final c in HistoryColumn.values) {
+          expect(heading(c), findsOneWidget, reason: c.name);
+        }
+        for (final hidden in [null, HistoryColumn.lanes, HistoryColumn.labels, HistoryColumn.subject]) {
+          if (hidden != null) state.columns.toggle(hidden);
+          for (final width in [1400.0, 1200.0, 700.0, 450.0, 287.0]) {
+            await t.binding.setSurfaceSize(Size(width, 800));
+            await t.pump();
+            await t.pump();
+            expectLinedUp(t, 'timeline at $width without ${hidden?.name}');
+            await key(t, LogicalKeyboardKey.keyC);
+            expectLinedUp(t, 'grouped at $width without ${hidden?.name}');
+            expect(heading(HistoryColumn.lanes), findsNothing); // a dot, not the lanes
+            await key(t, LogicalKeyboardKey.keyC);
+          }
+          if (hidden != null) state.columns.toggle(hidden);
+        }
+      });
+
+      testWidgets('stays put when the list scrolls; none without commits', (t) async {
+        final many = [for (var i = 0; i < 100; i++) c('s$i', i == 99 ? [] : ['s${i + 1}'], 'commit $i')];
+        await mount(t, with_: FakeHistoryBackend(commits: many, branches: const [{'name': 'main', 'sha': 's0'}]));
+        final before = t.getRect(bar);
+        final list = find.descendant(of: find.byType(GraphList), matching: find.byType(ListView));
+        expect(t.getRect(list).top, before.bottom);
+        await t.drag(list, const Offset(0, -600));
+        await t.pump();
+        expect(find.descendant(of: list, matching: find.text('commit 0')), findsNothing);
+        expect(t.getRect(bar), before);
+        expect(heading(HistoryColumn.subject).hitTestable(), findsOneWidget);
+        state.setQuery('nothing has this');
+        await t.pump();
+        expect(bar, findsNothing);
+      });
+
+      for (final grouped in [false, true]) {
+        testWidgets('a right click opens the columns menu there, grouped: $grouped', (t) async {
+          final view = await mount(t);
+          if (grouped) await key(t, LogicalKeyboardKey.keyC);
+          final at = t.getCenter(heading(HistoryColumn.subject));
+          await t.tapAt(at, buttons: kSecondaryButton);
+          await t.pumpAndSettle();
+          for (final c in HistoryColumn.values) {
+            expect(item(c), findsOneWidget, reason: c.name);
+          }
+          final first = t.getTopLeft(item(HistoryColumn.lanes));
+          expect((first - at).distance, lessThan(40), reason: 'the menu opens at the pointer');
+          await expectTooltipsInSemantics(t);
+
+          await pick(t, HistoryColumn.author); // checks that the menu stays open
+          expect(button(t, HistoryColumn.author).value, isFalse);
+          expect(heading(HistoryColumn.author), findsNothing);
+          expect(cell(grouped ? GroupedList : GraphList, HistoryColumn.author), findsNothing);
+          expect(Prefs.load().strings(HistoryColumns.hiddenKey), ['author']);
+
+          await t.tapAt(t.getTopLeft(bar) + const Offset(2, 2)); // a click on the row closes it
+          await t.pumpAndSettle();
+          expect(item(HistoryColumn.author), findsNothing);
+          expect(view.focus.hasPrimaryFocus, isTrue);
+
+          await open(t); // the button's menu is the same one
+          expect(button(t, HistoryColumn.author).value, isFalse);
+          await pick(t, HistoryColumn.author);
+          expect(heading(HistoryColumn.author), findsOneWidget);
+        });
+      }
+
+      testWidgets('it has the pointer cursor and a tooltip', (t) async {
+        await mount(t);
+        expect(find.byTooltip('Right-click to show or hide columns'), findsOneWidget);
+        final regions = t.widgetList<MouseRegion>(find.descendant(of: bar, matching: find.byType(MouseRegion)));
+        expect(regions.map((r) => r.cursor), contains(SystemMouseCursors.click));
+        await expectTooltipsInSemantics(t);
+      });
     });
   });
 
