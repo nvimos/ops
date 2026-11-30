@@ -379,6 +379,11 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `pubspec.yaml` points at the off stub (a fresh clone builds without PDFium)
   - while PDF is on, `pubspec.lock` shows as modified; commit the lock from the off state
   - `analysis_options.yaml` excludes `packages/ops_pdf_on` (its pdfrx import only resolves when on)
+- GitHub builds the app on every push and pull request (2026-11-30): the `build` job of
+  `.github/workflows/test.yml` runs `flutter build windows --release`, PDF off, so a broken native
+  or release build shows on the commit that broke it, not on release day
+  - on every push, not weekly: it has no `needs` and runs on its own runner beside `test`, so
+    the test job takes no longer
 - `build_concurrency ?= 4` in the Makefile is exported as `CMAKE_BUILD_PARALLEL_LEVEL` for the
   native build (2026-11-19; not yet checked that `flutter build windows` honours it)
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);

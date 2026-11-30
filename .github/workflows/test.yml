@@ -1,4 +1,5 @@
-# Analyze and test the app on Windows, with a real Neovim and the backend plugin (nvimos/relay).
+# Analyze and test the app on Windows, with a real Neovim and the backend plugin (nvimos/relay),
+# and build it.
 name: test
 
 on:
@@ -43,3 +44,18 @@ jobs:
       - run: flutter test --timeout 45s
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
+
+  # The app must build, not only analyze and test: otherwise a broken native or release build shows
+  # on release day. A job of its own, beside test, so the test result doesn't wait for it. The
+  # build options are the everyday ones (PDF off); the release workflow checks the PDF build.
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - run: flutter build windows --release
