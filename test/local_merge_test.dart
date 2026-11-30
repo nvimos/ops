@@ -20,9 +20,16 @@ class _Recording extends SystemProcessRunner {
   final calls = <List<String>>[];
 
   @override
-  Future<ProcessOutput> run(String exe, List<String> args, {String? cwd, String? stdin, Encoding encoding = systemEncoding}) {
+  Future<ProcessOutput> run(
+    String exe,
+    List<String> args, {
+    String? cwd,
+    String? stdin,
+    Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
+  }) {
     calls.add(args);
-    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding);
+    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding, environment: environment);
   }
 }
 
