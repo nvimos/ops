@@ -167,8 +167,10 @@ jobs:
             dist/*-single.exe
 
   # 4. Publish: a separate stage, only after the whole build finished.
+  # needs check as well as build: job outputs are only visible for jobs listed in needs, so
+  # needs.check.outputs.version was empty when publish only depended on build (tag required…).
   publish:
-    needs: build
+    needs: [check, build]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
@@ -180,6 +182,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.check.outputs.version }}
         run: |
+          if [ -z "$VERSION" ]; then
+            echo "VERSION is empty (check job output missing); refusing to create a release"
+            exit 1
+          fi
           gh release create "$VERSION" dist/*.zip dist/*-single.exe \
             --repo "$GITHUB_REPOSITORY" --title "ops $VERSION" --generate-notes \
             --prerelease
