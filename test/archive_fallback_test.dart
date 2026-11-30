@@ -76,6 +76,14 @@ Future<Workspace> loadWs(Session s) async {
   return ws;
 }
 
+/// Archive the only change. A test that fails or times out still waits for it to end, so none of
+/// its writes lands after the repo was deleted (a left-over `nvimos_repo_*` folder).
+Future<String?> archive(Workspace ws) {
+  final done = ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+  addTearDown(() => done.then<void>((_) {}, onError: (_) {}));
+  return done;
+}
+
 List<int>? fileBytes(Directory repo, String rel) {
   final f = File('${repo.path}/$rel');
   return f.existsSync() ? f.readAsBytesSync() : null;
@@ -127,7 +135,7 @@ void main() {
     final gate = _Gate(s.backend!)..failWriteAt = 2;
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, contains('spec write failed'));
@@ -151,7 +159,7 @@ void main() {
     final gate = _Gate(s.backend!)..failWriteAt = 2;
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, contains('spec write failed'));
@@ -171,7 +179,7 @@ void main() {
     final gate = _Gate(s.backend!)..failMove = true;
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, contains('move failed'));
@@ -194,7 +202,7 @@ void main() {
     final gate = _Gate(s.backend!);
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, contains('already exists'));
@@ -213,7 +221,7 @@ void main() {
     final s = await openSession(repo);
     final ws = await loadWs(s);
 
-    expect(await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10)), isNull);
+    expect(await archive(ws), isNull);
     await until(() => !ws.loading && ws.task('TASK-1')?.status == 'Done');
 
     final archived = Directory('${repo.path}/openspec/changes/archive/$when-1-first');
@@ -242,7 +250,7 @@ void main() {
     final gate = _Gate(s.backend!)..versionOk = true;
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, 'not running openspec');
@@ -273,7 +281,7 @@ void main() {
     final gate = _Gate(s.backend!)..failWriteAt = 2;
     s.backend = gate;
 
-    final err = await ws.archive(ws.changes.single, now: DateTime(2026, 11, 10));
+    final err = await archive(ws);
     await until(() => !ws.loading);
 
     expect(err, contains('spec write failed'));
