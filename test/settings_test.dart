@@ -1,3 +1,6 @@
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/local/browser.dart';
@@ -131,6 +134,11 @@ void main() {
     expect(m.state.scanDepth, RepoBrowser.depthDefault + 1);
     expect(find.text('${RepoBrowser.depthDefault + 1}'), findsOneWidget);
 
+    await t.tap(find.text('The editor'));
+    await t.pump();
+    expect(m.state.folderInEditor, isTrue);
+
+    await openTab(t, 'Window');
     // The wheel step field: a number in range is saved; one out of it says so and is not.
     await t.enterText(find.byType(TextField).last, '7');
     await t.pump();
@@ -141,10 +149,7 @@ void main() {
     expect(find.text('2 to 1000'), findsOneWidget, reason: 'the field says why it is not taken');
     expect(find.text('range 2 to 1000'), findsOneWidget);
 
-    await t.tap(find.text('The editor'));
-    await t.pump();
-    expect(m.state.folderInEditor, isTrue);
-
+    await openTab(t, 'Files');
     // Delete: the trash by default; asking first is off until chosen, as in Purrage.
     expect(m.state.deleteToTrash, isTrue);
     expect(m.state.confirmDelete, isFalse);
@@ -156,6 +161,140 @@ void main() {
     await t.pump();
     expect(m.state.confirmDelete, isTrue);
     expect(m.prefs.flag(Settings.confirmDeleteFlag, fallback: false), isTrue);
-    await expectTooltipsInSemantics(t);
+    for (final tab in SettingsTab.values) {
+      await openTab(t, tab.label);
+      await expectTooltipsInSemantics(t);
+    }
+  });
+
+  group('tabs:', () {
+    testWidgets('Settings opens on Opening, with the editor and without the delete rows', (t) async {
+      await mountSettings(t);
+      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL']);
+      expect(find.text('VS Code'), findsOneWidget);
+      expect(find.text('To the trash'), findsNothing);
+      await openTab(t, 'Files');
+      expect(sections(t), ['DELETE', 'CONFIRM', 'PREVIEW']);
+      await openTab(t, 'Window');
+      expect(sections(t), ['WHEEL', 'MODES']);
+      expect(find.text('Reset the rail'), findsOneWidget);
+      expect(find.byTooltip('Look for editors and terminals again'), findsOneWidget);
+    });
+
+    testWidgets('a half-typed command survives a switch, unsaved; Save still writes it', (t) async {
+      final m = await mountSettings(t);
+      await t.enterText(find.byType(TextField), 'code -g {file}:{line}');
+      await openTab(t, 'Files');
+      expect(m.state.savedEditor, isNull);
+      await openTab(t, 'Opening');
+      expect(find.widgetWithText(TextField, 'code -g {file}:{line}'), findsOneWidget);
+      expect(m.state.savedEditor, isNull);
+      await t.tap(find.text('Save'));
+      await t.pump();
+      expect(m.state.savedEditor, 'code -g {file}:{line}');
+    });
+
+    testWidgets('a refused wheel step stays, with its error, and is still not saved', (t) async {
+      final m = await mountSettings(t);
+      await openTab(t, 'Window');
+      await t.enterText(find.byType(TextField), '5000');
+      await openTab(t, 'Files');
+      await openTab(t, 'Window');
+      expect(find.widgetWithText(TextField, '5000'), findsOneWidget);
+      expect(find.text('2 to 1000'), findsOneWidget);
+      expect(m.state.wheelStep, Settings.wheelStepDefault);
+    });
+
+    testWidgets('the open tab is saved; a new state opens on it, an unknown one opens Opening', (t) async {
+      final m = await mountSettings(t);
+      await openTab(t, 'Files');
+      expect(m.prefs.text(Settings.tabKey), 'files');
+      final again = SettingsState(m.session);
+      addTearDown(again.dispose);
+      await t.pumpWidget(_app(SettingsView(key: UniqueKey(), state: again)));
+      expect(sections(t), ['DELETE', 'CONFIRM', 'PREVIEW']);
+      m.prefs.setText(Settings.tabKey, 'gone');
+      expect(again.tab, SettingsTab.opening);
+    });
+
+    testWidgets('each tab has the hand and says what it holds', (t) async {
+      await mountSettings(t);
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      for (final tab in SettingsTab.values) {
+        expect(find.byTooltip(tab.holds), findsOneWidget);
+        await mouse.moveTo(t.getCenter(find.text(tab.label)));
+        await t.pump();
+        expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+      }
+    });
+
+    testWidgets('Left and Right step the tabs on the tab row only, and stop at the ends', (t) async {
+      var rail = 0;
+      final m = await mountSettings(t, onRail: () => rail++);
+      final view = t.state<SettingsViewState>(find.byType(SettingsView));
+      Future<void> key(LogicalKeyboardKey k, {String? character}) async {
+        await t.sendKeyEvent(k, character: character);
+        await t.pump();
+      }
+
+      view.enterFromRail(forward: true);
+      await t.pump();
+      expect(view.tabsFocus.hasPrimaryFocus, isTrue);
+      await key(LogicalKeyboardKey.arrowLeft);
+      expect((m.state.tab, rail), (SettingsTab.opening, 0));
+      for (var i = 0; i < 3; i++) {
+        await key(LogicalKeyboardKey.arrowRight);
+      }
+      expect(m.state.tab, SettingsTab.window);
+
+      await key(LogicalKeyboardKey.tab); // on to the page: Right is nothing there, Left is the rail
+      expect(view.focus.hasPrimaryFocus, isTrue);
+      await key(LogicalKeyboardKey.arrowRight);
+      expect((m.state.tab, rail), (SettingsTab.window, 0));
+      await key(LogicalKeyboardKey.arrowLeft);
+      expect((m.state.tab, rail), (SettingsTab.window, 1));
+
+      // In the command field Left moves the caret, and a letter that is a direction key types.
+      await openTab(t, 'Opening');
+      await t.enterText(find.byType(TextField), 'code');
+      final text = t.widget<TextField>(find.byType(TextField)).controller!;
+      expect(text.selection.baseOffset, 4);
+      await key(LogicalKeyboardKey.arrowLeft);
+      expect(text.selection.baseOffset, 3);
+      await key(LogicalKeyboardKey.arrowRight);
+      expect(text.selection.baseOffset, 4);
+      await key(LogicalKeyboardKey.keyA, character: 'a');
+      expect((m.state.tab, rail), (SettingsTab.opening, 1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }
+
+Widget _app(Widget child) => MaterialApp(theme: buildTheme(), home: Scaffold(body: child));
+
+/// The Settings view on the machine of [setUpSettings], in memory (no state file).
+Future<({Session session, Prefs prefs, FakeRunner runner, SettingsState state, Editors editors})> mountSettings(
+  WidgetTester t, {
+  VoidCallback? onRail,
+}) async {
+  final m = (await t.runAsync(() async => setUpSettings()))!;
+  addTearDown(m.session.dispose);
+  addTearDown(m.state.dispose);
+  await t.runAsync(() => m.state.detect());
+  await t.binding.setSurfaceSize(const Size(1000, 900));
+  addTearDown(() => t.binding.setSurfaceSize(null));
+  await t.pumpWidget(_app(SettingsView(state: m.state, onRail: onRail)));
+  await t.pump();
+  return m;
+}
+
+Future<void> openTab(WidgetTester t, String label) async {
+  await t.tap(find.text(label));
+  await t.pump();
+}
+
+/// The section headings on screen, top to bottom.
+List<String> sections(WidgetTester t) => [
+  for (final w in t.widgetList<Text>(find.byType(Text)))
+    if (w.style == T.section) w.data!,
+];

@@ -192,6 +192,9 @@ abstract final class Settings {
   /// Who opens a folder: `editor`, else the system's file manager.
   static const folderOpenerKey = 'folderOpener';
 
+  /// The open tab of the Settings mode: `opening`, `files` or `window`; anything else: `opening`.
+  static const tabKey = 'settingsTab';
+
   /// How many levels below its start folder the crawl goes.
   static const scanDepthKey = 'scanDepth';
 

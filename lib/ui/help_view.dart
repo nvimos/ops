@@ -131,6 +131,12 @@ const keyTable = [
     ],
   ),
   (
+    'Settings',
+    [
+      ('hl, ad, {left}{right}', 'on the tab row: the previous or next tab'),
+    ],
+  ),
+  (
     'Mouse',
     [
       ('Shift+wheel', 'Facets, task list: item'),

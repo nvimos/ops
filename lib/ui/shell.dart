@@ -478,6 +478,9 @@ class _ShellState extends State<Shell> {
         _dirsKey.currentState?.enterFromRail(forward: forward);
       case Mode.addIgnore:
         _addKey.currentState?.enterFromRail(forward: forward);
+      case Mode.settings:
+        _settings?.ensureDetected();
+        _settingsKey.currentState?.enterFromRail(forward: forward);
       default:
         _focusMode(_mode);
     }
