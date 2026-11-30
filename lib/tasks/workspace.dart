@@ -77,10 +77,10 @@ class Workspace extends ChangeNotifier {
   Timer? _debounce;
   bool _disposed = false;
   int _gen = 0;
-  bool _again = false;
 
-  /// Resolved when the queued load finishes; a caller of [load] while one runs waits on it.
-  Completer<void>? _settled;
+  /// The load queued behind the running one, as the completer its callers wait on, and the one of
+  /// the queued load that runs now (for [dispose]).
+  Completer<void>? _queued, _running;
   Map<String, List<String>> _files = {};
   Map<String, DateTime> _mtimes = {};
 
@@ -296,16 +296,30 @@ class Workspace extends ChangeNotifier {
   }
 
   /// Reload everything. A call while a load runs queues one more load after it, so a stream of
-  /// hints can't keep restarting it; the call then waits for that queued load, so a caller that
-  /// awaits [load] (like `archive`) sees the files it just wrote.
-  Future<void> load() async {
+  /// hints can't keep restarting it. The future completes after the first load that started after
+  /// the call, so a caller that awaits it (like `archive`) sees the files it just wrote, and no
+  /// load queued later holds it back. Without a backend, or after [dispose], it completes at once.
+  Future<void> load() {
+    if (session.backend == null || _disposed) return Future.value();
+    if (loading || _queued != null) return (_queued ??= Completer<void>()).future;
+    return _reload();
+  }
+
+  void _startQueued() {
+    final next = _queued;
+    if (next == null) return;
+    _queued = null;
+    _running = next;
+    _reload().whenComplete(() => _release(next));
+  }
+
+  static void _release(Completer<void>? c) {
+    if (c != null && !c.isCompleted) c.complete();
+  }
+
+  Future<void> _reload() async {
     final b = session.backend;
     if (b == null) return;
-    if (loading) {
-      _again = true;
-      await (_settled ??= Completer<void>()).future;
-      return;
-    }
     final span = UiTiming.instance.span('tasks.load');
     final gen = ++_gen;
     final edits = _edits;
@@ -346,16 +360,11 @@ class Workspace extends ChangeNotifier {
         loading = false;
         _notify();
         unawaited(readMarks()); // after the load, which doesn't wait for it
-        if (_again) {
-          _again = false;
-          load();
-        } else {
-          _settled?.complete();
-          _settled = null;
-          if (_pending.isNotEmpty) {
-            // Changed while the load read: it may have read the older text.
-            _flushPending();
-          }
+        if (_queued != null) {
+          _startQueued();
+        } else if (_pending.isNotEmpty) {
+          // Changed while the load read: it may have read the older text.
+          _flushPending();
         }
       }
     }
@@ -1065,8 +1074,9 @@ class Workspace extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gen++;
-    _settled?.complete(); // a caller waiting for a queued load is let go
-    _settled = null;
+    _release(_running); // callers waiting for a queued load are let go
+    _release(_queued);
+    _queued = null;
     _debounce?.cancel();
     _gitDebounce?.cancel();
     _pathsDebounce?.cancel();

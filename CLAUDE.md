@@ -49,7 +49,7 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     count of `nvimos_*` folders in `%TEMP%` is the same before and after.
   - a run that was killed or crashed leaves things behind: remove them (the folders, the headless
     `nvim --clean` processes, the daemons) and don't leave them for the user.
-- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `status_store_test` "two mode states…" is flaky (also before 2026-11-20); don't chase it as a regression. `workspace_test.dart` "archive merges deltas" was flaky the same way and is fixed: `Workspace.load()` waits for the queued load (2026-11-30).
+- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `status_store_test` "two mode states…" is flaky (also before 2026-11-20); don't chase it as a regression. `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). Still flaky: `archive_fallback_test.dart` "success merges both specs…" (local backend), the folder move fails with `Rename failed … Access is denied` in about 1 run of 5, with the load code before and after that change alike.
 - Flutter: `C:/tools/flutter` (Makefile `flutter_root`; Makefile variables are lowercase, 2026-11-23, except the exported
   `PUB_CACHE` and `CMAKE_BUILD_PARALLEL_LEVEL`), `PUB_CACHE=C:/tools/pub-cache`. Use only
   this SDK, also for a quick `pub get`, analyze or test. Never `H:/flutter` (an older checkout):
@@ -379,6 +379,11 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `pubspec.yaml` points at the off stub (a fresh clone builds without PDFium)
   - while PDF is on, `pubspec.lock` shows as modified; commit the lock from the off state
   - `analysis_options.yaml` excludes `packages/ops_pdf_on` (its pdfrx import only resolves when on)
+- GitHub builds the app on every push and pull request (2026-11-30): the `build` job of
+  `.github/workflows/test.yml` runs `flutter build windows --release`, PDF off, so a broken native
+  or release build shows on the commit that broke it, not on release day
+  - on every push, not weekly: it has no `needs` and runs on its own runner beside `test`, so
+    the test job takes no longer
 - `build_concurrency ?= 4` in the Makefile is exported as `CMAKE_BUILD_PARALLEL_LEVEL` for the
   native build (2026-11-19; not yet checked that `flutter build windows` honours it)
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);
