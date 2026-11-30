@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show kBackMouseButton, kForwardMouseButto
 import 'package:flutter/services.dart';
 
 import '../state/add_ignore.dart';
+import '../state/history.dart';
 import '../state/log_state.dart';
 import '../state/settings.dart';
 import '../state/repos.dart';
@@ -22,7 +23,7 @@ import 'settings_view.dart';
 import 'nav_keys.dart';
 import 'help_view.dart';
 import 'debug_bar.dart';
-import 'mode_placeholder.dart';
+import 'history_view.dart';
 import 'notice_bar.dart';
 import 'nav_history.dart';
 import 'mode_rail.dart';
@@ -48,6 +49,7 @@ class _ShellState extends State<Shell> {
   Workspace? _ws;
   ReposState? _dirs;
   AddIgnoreState? _add;
+  HistoryState? _graph;
   LogState? _log;
   SettingsState? _settings;
 
@@ -109,6 +111,7 @@ class _ShellState extends State<Shell> {
   final _changesKey = GlobalKey<ChangesViewState>();
   final _dirsKey = GlobalKey<DirsViewState>();
   final _addKey = GlobalKey<AddIgnoreViewState>();
+  final _historyKey = GlobalKey<HistoryViewState>();
   final _settingsKey = GlobalKey<SettingsViewState>();
   final _helpKey = GlobalKey<HelpViewState>();
 
@@ -159,6 +162,7 @@ class _ShellState extends State<Shell> {
     _ws?.dispose();
     _dirs?.dispose();
     _add?.dispose();
+    _graph?.dispose();
     _log?.dispose();
     _settings?.dispose();
     super.dispose();
@@ -274,6 +278,7 @@ class _ShellState extends State<Shell> {
     Mode.tasks => _tasksKey.currentState?.focus.requestFocus(),
     Mode.repos => _dirsKey.currentState?.focusFilter(),
     Mode.addIgnore => _addKey.currentState?.focus.requestFocus(),
+    Mode.history => _historyKey.currentState?.focus.requestFocus(),
     Mode.settings => _openSettings(),
     _ => _focus.requestFocus(),
   };
@@ -583,13 +588,13 @@ class _ShellState extends State<Shell> {
     if (s.epoch == _epoch) return;
     _epoch = s.epoch;
     // disposed after this frame: the views of the old states are still in the tree until it ends
-    final old = <ChangeNotifier?>[_pr, _ws, _dirs, _add, _log, _settings];
+    final old = <ChangeNotifier?>[_pr, _ws, _dirs, _add, _graph, _log, _settings];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final o in old) {
         o?.dispose();
       }
     });
-    _pr = _ws = _dirs = _add = _log = _settings = null;
+    _pr = _ws = _dirs = _add = _graph = _log = _settings = null;
     _openedProject = false;
   }
 
@@ -604,6 +609,7 @@ class _ShellState extends State<Shell> {
       _ws ??= Workspace(s);
       _dirs ??= ReposState(s);
       _add ??= AddIgnoreState(s);
+      _graph ??= HistoryState(s);
       _log ??= LogState(s);
       _settings ??= SettingsState(s, onDepth: (d) => _dirs?.browser.useDepth(d));
       _dirs!.onScan = _log!.addScan;
@@ -712,14 +718,14 @@ class _ShellState extends State<Shell> {
   /// rebuilds the IndexedStack and the two ExcludeSemantics that change. The views still rebuild on
   /// their own listeners and inherited widgets.
   List<Widget> _modeViews() {
-    final inputs = (_pr, _reviewing, _ws, _add, _dirs, _settings, _log);
+    final inputs = (_pr, _reviewing, _ws, _add, _graph, _dirs, _settings, _log);
     if (_views != null && _viewsInputs == inputs) return _views!;
     _viewsInputs = inputs;
     return _views = [
       PrView(state: _pr, reviewing: _reviewing, workspace: _ws, onStopReview: _stopReview, onOpenTask: _openTask),
       ChangesView(key: _changesKey, onRail: _focusRail),
       AddIgnoreView(key: _addKey, state: _add!, onRail: _focusRail),
-      const ModePlaceholder(Mode.history),
+      HistoryView(key: _historyKey, state: _graph!, onRail: _focusRail),
       TasksView(key: _tasksKey, ws: _ws!, onReview: _review, onRail: _focusRail),
       DirsView(key: _dirsKey, state: _dirs!, onRail: _focusRail, onOpen: _openProject),
       SettingsView(key: _settingsKey, state: _settings!, layout: _rail, onRail: _focusRail),

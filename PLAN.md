@@ -15,6 +15,7 @@ another machine or in WSL. See that repository's PLAN.md for the protocol.
 - **Pull request** — two local branches as a review.
 - **Changes** — the working tree against HEAD, with files, hunks and commit.
 - **Add and Ignore** — the file-first list: add, untrack, ignore and delete.
+- **History** — branches and commits as a graph, each commit's detail and diff (first cut).
 - **Tasks** — Backlog.md and OpenSpec as the planning database.
 - **Repos** — the repositories found around the current folder; start-dirs are hints.
 - **Settings**, **Log**, **Help**.
@@ -215,6 +216,23 @@ Add and Ignore
 | `Enter`            | Ignore panes: open the file, or the line, in the editor |
 | `Delete`           | Ignore panes: delete the line (Undo in the notice)      |
 | `Shift+wheel`      | Ignore panes: scroll the lines                          |
+
+History
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| `j` / `k`          | next / previous commit (the files, in the file list; scroll, in the diff) |
+| `l` / `h`          | graph → files → diff, and back; from the graph, `h` goes to the rail |
+| `Enter`            | in the files: show the diff                             |
+| `gg` / `G`         | first / last commit                                     |
+| `t`                | the next wider range (from the full history back to 30 days), as the range label |
+| `c`                | the timeline / grouped by stack                         |
+| `f`                | only this commit's stack (and where it starts); again: everything |
+| `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
+| `Esc`              | clear the filters                                       |
+| `m`                | on a merge: what the merge itself did / everything it brought in |
+| `y`                | copy the commit's hash                                  |
+| `r`                | reload the graph                                        |
 
 Repos
 
@@ -1478,6 +1496,58 @@ keyboard J/K/Enter/Esc/C and /.
   Neovim in a VM or over SSH works; no local absolute path, and no `ensureRepo()` on that path
 - the global ignore file (`core.excludesFile`, `~/.config/git/ignore`) is not offered anywhere: git
   reads it, but this app does not write rules into a file outside the repository
+<!-- }}} -->
+
+#### History mode
+<!-- {{{ history -->
+
+A first cut (2026-11-28, OpenSpec change `ops-history-graph`, TASK-234), to look at and work from;
+the Stack view of `history-mode` (TASK-190) is not built yet.
+
+- the graph (left): the commits of the local branches and of `origin/main` / `origin/master`, newest
+  first in topological order, the last 500
+  - lanes on the left as in `git log --graph`, one colour per line of work, a ringed dot for a merge
+  - the labels at a commit: local branches, remote ones (muted), tags (◆)
+  - subject, author, relative date, short hash
+- the line of work a commit came on: the default branch claims its first-parent line first, then
+  each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
+  the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
+  "unnamed"
+- stacks: a branch whose nearest local ancestor branch is not the default branch has a coloured bar
+  on its rows, and its tip row says "on <parent> · N commits"
+- the detail (right, top): subject, the line of work (branch, deleted, on <parent>, merged into
+  <x> by <sha>), author with email and date, the committer when different, the hash (copy), the
+  parents (a click jumps to one), the message, the files with +/− counts
+- the diff (right, bottom): the selected file against the first parent (a merge: what it brought
+  in; a root commit: against nothing), Unified / Split from the view bar
+- a merge commit's detail has a switch (`m`): what the merge itself did, its combined diff
+  (`git show --cc`, as a diff against the first parent: only the hunks where the result differs
+  from every parent), and back; a clean merge has none ("A clean merge")
+- loads when the mode first gets the keys, again on a git change; a commit's detail is fetched once
+- the range (round 2, 2026-11-28): a split button in the header, "30 days ▾"
+  - the label (or `t`) steps 30 days → 6 months → 1 year → 3 years → full history → 30 days; ▾
+    lists all five
+  - kept per repo in the state file (`historyRange:<root>`)
+  - a first visit starts at 30 days and widens on its own until the range has a commit (and keeps
+    that); a saved range with nothing in it widens too, without saving; only a repo without any
+    commit says "No commits yet"
+  - pages of 500 (`--skip`), the next one when the list reaches its end; the title says `500+`
+    while more is left
+  - a local branch whose tip is in the range pulls in its older commits back to where it leaves
+    the default branch (`git log ^main <branches>`, at most 2000), merged into the list in
+    topological order (newest committer date first)
+- the grouped view (`c`, the tree button in the header): one foldable heading per stack ("stack:
+  PR-a → PR-b, 3 commits"; a stack is a branch off the default branch with the ones stacked on it),
+  under it a heading per branch and its commits; the commits in no stack under a last heading,
+  folded at first; `j` / `k` walk the unfolded commits in that order
+- filters, to try out (Esc clears all three)
+  - only this stack (`f` on a commit; `f` again, or the chip's ×, for everything): its commits
+    and the commit it starts from
+  - text over subjects, authors and hashes (the loaded commits; the full message body is not
+    searched)
+  - a path (typed, on Enter; or a file's right-click menu in the detail: the file or its folder):
+    git's own path-limited log with rewritten parents, in the current range, one page
+  - a filtered list is laid out anew: a hidden parent's line goes on to its nearest shown ancestor
 <!-- }}} -->
 
 #### Settings mode

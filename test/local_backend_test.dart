@@ -215,6 +215,80 @@ void main() {
     expect(await backend.merged('main'), {'old'});
   });
 
+  test('graph lists the branches commits with parents and refs; commitInfo has message and files', () async {
+    final temp = await TempRepo.make();
+    Future<void> commit(String file, String text) async {
+      await temp.write(file, text);
+      await temp.git(['add', file]);
+      await temp.git(['commit', '-q', '-m', text.trim()]);
+    }
+
+    await commit('a.txt', 'one\n');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await commit('b.txt', 'two\n');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.git(['tag', 'v1']);
+
+    final backend = await LocalBackend.open(temp.path);
+    addTearDown(backend.close);
+    final g = await backend.graph();
+    expect(g.take(2).map((c) => c.subject), ['two', 'one']); // then TempRepo's first commit
+    expect(g[0].refs, ['feature']);
+    expect(g[1].refs, containsAll(['main', 'tag: v1']));
+    expect(g[0].parents, [g[1].sha]);
+    expect(g.last.parents, isEmpty);
+
+    final two = await backend.commitInfo(g[0].sha);
+    expect(two.message, 'two');
+    expect(two.parents, [g[1].sha]);
+    expect(two.files.map((f) => (f.path, f.status, f.additions)), [('b.txt', 'added', 1)]);
+    final root = await backend.commitInfo(g.last.sha);
+    expect(root.parents, isEmpty);
+    expect(root.files, isNotEmpty); // against the empty tree
+
+    // pages, a path, revs (what feature has that main has not), and a --since the commits are in
+    expect((await backend.graph(limit: 1, skip: 1)).single.sha, g[1].sha);
+    expect((await backend.graph(path: 'b.txt')).map((c) => c.subject), ['two']);
+    expect((await backend.graph(revs: ['^main', 'feature'])).map((c) => c.subject), ['two']);
+    expect(await backend.graph(since: '1.year.ago'), hasLength(g.length));
+    expect(g.first.committed, greaterThan(0));
+  });
+
+  test('commitInfo of a merge: everything brought in, or with combined what the merge itself did', () async {
+    final temp = await TempRepo.make();
+    Future<void> commit(String text) async {
+      await temp.write('a.txt', text);
+      await temp.git(['add', 'a.txt']);
+      await temp.git(['commit', '-q', '-m', text.trim()]);
+    }
+
+    await commit('base\n');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await commit('feature\n');
+    await temp.write('f.txt', 'f\n');
+    await temp.git(['add', 'f.txt']);
+    await temp.git(['commit', '-q', '-m', 'f']);
+    await temp.git(['checkout', '-q', 'main']);
+    await commit('main\n');
+    // conflicts on a.txt (exit 1)
+    await Process.run('git', ['-c', 'core.fsmonitor=false', 'merge', '-q', 'feature'], workingDirectory: temp.path);
+    await temp.write('a.txt', 'resolved\n');
+    await temp.git(['add', 'a.txt']);
+    await temp.git(['commit', '-q', '--no-edit']);
+
+    final backend = await LocalBackend.open(temp.path);
+    addTearDown(backend.close);
+    final merge = (await backend.graph()).first;
+    expect(merge.parents, hasLength(2));
+    final all = await backend.commitInfo(merge.sha);
+    expect(all.combined, isFalse);
+    expect(all.files.map((f) => f.path), containsAll(['a.txt', 'f.txt']));
+    final own = await backend.commitInfo(merge.sha, combined: true);
+    expect(own.combined, isTrue);
+    expect(own.files.map((f) => f.path), ['a.txt']); // f.txt merged cleanly: not the merge's own work
+    expect(own.files.single.hunks.single.lines.map((l) => '${l.kind.name} ${l.text}'), contains('add resolved'));
+  });
+
   test('read-only queries answer from the repository', () async {
     final temp = await TempRepo.make();
     await temp.write('a.txt', 'one\ntwo\n');

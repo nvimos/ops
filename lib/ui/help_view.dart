@@ -84,6 +84,22 @@ const keyTable = [
   ),
   ('Repos', [('Enter', 'make it the Active Directory'), ('/', 'filter'), ('n', 'New Neovim per directory')]),
   (
+    'History',
+    [
+      ('jk, sw, {up}{down}', 'next or previous commit (file, in the files; scroll, in the diff)'),
+      ('hl, ad, {left}{right}', 'graph, files, diff'),
+      ('Enter', 'in the files: show the diff'),
+      ('gg  G', 'first, last commit'),
+      ('t', 'the next wider time range'),
+      ('c', 'timeline or grouped by stack'),
+      ('f', 'only this stack; again: everything'),
+      ('/  p', 'search messages, authors, hashes; filter by path'),
+      ('Esc', 'clear the filters'),
+      ('m', 'a merge: what it did itself, or all it brought in'),
+      ('y  r', 'copy the hash; reload'),
+    ],
+  ),
+  (
     'Add and Ignore',
     [
       ('t  u', 'add or untrack the highlighted'),

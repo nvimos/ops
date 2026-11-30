@@ -24,7 +24,7 @@ extension ModeText on Mode {
     Mode.pullRequest => 'Review two revisions as a pull request: their commits, files and diff',
     Mode.changes => 'Your uncommitted work against HEAD: stage, discard, commit',
     Mode.addIgnore => 'Whole files: add, untrack, ignore or delete what is new or changed',
-    Mode.history => 'The branches of a stack, in the order they merge',
+    Mode.history => 'Branches and commits as a graph: where each commit came from, what it changed',
     Mode.tasks => 'Backlog.md tasks and OpenSpec changes, Linear-style',
     Mode.repos => 'The repositories around you; pick the one the other modes work on',
     Mode.settings => 'Editors, terminals, the crawl depth and other preferences',

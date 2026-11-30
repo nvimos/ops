@@ -1,0 +1,300 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../backend/models.dart';
+import '../state/diff_prefs.dart';
+import '../state/history.dart';
+import 'diff_view.dart';
+import 'history/commit_detail.dart';
+import 'history/graph_list.dart';
+import 'history/history_header.dart';
+import 'key_sequence.dart';
+import 'nav_keys.dart';
+import 'reveal.dart';
+import 'theme.dart';
+import 'view_bar.dart';
+import 'widgets.dart';
+
+/// The History mode: the graph of the local branches on the left (or grouped by stack), the
+/// selected commit's detail and the diff of one of its files on the right. Keys: j / k move,
+/// Right / Left go list → files → diff and back, `t` widens the range, `c` groups by stack, `f`
+/// shows only this stack, `/` and `p` filter, `m` switches a merge's diff, `y` copies the hash.
+class HistoryView extends StatefulWidget {
+  const HistoryView({super.key, required this.state, this.onRail});
+
+  final HistoryState state;
+  final VoidCallback? onRail;
+
+  @override
+  State<HistoryView> createState() => HistoryViewState();
+}
+
+class HistoryViewState extends State<HistoryView> {
+  final focus = FocusNode(debugLabel: 'history');
+  final queryFocus = FocusNode(debugLabel: 'history search');
+  final pathFocus = FocusNode(debugLabel: 'history path');
+  final _query = TextEditingController();
+  final _path = TextEditingController();
+  final _listScroll = ScrollController();
+  final _diffScroll = ScrollController();
+  static const _far = 1 << 20;
+  late final _keys = KeySequence({
+    'gg': () => _move(-_far),
+    'G': () => _move(_far),
+    'y': _copyHash,
+    'r': st.refresh,
+    't': st.stepRange,
+    'c': st.toggleGrouped,
+    'f': st.toggleStack,
+    'm': st.toggleCombined,
+    '/': queryFocus.requestFocus,
+    'p': pathFocus.requestFocus,
+  });
+
+  HistoryState get st => widget.state;
+  DiffPrefs get _prefs => st.session.diffPrefs;
+
+  @override
+  void initState() {
+    super.initState();
+    st.selection.addListener(_reveal);
+    st.file.addListener(_resetDiff);
+    focus.addListener(_onFocus);
+  }
+
+  @override
+  void dispose() {
+    st.selection.removeListener(_reveal);
+    st.file.removeListener(_resetDiff);
+    focus.dispose();
+    queryFocus.dispose();
+    pathFocus.dispose();
+    _query.dispose();
+    _path.dispose();
+    _listScroll.dispose();
+    _diffScroll.dispose();
+    super.dispose();
+  }
+
+  /// The first time the mode gets the keys it loads the graph.
+  void _onFocus() {
+    if (focus.hasFocus) st.ensureLoaded();
+  }
+
+  /// Keep the selected commit in view, in the graph or in the grouped list.
+  void _reveal() {
+    final s = st.selection.value;
+    if (s == null) return;
+    final at = st.grouped ? st.groups.indexWhere((i) => i is CommitItem && i.row == s) : s;
+    if (at >= 0) revealRange(_listScroll, at * graphRowHeight, graphRowHeight);
+  }
+
+  void _resetDiff() {
+    if (_diffScroll.hasClients) _diffScroll.jumpTo(0);
+  }
+
+  void _move(int delta) => st.move(delta);
+
+  void _copyHash() {
+    final sha = st.selectedRow?.commit.sha;
+    if (sha != null) Clipboard.setData(ClipboardData(text: sha));
+  }
+
+  void _scrollDiff(int lines) {
+    if (!_diffScroll.hasClients) return;
+    final p = _diffScroll.position;
+    _diffScroll.jumpTo((p.pixels + lines * 18.0).clamp(p.minScrollExtent, p.maxScrollExtent));
+  }
+
+  void _tap(int row) {
+    st.select(row);
+    st.pane.value = HistoryPane.list;
+    focus.requestFocus();
+  }
+
+  void _tapFile(int i) {
+    st.openFile(i);
+    focus.requestFocus();
+  }
+
+  void _tapParent(String sha) {
+    st.selectSha(sha);
+    focus.requestFocus();
+  }
+
+  /// A file's right-click menu: the path filter, shown in its field.
+  void _filterPath(String p) {
+    _path.text = p;
+    st.setPath(p);
+  }
+
+  void _clearStack() {
+    if (st.stackRoot != null) st.toggleStack();
+  }
+
+  void _clearFilters() {
+    _query.clear();
+    _path.clear();
+    st.clearFilters();
+  }
+
+  void _onLayout(DiffLayout l) => _prefs.setLayout(l == DiffLayout.conflict ? DiffLayout.unified : l);
+
+  KeyEventResult _onKey(FocusNode _, KeyEvent e) {
+    if (e is KeyUpEvent) return KeyEventResult.ignored;
+    // In a filter field: Esc and arrow down give the keys back to the list; letters type.
+    if (!focus.hasPrimaryFocus) {
+      const back = [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowDown];
+      if (!back.contains(e.logicalKey)) return KeyEventResult.ignored;
+      focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.escape && st.hasFilter) {
+      _clearFilters();
+      return KeyEventResult.handled;
+    }
+    if (e.logicalKey == LogicalKeyboardKey.enter && st.pane.value == HistoryPane.files) {
+      st.movePane(1);
+      return KeyEventResult.handled;
+    }
+    final nav = _keys.pending ? null : navKey(e);
+    if (nav == null) return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    if (nav.vertical) {
+      st.pane.value == HistoryPane.diff ? _scrollDiff(nav.delta * (nav.big ? 10 : 3)) : _move(nav.delta * (nav.big ? 10 : 1));
+    } else if (nav.dir == NavDir.left && st.pane.value == HistoryPane.list) {
+      widget.onRail?.call();
+    } else {
+      st.movePane(nav.delta);
+    }
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: focus,
+    onKeyEvent: _onKey,
+    child: Column(
+      children: [
+        ListenableBuilder(
+          listenable: _prefs,
+          builder: (context, _) => ViewBar(layout: _prefs.layout, mergeOpen: false, onLayout: _onLayout),
+        ),
+        Expanded(
+          child: Row(
+            children: [
+              Expanded(flex: 5, child: _graphPane()),
+              const VerticalDivider(width: 1, color: C.border),
+              Expanded(flex: 6, child: _detailPane()),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _graphPane() => ListenableBuilder(
+    listenable: st,
+    builder: (context, _) => Column(
+      children: [
+        PaneHeader(title: Text(_title()), trailing: _headerActions()),
+        HistoryFilterBar(
+          query: _query,
+          path: _path,
+          queryFocus: queryFocus,
+          pathFocus: pathFocus,
+          stackRoot: st.stackRoot,
+          onQuery: st.setQuery,
+          onPath: st.setPath,
+          onClearStack: _clearStack,
+          onDone: focus.requestFocus,
+        ),
+        Expanded(child: _graphBody()),
+      ],
+    ),
+  );
+
+  String _title() {
+    final g = st.shown;
+    if (g == null) return 'History';
+    final n = g.rows.length;
+    return 'History · $n${st.more && !st.hasFilter ? '+' : ''} commit${n == 1 ? '' : 's'}';
+  }
+
+  List<Widget> _headerActions() => [
+    RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange),
+    const SizedBox(width: 6),
+    ToggleAction(
+      icon: Icons.account_tree_outlined,
+      on: st.grouped,
+      tooltip: st.grouped ? 'Show the timeline (c)' : 'Group by stack (c)',
+      onPressed: st.toggleGrouped,
+    ),
+    const SizedBox(width: 2),
+    Semantics(
+      container: true,
+      child: st.loading || st.paging
+          ? const Padding(padding: EdgeInsets.all(4), child: Spinner())
+          : IconAction(icon: Icons.refresh, tooltip: 'Reload the history (r)', onPressed: st.refresh),
+    ),
+  ];
+
+  Widget _graphBody() {
+    final g = st.shown;
+    if (st.error != null) return Empty(st.error!);
+    if (g == null) return st.loading ? const Center(child: Spinner()) : const Empty('Open the mode to load the history');
+    if (g.rows.isEmpty) return Empty(st.hasFilter ? 'Nothing matches the filters (Esc clears them)' : 'No commits yet');
+    if (st.grouped) {
+      return GroupedList(graph: g, items: st.groups, selected: st.selection, onTap: _tap, onFold: st.toggleFold, scroll: _listScroll);
+    }
+    return GraphList(graph: g, selected: st.selection, onTap: _tap, scroll: _listScroll, onEnd: st.loadMore);
+  }
+
+  Widget _detailPane() => ListenableBuilder(
+    listenable: Listenable.merge([st.selection, st.detail, st.detailError, st.file, st.pane, st.combined, _prefs]),
+    builder: (context, _) => _detail(),
+  );
+
+  Widget _detail() {
+    final g = st.shown, row = st.selectedRow;
+    if (g == null || row == null) return const Empty('Pick a commit');
+    final info = st.detail.value;
+    final err = st.detailError.value;
+    return Column(
+      children: [
+        SizedBox(
+          height: 300,
+          child: err != null
+              ? Empty(err)
+              : CommitDetail(
+                  graph: g,
+                  row: row,
+                  info: info,
+                  file: st.file.value,
+                  filesActive: st.pane.value == HistoryPane.files,
+                  onParent: _tapParent,
+                  onFile: _tapFile,
+                  combined: st.combined.value,
+                  onCombined: st.toggleCombined,
+                  onPathFilter: _filterPath,
+                ),
+        ),
+        const Divider(height: 1, color: C.border),
+        Expanded(child: _diff(info)),
+      ],
+    );
+  }
+
+  Widget _diff(CommitInfo? info) {
+    if (info == null || info.files.isEmpty) {
+      return Empty(info != null && info.combined ? 'A clean merge: it changed nothing of its own' : 'No files changed');
+    }
+    final f = info.files[(st.file.value ?? 0).clamp(0, info.files.length - 1)];
+    return DiffView(
+      file: f,
+      sideBySide: _prefs.layout == DiffLayout.sideBySide,
+      wrap: _prefs.wrap,
+      hunkHeaders: _prefs.hunkHeaders,
+      scroll: _diffScroll,
+    );
+  }
+}

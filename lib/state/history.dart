@@ -1,0 +1,445 @@
+import 'package:flutter/foundation.dart';
+
+import '../backend/models.dart';
+import '../backend/repo_backend.dart';
+import '../timing/ui_timing.dart';
+import 'history_graph.dart';
+import 'session.dart';
+
+export 'history_graph.dart';
+
+/// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
+/// the full history back to the first.
+enum HistoryRange {
+  days30('30 days', '30.days.ago'),
+  months6('6 months', '6.months.ago'),
+  year1('1 year', '1.year.ago'),
+  years3('3 years', '3.years.ago'),
+  all('full history', '');
+
+  const HistoryRange(this.label, this.since);
+
+  final String label;
+
+  /// git's `--since`; empty for everything.
+  final String since;
+
+  HistoryRange get next => values[(index + 1) % values.length];
+
+  static HistoryRange? byName(String? name) {
+    for (final r in values) {
+      if (r.name == name) return r;
+    }
+    return null;
+  }
+}
+
+/// Which part of the History mode has the keys.
+enum HistoryPane { list, files, diff }
+
+/// Commits per load; the next page comes when the list reaches its end.
+const historyPage = 500;
+
+/// At most this many older commits of the branches in the range are pulled in.
+const _extraLimit = 2000;
+
+/// The default branch of [br]: main, else master, else the current one.
+String? defaultBranchOf(Branches br) {
+  final names = br.list.map((b) => b.name).toSet();
+  if (names.contains('main')) return 'main';
+  if (names.contains('master')) return 'master';
+  return br.current ?? (br.list.isEmpty ? null : br.list.first.name);
+}
+
+/// The History mode: the graph of the local branches in a time range, with filters, the grouped
+/// stack view, and the detail of the selected commit. The selection, the detail, the file, the
+/// pane and the merge toggle are notifiers of their own, so a move rebuilds the highlight and the
+/// detail, not the list.
+class HistoryState extends ChangeNotifier {
+  HistoryState(this.session) {
+    session.gitChanged.addListener(_onGit);
+  }
+
+  final Session session;
+
+  /// Everything loaded, and what the filters leave of it (the list shows [shown]).
+  HistoryGraph? graph;
+  HistoryGraph? shown;
+  bool loading = false;
+  String? error;
+
+  HistoryRange range = HistoryRange.days30;
+
+  /// More of the range is left to load, and a page is on its way.
+  bool more = false;
+  bool paging = false;
+
+  // Filters --------------------------------------------------------------------------------------
+
+  /// Text over subjects, authors and hashes; a path (only the commits that touched it); the root of
+  /// the stack shown alone.
+  String query = '';
+  String path = '';
+  String? stackRoot;
+
+  /// The grouped view: one heading per stack; its items, and the folded headings.
+  bool grouped = false;
+  List<GroupItem> groups = const [];
+  final Set<String> _folded = {};
+
+  // Selection and detail ---------------------------------------------------------------------------
+
+  /// The selected row of [shown].
+  final selection = ValueNotifier<int?>(null);
+
+  /// The selected commit's detail: null while it loads.
+  final detail = ValueNotifier<CommitInfo?>(null);
+  final detailError = ValueNotifier<String?>(null);
+
+  /// The selected file of the detail (its index in the files), whose diff is shown.
+  final file = ValueNotifier<int?>(null);
+  final pane = ValueNotifier(HistoryPane.list);
+
+  /// On a merge: show what the merge itself did (the combined diff) instead of everything it
+  /// brought in. Back to off on the next commit.
+  final combined = ValueNotifier(false);
+
+  final _cache = <String, CommitInfo>{};
+  List<GraphCommit> _range = const [], _extra = const [];
+  List<GraphCommit>? _pathCommits;
+  Branches? _branches;
+  String? _root;
+  int _gen = 0;
+  bool _loaded = false;
+  bool _disposed = false;
+
+  bool get hasFilter => query.isNotEmpty || path.isNotEmpty || stackRoot != null;
+
+  /// Load once, when the mode is first shown.
+  void ensureLoaded() {
+    if (_loaded) return;
+    _loaded = true;
+    refresh();
+  }
+
+  void _onGit() {
+    if (_loaded) refresh();
+  }
+
+  String get _rangeKey => 'historyRange:${_root ?? ''}';
+
+  Future<void> refresh() => UiTiming.instance.time('history.refresh', _refresh);
+
+  /// Load the range: the saved one for this repo; a first visit starts at 30 days. A range with no
+  /// commit widens on its own, step by step (a first visit keeps what it found).
+  Future<void> _refresh() async {
+    final b = session.backend;
+    if (b == null) return;
+    final gen = ++_gen;
+    final root = session.repo?.root;
+    final keep = selectedRow?.commit.sha;
+    if (root != _root || graph == null) {
+      _root = root;
+      range = HistoryRange.byName(session.prefs.text(_rangeKey)) ?? HistoryRange.days30;
+    }
+    final saved = session.prefs.text(_rangeKey) != null;
+    loading = true;
+    notifyListeners();
+    try {
+      final br = await b.branches();
+      var r = range;
+      var page = await b.graph(limit: _range.length > historyPage ? _range.length : historyPage, since: r.since);
+      while (page.isEmpty && r != HistoryRange.all) {
+        r = r.next;
+        page = await b.graph(since: r.since);
+      }
+      if (gen != _gen || _disposed) return;
+      range = r;
+      if (!saved) session.prefs.setText(_rangeKey, r.name);
+      _branches = br;
+      _range = page;
+      more = page.length >= historyPage;
+      _extra = await _olderOfBranches(b, br, page);
+      if (path.isNotEmpty) _pathCommits = await b.graph(path: path, since: range.since);
+      if (gen != _gen || _disposed) return;
+      error = null;
+      _cache.clear();
+      _rebuild(keep);
+    } catch (e) {
+      if (gen != _gen || _disposed) return;
+      final text = '$e';
+      error = text.contains('graph') && text.contains('nil')
+          ? 'History needs a newer relay (nvimos.git.graph): update ../nvimos-relay'
+          : text;
+    } finally {
+      if (gen == _gen && !_disposed) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// The commits of the branches with commits in [page] that are older than the range: back to
+  /// where each leaves the default branch, so a band never starts out of nowhere.
+  Future<List<GraphCommit>> _olderOfBranches(RepoBackend b, Branches br, List<GraphCommit> page) async {
+    if (range == HistoryRange.all) return const [];
+    final base = defaultBranchOf(br);
+    final inRange = {for (final c in page) c.sha};
+    final names = [
+      for (final x in br.list)
+        if (x.name != base && inRange.contains(x.sha)) x.name,
+    ];
+    if (base == null || names.isEmpty) return const [];
+    return b.graph(limit: _extraLimit, revs: ['^$base', ...names]);
+  }
+
+  /// The next page of the range, when the list reached its end.
+  Future<void> loadMore() async {
+    final b = session.backend;
+    if (b == null || !more || paging || loading) return;
+    paging = true;
+    notifyListeners();
+    final gen = _gen;
+    try {
+      final page = await b.graph(skip: _range.length, since: range.since);
+      if (gen != _gen || _disposed) return;
+      _range = [..._range, ...page];
+      more = page.length >= historyPage;
+      _rebuild(selectedRow?.commit.sha);
+    } catch (e) {
+      error = '$e';
+    } finally {
+      paging = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  /// The range from the header: kept per repo, loaded from its first page.
+  void setRange(HistoryRange r) {
+    range = r;
+    session.prefs.setText(_rangeKey, r.name);
+    _range = const [];
+    refresh();
+  }
+
+  void stepRange() => setRange(range.next);
+
+  void _rebuild(String? keep) {
+    final br = _branches;
+    if (br == null) return;
+    graph = HistoryGraph.build(topoMerge(_range, _extra), br.list, current: br.current, complete: !more);
+    _applyFilters(keep);
+  }
+
+  /// Make [shown] from [graph] and the filters, keep the selected commit when it is still shown.
+  void _applyFilters(String? keep) {
+    final g = graph;
+    if (g == null) return;
+    if (!hasFilter) {
+      shown = g;
+    } else {
+      final source = path.isNotEmpty ? (_pathCommits ?? const <GraphCommit>[]) : [for (final r in g.rows) r.commit];
+      final stack = stackRoot == null ? null : g.stacks.where((s) => s.root == stackRoot).firstOrNull;
+      final segs = stack == null ? null : {for (final s in stack.branches) s.index};
+      final q = query.toLowerCase();
+      bool keepIt(GraphCommit c) {
+        if (segs != null && !segs.contains(g.owners[c.sha]) && c.sha != stack!.base) return false;
+        if (q.isEmpty) return true;
+        return c.subject.toLowerCase().contains(q) || c.author.toLowerCase().contains(q) || c.sha.startsWith(q);
+      }
+
+      shown = g.only([for (final c in source) if (keepIt(c)) c]);
+    }
+    _regroup();
+    final s = shown!;
+    final at = keep == null ? null : s.bySha[keep];
+    final next = at ?? (s.rows.isEmpty ? null : 0);
+    final changed = next == null || s.rows[next].commit.sha != keep;
+    selection.value = next;
+    if (changed || detail.value == null) _loadDetail();
+    notifyListeners();
+  }
+
+  void _regroup() {
+    final s = shown;
+    groups = grouped && s != null ? groupByStack(s, _folded) : const [];
+  }
+
+  // Filters and views ------------------------------------------------------------------------------
+
+  void setQuery(String q) {
+    if (q == query) return;
+    query = q;
+    _applyFilters(selectedRow?.commit.sha);
+  }
+
+  /// Only the commits that touched [p] (a file or a folder); '' for all again.
+  Future<void> setPath(String p) async {
+    final value = p.trim();
+    if (value == path) return;
+    path = value;
+    _pathCommits = null;
+    if (value.isEmpty) {
+      _applyFilters(selectedRow?.commit.sha);
+      return;
+    }
+    final b = session.backend;
+    if (b == null) return;
+    loading = true;
+    notifyListeners();
+    List<GraphCommit>? found;
+    final err = await session.run((x) async => found = await x.graph(path: value, since: range.since));
+    if (_disposed || path != value) return;
+    loading = false;
+    error = err;
+    _pathCommits = found ?? const [];
+    _applyFilters(selectedRow?.commit.sha);
+  }
+
+  /// Only the stack of the selected commit, with the commit it starts from; again: everything.
+  void toggleStack() {
+    if (stackRoot != null) {
+      stackRoot = null;
+    } else {
+      final row = selectedRow;
+      final stack = row == null ? null : shown?.stackOf(row);
+      if (stack == null) return;
+      stackRoot = stack.root;
+    }
+    _applyFilters(selectedRow?.commit.sha);
+  }
+
+  void clearFilters() {
+    if (!hasFilter) return;
+    query = '';
+    path = '';
+    stackRoot = null;
+    _pathCommits = null;
+    _applyFilters(selectedRow?.commit.sha);
+  }
+
+  void toggleGrouped() {
+    grouped = !grouped;
+    _regroup();
+    notifyListeners();
+  }
+
+  /// Fold or unfold a stack's heading ('': the commits in no stack, folded at first).
+  void toggleFold(String key) {
+    _folded.contains(key) ? _folded.remove(key) : _folded.add(key);
+    _regroup();
+    notifyListeners();
+  }
+
+  // Selection --------------------------------------------------------------------------------------
+
+  GraphRow? get selectedRow {
+    final g = shown, s = selection.value;
+    if (g == null || s == null || s < 0 || s >= g.rows.length) return null;
+    return g.rows[s];
+  }
+
+  void select(int row) {
+    final g = shown;
+    if (g == null || g.rows.isEmpty) return;
+    final at = row.clamp(0, g.rows.length - 1);
+    if (at >= g.rows.length - 20 && !hasFilter) loadMore();
+    if (at == selection.value) return;
+    selection.value = at;
+    combined.value = false;
+    _loadDetail();
+  }
+
+  /// Select the commit [sha] when it is shown (a parent link); false when it is not.
+  bool selectSha(String sha) {
+    final at = shown?.bySha[sha];
+    if (at == null) return false;
+    select(at);
+    pane.value = HistoryPane.list;
+    return true;
+  }
+
+  /// The rows in the order the grouped view shows them (only unfolded commits).
+  List<int> get _groupOrder => [for (final i in groups) if (i is CommitItem) i.row];
+
+  void move(int delta) {
+    switch (pane.value) {
+      case HistoryPane.list:
+        if (!grouped) {
+          select((selection.value ?? -1) + delta);
+          return;
+        }
+        final order = _groupOrder;
+        if (order.isEmpty) return;
+        final at = order.indexOf(selection.value ?? -1);
+        select(order[(at < 0 ? 0 : at + delta).clamp(0, order.length - 1)]);
+      case HistoryPane.files:
+        final n = detail.value?.files.length ?? 0;
+        if (n > 0) file.value = ((file.value ?? -1) + delta).clamp(0, n - 1);
+      case HistoryPane.diff:
+        break;
+    }
+  }
+
+  /// Right / Left: list → files → diff and back.
+  void movePane(int dir) {
+    final hasFiles = (detail.value?.files.length ?? 0) > 0;
+    final next = (pane.value.index + dir).clamp(0, hasFiles ? 2 : 0);
+    if (next == HistoryPane.files.index && file.value == null && hasFiles) file.value = 0;
+    pane.value = HistoryPane.values[next];
+  }
+
+  void openFile(int i) {
+    file.value = i;
+    pane.value = HistoryPane.files;
+  }
+
+  /// On a merge: switch between everything it brought in and what it did itself.
+  void toggleCombined() {
+    if ((selectedRow?.commit.parents.length ?? 0) < 2) return;
+    combined.value = !combined.value;
+    _loadDetail(keepCombined: true);
+  }
+
+  Future<void> _loadDetail({bool keepCombined = false}) async {
+    final row = selectedRow;
+    file.value = null;
+    detailError.value = null;
+    if (!keepCombined) combined.value = false;
+    if (row == null) {
+      detail.value = null;
+      return;
+    }
+    final sha = row.commit.sha;
+    final cc = combined.value;
+    final key = '$sha${cc ? ':cc' : ''}';
+    final hit = _cache[key];
+    if (hit != null) {
+      detail.value = hit;
+      return;
+    }
+    detail.value = null;
+    CommitInfo? info;
+    final err = await session.run((b) async => info = await b.commitInfo(sha, combined: cc));
+    if (_disposed || selectedRow?.commit.sha != sha || combined.value != cc) return;
+    if (info != null) {
+      _cache[key] = info!;
+      detail.value = info;
+    } else {
+      detailError.value = err;
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    session.gitChanged.removeListener(_onGit);
+    selection.dispose();
+    detail.dispose();
+    detailError.dispose();
+    file.dispose();
+    pane.dispose();
+    combined.dispose();
+    super.dispose();
+  }
+}

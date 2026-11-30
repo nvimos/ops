@@ -82,6 +82,24 @@ abstract interface class RepoBackend {
 
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.
   Future<Set<String>> merged(String base);
+
+  /// The History graph: the commits of the local branches and of `origin/main` / `origin/master`
+  /// (when there), newest first in topological order, at most [limit] after [skip] (pages).
+  /// [since]: git's `--since` (`30.days.ago`; empty: all); [path]: only the commits that touched
+  /// it, with their parents rewritten to the nearest such commit; [revs]: these revisions instead
+  /// of the branches (`^main`, `PR-a`: what PR-a has that main has not).
+  Future<List<GraphCommit>> graph({
+    int limit = 500,
+    int skip = 0,
+    String since = '',
+    String path = '',
+    List<String> revs = const [],
+  });
+
+  /// One commit in full: message, author, committer, parents and its files against the first
+  /// parent; [combined] on a merge: what the merge itself did (`git show --cc`). (Not [commit],
+  /// which makes one.)
+  Future<CommitInfo> commitInfo(String sha, {bool combined = false});
   Future<PrDiff> diff(String base, String head);
   Future<Status> status();
   Future<DiffFile?> diffFile(String path, {required bool staged});

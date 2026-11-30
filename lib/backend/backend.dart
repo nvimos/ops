@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import '../local/diff_parse.dart' show parseCombinedDiff;
 import '../rpc/client.dart';
 import '../timing/ui_timing.dart';
 import 'models.dart';
@@ -157,6 +158,26 @@ class NvimBackend implements RepoBackend, EditorSession {
       asList(await _git('log', [base, head])).map((e) => Commit(asMap(e))).toList();
   @override
   Future<Set<String>> merged(String base) async => asList(await _git('merged', [base])).map(str).toSet();
+  @override
+  Future<List<GraphCommit>> graph({
+    int limit = 500,
+    int skip = 0,
+    String since = '',
+    String path = '',
+    List<String> revs = const [],
+  }) async {
+    final opts = {'skip': skip, 'since': since, 'path': path, 'revs': revs};
+    return asList(await _git('graph', [limit, opts])).map((e) => GraphCommit(asMap(e))).toList();
+  }
+
+  /// A combined diff comes back as git's text (`raw`) and is parsed here, as the local backend does.
+  @override
+  Future<CommitInfo> commitInfo(String sha, {bool combined = false}) async {
+    final m = asMap(await _git('commit_info', [sha, combined]));
+    final info = CommitInfo(m);
+    final raw = m['raw'];
+    return raw is String ? CommitInfo.withFiles(info, parseCombinedDiff(raw), combined: true) : info;
+  }
   @override
   Future<PrDiff> diff(String base, String head) async => PrDiff(asMap(await _git('diff', [base, head])));
   @override
