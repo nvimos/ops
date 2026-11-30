@@ -12,8 +12,8 @@ import 'nav_keys.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The Settings mode: the editor files open in, the terminal and folder opener of the Repos rows,
-/// and how deep the crawl goes. Page: owns the keys; [SettingsState] does the work.
+/// The Settings mode, in three tabs ([SettingsTab]): how a project and its files open, what happens
+/// to a file, and the window. Page: owns the keys and the fields' text; [SettingsState] does the work.
 class SettingsView extends StatefulWidget {
   const SettingsView({super.key, required this.state, this.layout, this.onRail});
 
@@ -31,7 +31,11 @@ class SettingsView extends StatefulWidget {
 
 class SettingsViewState extends State<SettingsView> {
   final focus = FocusNode(debugLabel: 'settings');
+  final tabsFocus = FocusNode(debugLabel: 'settings tabs');
+
+  // The fields' text belongs to the page, not to a tab: it survives a tab switch, unsaved.
   final _command = TextEditingController();
+  late final _wheel = TextEditingController(text: '${st.wheelStep}');
 
   SettingsState get st => widget.state;
 
@@ -47,24 +51,57 @@ class SettingsViewState extends State<SettingsView> {
   @override
   void dispose() {
     focus.dispose();
+    tabsFocus.dispose();
     _command.dispose();
+    _wheel.dispose();
     // Only the state the view made itself; the shell's belongs to the shell.
     if (widget.layout == null) _layout.dispose();
     super.dispose();
   }
 
-  /// Tab from the rail: the page; Shift+Tab: the same (a short page has one stop).
-  void enterFromRail({required bool forward}) => focus.requestFocus();
+  /// Tab from the rail: the tab row, the first stop; Shift+Tab: the page under it, the last one.
+  void enterFromRail({required bool forward}) => (forward ? tabsFocus : focus).requestFocus();
 
-  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
-    if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
+  static bool _plainKeyDown(KeyEvent e) {
     final hw = HardwareKeyboard.instance;
-    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) return KeyEventResult.ignored;
-    if (e.logicalKey == LogicalKeyboardKey.tab || navKey(e)?.dir == NavDir.left) {
-      widget.onRail?.call();
+    return e is! KeyUpEvent && !hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed;
+  }
+
+  /// A text field of the page has the keyboard: Left and the letters are its own.
+  static bool _typing() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    return ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
+  }
+
+  /// The page: Tab and Left go to the rail, Shift+Tab back to the tab row.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    if (!_plainKeyDown(e)) return KeyEventResult.ignored;
+    final tab = e.logicalKey == LogicalKeyboardKey.tab;
+    if (tab && HardwareKeyboard.instance.isShiftPressed) {
+      tabsFocus.requestFocus();
       return KeyEventResult.handled;
     }
-    return KeyEventResult.ignored;
+    if (!tab && (_typing() || navKey(e)?.dir != NavDir.left)) return KeyEventResult.ignored;
+    widget.onRail?.call();
+    return KeyEventResult.handled;
+  }
+
+  /// The tab row: Left and Right step the tabs, Tab goes on to the page, Shift+Tab to the rail.
+  KeyEventResult _onTabsKey(FocusNode node, KeyEvent e) {
+    if (!_plainKeyDown(e)) return KeyEventResult.ignored;
+    if (e.logicalKey == LogicalKeyboardKey.tab) {
+      HardwareKeyboard.instance.isShiftPressed ? widget.onRail?.call() : focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    final nav = navKey(e);
+    if (nav == null || nav.vertical) return KeyEventResult.ignored;
+    st.stepTab(nav.delta);
+    return KeyEventResult.handled;
+  }
+
+  void _pickTab(SettingsTab tab) {
+    st.setTab(tab);
+    tabsFocus.requestFocus();
   }
 
   void _saveCommand() => st.chooseEditor(_command.text);
@@ -90,6 +127,7 @@ class SettingsViewState extends State<SettingsView> {
               IconAction(icon: Icons.refresh, tooltip: 'Look for editors and terminals again', onPressed: st.detect),
             ],
           ),
+          _SettingsTabBar(focusNode: tabsFocus, selected: st.tab, onKeyEvent: _onTabsKey, onPick: _pickTab),
           Expanded(child: _page()),
         ],
       ),
@@ -97,70 +135,158 @@ class SettingsViewState extends State<SettingsView> {
   );
 
   Widget _page() => ListView(
+    key: ValueKey(st.tab), // each tab starts at its top
     padding: const EdgeInsets.symmetric(vertical: 8),
-    children: [
-      _Section('EDITOR', 'Files open here at their line: Open in Neovim, a diff line, a task file.'),
-      for (final o in st.editors)
-        _EditorRow(
-          option: o,
-          inUse: o == st.editorInUse,
-          // Clicking the one detection already picked is no change; any other row becomes the choice.
-          onPick: o == st.editorInUse && st.savedEditor == null ? null : () => st.chooseEditor(o.command),
-        ),
-      _CommandField(controller: _command, onSave: _saveCommand, onDetected: _useDetected, custom: st.savedEditor != null, onTest: _test),
-      const _Section('TERMINAL', 'Started in a repository by its row in Repos.'),
-      for (final t in st.terminals) _TerminalRow(option: t, inUse: t.id == st.terminalInUse?.id, onPick: () => st.chooseTerminal(t.id)),
-      if (st.terminals.isEmpty) const _Note('No terminal found on PATH.'),
-      const _Section('FOLDERS', 'What a repository folder opens in.'),
-      _Choice(label: 'File manager', on: !st.folderInEditor, onTap: () => st.setFolderInEditor(false)),
-      _Choice(label: 'The editor', on: st.folderInEditor, onTap: () => st.setFolderInEditor(true)),
-      const _Section('DELETE', 'Where the Delete action of Add and Ignore puts a file.'),
-      _Choice(label: 'To the trash', hint: 'the Recycle Bin, the Trash', on: st.deleteToTrash, onTap: () => st.setDeleteToTrash(true)),
-      _Choice(label: 'For good', hint: 'no way back', on: !st.deleteToTrash, onTap: () => st.setDeleteToTrash(false)),
-      const _Section('CONFIRM', 'Whether Delete asks before it acts.'),
-      _Choice(label: 'Ask first', hint: 'a dialog names what goes', on: st.confirmDelete, onTap: () => st.setConfirmDelete(true)),
-      _Choice(label: 'At once', hint: 'no question', on: !st.confirmDelete, onTap: () => st.setConfirmDelete(false)),
-      const _Section('WHEEL', 'Rows one Shift + wheel notch moves a list.'),
-      _NumberField(
-        value: st.wheelStep,
-        unit: 'rows',
-        min: Settings.wheelStepMin,
-        max: Settings.wheelStepMax,
-        onChange: st.setWheelStep,
-      ),
-      const _Section('PREVIEW', 'The preview of the highlighted files in Add and Ignore (v).'),
-      _Choice(
-        label: 'Draw the first pages of a PDF',
-        hint: st.renderPdf ? 'on' : 'off: a sentence and an Open button',
-        on: st.renderPdf,
-        onTap: () => st.setRenderPdf(!st.renderPdf),
-      ),
-      const _Section('CRAWL', 'How many levels below its start folder the crawl looks for repositories.'),
-      _Depth(depth: st.scanDepth, onChange: st.setScanDepth),
-      const _Section('MODES', 'Drag the rail icons to reorder them; right-click one to hide it.'),
-      if (_layout.hidden.isEmpty)
-        const _Note('No mode is hidden.')
-      else
-        for (final m in _layout.order.where(_layout.hidden.contains))
-          _HiddenMode(mode: m, onShow: () => _layout.show(m)),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-        child: Align(
-          alignment: Alignment.centerLeft,
-          child: Tooltip(
-            message: 'The default order, with every mode shown',
-            child: SmallButton('Reset the rail', onPressed: _layout.reset),
-          ),
-        ),
-      ),
-    ],
+    children: switch (st.tab) {
+      SettingsTab.opening => _opening(),
+      SettingsTab.files => _files(),
+      SettingsTab.window => _window(),
+    },
   );
+
+  List<Widget> _opening() => [
+    const _Section('EDITOR', 'Files open here at their line: Open in Neovim, a diff line, a task file.'),
+    for (final o in st.editors)
+      _EditorRow(
+        option: o,
+        inUse: o == st.editorInUse,
+        // Clicking the one detection already picked is no change; any other row becomes the choice.
+        onPick: o == st.editorInUse && st.savedEditor == null ? null : () => st.chooseEditor(o.command),
+      ),
+    _CommandField(controller: _command, onSave: _saveCommand, onDetected: _useDetected, custom: st.savedEditor != null, onTest: _test),
+    const _Section('TERMINAL', 'Started in a repository by its row in Repos.'),
+    for (final t in st.terminals) _TerminalRow(option: t, inUse: t.id == st.terminalInUse?.id, onPick: () => st.chooseTerminal(t.id)),
+    if (st.terminals.isEmpty) const _Note('No terminal found on PATH.'),
+    const _Section('FOLDERS', 'What a repository folder opens in.'),
+    _Choice(label: 'File manager', on: !st.folderInEditor, onTap: () => st.setFolderInEditor(false)),
+    _Choice(label: 'The editor', on: st.folderInEditor, onTap: () => st.setFolderInEditor(true)),
+    const _Section('CRAWL', 'How many levels below its start folder the crawl looks for repositories.'),
+    _Depth(depth: st.scanDepth, onChange: st.setScanDepth),
+  ];
+
+  List<Widget> _files() => [
+    const _Section('DELETE', 'Where the Delete action of Add and Ignore puts a file.'),
+    _Choice(label: 'To the trash', hint: 'the Recycle Bin, the Trash', on: st.deleteToTrash, onTap: () => st.setDeleteToTrash(true)),
+    _Choice(label: 'For good', hint: 'no way back', on: !st.deleteToTrash, onTap: () => st.setDeleteToTrash(false)),
+    const _Section('CONFIRM', 'Whether Delete asks before it acts.'),
+    _Choice(label: 'Ask first', hint: 'a dialog names what goes', on: st.confirmDelete, onTap: () => st.setConfirmDelete(true)),
+    _Choice(label: 'At once', hint: 'no question', on: !st.confirmDelete, onTap: () => st.setConfirmDelete(false)),
+    const _Section('PREVIEW', 'The preview of the highlighted files in Add and Ignore (v).'),
+    _Choice(
+      label: 'Draw the first pages of a PDF',
+      hint: st.renderPdf ? 'on' : 'off: a sentence and an Open button',
+      on: st.renderPdf,
+      onTap: () => st.setRenderPdf(!st.renderPdf),
+    ),
+  ];
+
+  List<Widget> _window() => [
+    const _Section('WHEEL', 'Rows one Shift + wheel notch moves a list.'),
+    _WheelField(controller: _wheel, onChanged: st.typeWheelStep),
+    const _Section('MODES', 'Drag the rail icons to reorder them; right-click one to hide it.'),
+    if (_layout.hidden.isEmpty)
+      const _Note('No mode is hidden.')
+    else
+      for (final m in _layout.order.where(_layout.hidden.contains))
+        _HiddenMode(mode: m, onShow: () => _layout.show(m)),
+    _ResetRail(onPressed: _layout.reset),
+  ];
 
   /// Test: open the repository's `PLAN.md` (or the app's) in the editor in use.
   Future<void> _test() async {
     final err = await st.testEditor();
     if (mounted) showActionError(context, err);
   }
+}
+
+/// The row of tabs under the header: one focus stop for the whole row, a button per tab.
+class _SettingsTabBar extends StatelessWidget {
+  const _SettingsTabBar({required this.focusNode, required this.selected, required this.onKeyEvent, required this.onPick});
+
+  final FocusNode focusNode;
+  final SettingsTab selected;
+  final FocusOnKeyEventCallback onKeyEvent;
+  final ValueChanged<SettingsTab> onPick;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+    focusNode: focusNode,
+    onKeyEvent: onKeyEvent,
+    child: Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: const BoxDecoration(
+        color: C.surface,
+        border: Border(bottom: BorderSide(color: C.border)),
+      ),
+      child: ListenableBuilder(listenable: focusNode, builder: (context, _) => _tabs()),
+    ),
+  );
+
+  Widget _tabs() => Row(
+    spacing: 4,
+    children: [
+      for (final t in SettingsTab.values)
+        _TabButton(tab: t, selected: t == selected, focused: focusNode.hasFocus, onTap: () => onPick(t)),
+    ],
+  );
+}
+
+/// One tab: lit when it is open, with an accent border while the tab row has the keyboard.
+class _TabButton extends StatelessWidget {
+  const _TabButton({required this.tab, required this.selected, required this.focused, required this.onTap});
+
+  final SettingsTab tab;
+  final bool selected, focused;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    button: true,
+    selected: selected,
+    child: Tooltip(
+      message: tab.holds,
+      child: InkWell(
+        canRequestFocus: false, // the row is the stop, not each tab
+        mouseCursor: SystemMouseCursors.click,
+        borderRadius: BorderRadius.circular(4),
+        onTap: onTap,
+        child: _label(),
+      ),
+    ),
+  );
+
+  Widget _label() => Container(
+    height: 26,
+    padding: const EdgeInsets.symmetric(horizontal: 10),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: selected ? C.surface2 : null,
+      borderRadius: BorderRadius.circular(4),
+      border: Border.all(color: selected && focused ? C.accent : (selected ? C.border : Colors.transparent)),
+    ),
+    child: Text(tab.label, style: T.small.copyWith(color: selected ? C.text : C.muted)),
+  );
+}
+
+/// Puts the rail back as it was at first.
+class _ResetRail extends StatelessWidget {
+  const _ResetRail({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: Tooltip(
+        message: 'The default order, with every mode shown',
+        child: SmallButton('Reset the rail', onPressed: onPressed),
+      ),
+    ),
+  );
 }
 
 class _Section extends StatelessWidget {
@@ -306,36 +432,16 @@ class _CommandField extends StatelessWidget {
   );
 }
 
-/// A whole number from [min] to [max], saved as it is typed; a value out of range says so and is not
-/// saved (as in Purrage's Settings).
-class _NumberField extends StatefulWidget {
-  const _NumberField({required this.value, required this.unit, required this.min, required this.max, required this.onChange});
+/// The wheel step, saved as it is typed; a value out of range says so and is not saved (as in
+/// Purrage's Settings). The text is the page's, and the error follows from it, so both are still
+/// there when the tab is opened again.
+class _WheelField extends StatelessWidget {
+  const _WheelField({required this.controller, required this.onChanged});
 
-  final int value;
-  final String unit;
-  final int min, max;
-  final ValueChanged<int> onChange;
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
 
-  @override
-  State<_NumberField> createState() => _NumberFieldState();
-}
-
-class _NumberFieldState extends State<_NumberField> {
-  late final TextEditingController _text = TextEditingController(text: '${widget.value}');
-  String? _problem;
-
-  @override
-  void dispose() {
-    _text.dispose();
-    super.dispose();
-  }
-
-  void _typed(String text) {
-    final n = int.tryParse(text.trim());
-    final ok = n != null && n >= widget.min && n <= widget.max;
-    setState(() => _problem = ok ? null : '${widget.min} to ${widget.max}');
-    if (ok) widget.onChange(n);
-  }
+  static const _range = '${Settings.wheelStepMin} to ${Settings.wheelStepMax}';
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -345,18 +451,23 @@ class _NumberFieldState extends State<_NumberField> {
       children: [
         SizedBox(
           width: 90,
-          child: TextField(
-            controller: _text,
-            onChanged: _typed,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-            style: T.body,
-            decoration: InputDecoration(suffixText: widget.unit, errorText: _problem),
-          ),
+          child: ValueListenableBuilder(valueListenable: controller, builder: (context, value, _) => _field(value.text)),
         ),
         const SizedBox(width: 10),
-        Text('range ${widget.min} to ${widget.max}', style: T.tiny),
+        const Text('range $_range', style: T.tiny),
       ],
+    ),
+  );
+
+  Widget _field(String text) => TextField(
+    controller: controller,
+    onChanged: onChanged,
+    keyboardType: TextInputType.number,
+    inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+    style: T.body,
+    decoration: InputDecoration(
+      suffixText: 'rows',
+      errorText: SettingsState.parseWheelStep(text) == null ? _range : null,
     ),
   );
 }

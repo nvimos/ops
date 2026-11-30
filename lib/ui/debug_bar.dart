@@ -33,6 +33,8 @@ const focusRoles = {
   'history': 'History',
   'history search': 'History search field',
   'history path': 'History path field',
+  'settings': 'Settings',
+  'settings tabs': 'Settings tabs',
   'changes': 'Changes',
   'shell': 'App',
   'rail': 'Mode rail',

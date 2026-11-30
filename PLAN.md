@@ -242,6 +242,14 @@ Repos
 | `n`                | toggle "New Neovim per directory"                       |
 | `gi`               | focus the filter field (go input)                       |
 
+Settings
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| `h` / `l`, `Left` / `Right` | on the tab row: the previous / next tab; stops at the first and the last |
+| `Tab` / `S-Tab`    | rail → tab row → page → rail, and back                  |
+| `Left`             | on the page: the rail (in a text field it moves the caret) |
+
 Back
 
 - The mouse's back button (X1) goes to the previous place, as in a browser. A jump records where
@@ -1555,6 +1563,13 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
 <!-- {{{ -->
 - what Purrage's Settings had, plus what this app added; every choice is saved at once in
   `%APPDATA%/nvimos/state.json` and applies without a restart, since it is read where it is used
+- the page is three tabs, and the open one is remembered (`settingsTab`; unknown or unset: Opening)
+  - Opening: EDITOR, TERMINAL, FOLDERS, CRAWL
+  - Files: DELETE, CONFIRM, PREVIEW
+  - Window: WHEEL, MODES
+  - a tab switch neither saves nor drops what is typed: the editor command stays in its field, and a
+    refused wheel step stays with its error
+  - the tab row is one focus stop, above the page; a click on a tab focuses it too
 - EDITOR: the editors found on this machine in detection order
   - a click on a row makes that editor the command (the row in use stays unclickable, as clicking it
     would change nothing); a saved command leads, marked as the one in use

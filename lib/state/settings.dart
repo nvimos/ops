@@ -6,6 +6,20 @@ import '../local/terminals.dart';
 import 'prefs.dart';
 import 'session.dart';
 
+/// The tabs of the Settings mode, in order. The names are the ids saved in `state.json`.
+enum SettingsTab {
+  opening('Opening', 'Editor, terminal, what a folder opens in, and how far the crawl looks.'),
+  files('Files', 'Delete, confirm, and the PDF preview.'),
+  window('Window', 'The wheel step, and which modes are on the rail.');
+
+  const SettingsTab(this.label, this.holds);
+
+  final String label;
+
+  /// What the tab holds, for its tooltip.
+  final String holds;
+}
+
 /// State of the Settings mode: the editors and terminals found on this machine, the choices saved in
 /// `state.json`, the folder opener and the crawl depth. Detection runs when the mode opens and after
 /// a choice; nothing here throws for a missing program.
@@ -55,6 +69,21 @@ class SettingsState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  // Tabs -----------------------------------------------------------------------------------------
+
+  /// The open tab; the first one until another is picked, or when the saved id is unknown.
+  SettingsTab get tab => SettingsTab.values.asNameMap()[_prefs.text(Settings.tabKey)] ?? SettingsTab.opening;
+
+  void setTab(SettingsTab value) {
+    if (value == tab) return;
+    _prefs.setText(Settings.tabKey, value.name);
+    notifyListeners();
+  }
+
+  /// The tab [delta] places on; stops at the first and the last.
+  void stepTab(int delta) =>
+      setTab(SettingsTab.values[(tab.index + delta).clamp(0, SettingsTab.values.length - 1)]);
 
   // Editor ---------------------------------------------------------------------------------------
 
@@ -111,6 +140,18 @@ class SettingsState extends ChangeNotifier {
 
   /// Rows one Shift + wheel notch moves a list (2 to 1000, 5 until chosen).
   int get wheelStep => session.wheelStep;
+
+  /// The step typed as [text], or null when it is not a number in the range.
+  static int? parseWheelStep(String text) {
+    final n = int.tryParse(text.trim());
+    return n != null && n >= Settings.wheelStepMin && n <= Settings.wheelStepMax ? n : null;
+  }
+
+  /// Save the step typed as [text]; one out of the range is not saved.
+  void typeWheelStep(String text) {
+    final n = parseWheelStep(text);
+    if (n != null) setWheelStep(n);
+  }
 
   void setWheelStep(int rows) {
     final next = rows.clamp(Settings.wheelStepMin, Settings.wheelStepMax);
