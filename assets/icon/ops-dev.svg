@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- Ops dev icon: the ops logo with a wrench over it, handle from the bottom-right corner, head
+       at the middle with its jaw open toward the upper left. A debug build shows this one so it
+       reads apart from a release console in the taskbar (Runner.rc, _DEBUG).
+       Only <polygon> elements: tool/icon.ps1 reads exactly these to build the .ico (make icon).
+       The dark outline (C.bg) is drawn first so the wrench reads over the green and blue. -->
+  <polygon points="20.50,2.10 43.50,2.10 52.70,11.30 43.50,20.50 38.90,15.90 25.10,15.90 20.50,20.50 20.50,43.50 11.30,52.70 6.70,48.10 6.70,15.90" fill="#5fbb46"/>
+  <polygon points="52.70,11.30 57.30,15.90 57.30,48.10 43.50,61.90 20.50,61.90 11.30,52.70 20.50,43.50 25.10,48.10 38.90,48.10 43.50,43.50 43.50,20.50" fill="#2f86d6"/>
+  <polygon points="43.50,2.10 57.30,15.90 43.50,15.90" fill="#6ac0f5"/>
+  <polygon points="18.84,31.71 30.29,43.16 43.16,30.29 31.71,18.84 25.98,24.57 32.06,30.65 30.65,32.06 24.57,25.98" fill="#0f1117"/>
+  <polygon points="36.52,29.73 68.33,61.48 61.48,68.33 29.73,36.52" fill="#0f1117"/>
+  <polygon points="21.10,31.71 30.29,40.90 40.90,30.29 31.71,21.10 28.17,24.64 33.83,30.29 30.29,33.83 24.64,28.17" fill="#e6e8ec"/>
+  <polygon points="36.09,31.57 66.50,61.97 61.97,66.50 31.57,36.09" fill="#e6e8ec"/>
+</svg>

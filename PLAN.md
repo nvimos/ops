@@ -1797,3 +1797,7 @@ _not strictly normative_
 - files
   - source: `assets/icon/ops.svg`, only `<polygon>`
   - `make icon` (`tool/icon.ps1`) renders 16, 24, 32, 48 and 256 px into `windows/runner/resources/app_icon.ico`
+  - a debug build gets its own look: `assets/icon/ops-dev.svg`, the same ring with a wrench laid
+    over it (handle from the bottom-right corner, head at the middle, jaw open to the upper left),
+    rendered into `app_icon_dev.ico`; `Runner.rc` picks it under `_DEBUG`, so `make dev`, `run` and
+    `live` show the wrench, while `build`, `single` and `release` keep the plain ring
