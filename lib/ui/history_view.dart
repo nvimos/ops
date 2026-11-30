@@ -227,6 +227,8 @@ class HistoryViewState extends State<HistoryView> {
   List<Widget> _headerActions() => [
     Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
     const SizedBox(width: 6),
+    ColumnsButton(columns: st.columns, onClose: focus.requestFocus),
+    const SizedBox(width: 2),
     ToggleAction(
       icon: Icons.account_tree_outlined,
       on: st.grouped,
@@ -250,9 +252,24 @@ class HistoryViewState extends State<HistoryView> {
     if (g == null) return st.loading ? const Center(child: Spinner()) : const Empty('Open the mode to load the history');
     if (g.rows.isEmpty) return Empty(st.hasFilter ? 'Nothing matches the filters (Esc clears them)' : 'No commits yet');
     if (st.grouped) {
-      return GroupedList(graph: g, items: st.groups, selected: st.selection, onTap: _tap, onFold: st.toggleFold, scroll: _listScroll);
+      return GroupedList(
+        graph: g,
+        items: st.groups,
+        selected: st.selection,
+        columns: st.columns,
+        onTap: _tap,
+        onFold: st.toggleFold,
+        scroll: _listScroll,
+      );
     }
-    return GraphList(graph: g, selected: st.selection, onTap: _tap, scroll: _listScroll, onEnd: st.loadMore);
+    return GraphList(
+      graph: g,
+      selected: st.selection,
+      columns: st.columns,
+      onTap: _tap,
+      scroll: _listScroll,
+      onEnd: st.loadMore,
+    );
   }
 
   Widget _detailPane() => ListenableBuilder(

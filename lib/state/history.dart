@@ -3,10 +3,12 @@ import 'package:flutter/foundation.dart';
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../timing/ui_timing.dart';
+import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
 import 'session.dart';
 
+export 'history_columns.dart';
 export 'history_graph.dart';
 export 'history_panes.dart';
 
@@ -104,6 +106,9 @@ class HistoryState extends ChangeNotifier {
 
   /// The divider and the detail's show / hide choice.
   late final panes = HistoryPanes(session.prefs);
+
+  /// The columns of the rows; a notifier of its own, so a toggle rebuilds only the visible rows.
+  late final columns = HistoryColumns(session.prefs);
 
   /// On a merge: show what the merge itself did (the combined diff) instead of everything it
   /// brought in. Back to off on the next commit.
@@ -474,6 +479,7 @@ class HistoryState extends ChangeNotifier {
     pane.dispose();
     combined.dispose();
     panes.dispose();
+    columns.dispose();
     super.dispose();
   }
 }

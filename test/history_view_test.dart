@@ -13,6 +13,7 @@ import 'package:nvimos_poc/timing/ui_timing.dart';
 import 'package:nvimos_poc/ui/diff_view.dart';
 import 'package:nvimos_poc/ui/history/commit_detail.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
+import 'package:nvimos_poc/ui/history/history_header.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -632,6 +633,185 @@ void main() {
         }
       });
     }
+  });
+
+  group('columns:', () {
+    final texts = {
+      HistoryColumn.subject: 'b two',
+      HistoryColumn.author: 'Mira',
+      HistoryColumn.hash: 'b2',
+      HistoryColumn.labels: 'PR-b',
+    };
+    Finder item(HistoryColumn c) => find.widgetWithText(CheckboxMenuButton, c.label);
+    CheckboxMenuButton button(WidgetTester t, HistoryColumn c) => t.widget(item(c));
+
+    /// The text of [column] in the row of b2, in the timeline or grouped.
+    Finder cell(Type list, HistoryColumn column) => find.descendant(
+      of: find.descendant(
+        of: find.byType(list),
+        matching: find.byWidgetPredicate((w) => w is GraphRowContent && w.row.commit.sha == 'b2'),
+      ),
+      matching: find.text(texts[column]!),
+    );
+    Finder lanes() => find.descendant(
+      of: find.byType(GraphList),
+      matching: find.byWidgetPredicate((w) => w is CustomPaint && w.painter is LanePainter),
+    );
+
+    Future<void> open(WidgetTester t) async {
+      await t.tap(find.byTooltip('Pick the columns of the graph'));
+      await t.pumpAndSettle();
+    }
+
+    Future<void> pick(WidgetTester t, HistoryColumn c) async {
+      await t.tap(item(c));
+      await t.pump(); // a menu button acts after the frame
+      await t.pump();
+      expect(t.takeException(), isNull);
+      expect(item(c), findsOneWidget, reason: 'the menu stays open');
+    }
+
+    testWidgets('each one off and on in the timeline, with the menu open and no git call', (t) async {
+      await mount(t);
+      final calls = backend.graphCalls.length;
+      final list = t.widget(find.byType(GraphList)), commit = t.widget(find.byType(CommitDetail));
+      final header = t.widget(find.byType(HistoryFilterBar));
+      await open(t);
+      for (final c in HistoryColumn.values) {
+        final shown = switch (c) {
+          HistoryColumn.lanes => lanes(),
+          HistoryColumn.date => find.byWidgetPredicate((w) => w is LayoutId && w.id == HistoryColumn.date),
+          _ => cell(GraphList, c),
+        };
+        expect(shown, findsWidgets, reason: c.name);
+        await pick(t, c);
+        expect(shown, findsNothing, reason: c.name);
+        expect(button(t, c).value, isFalse);
+        await pick(t, c);
+        expect(shown, findsWidgets, reason: c.name);
+      }
+      expect(backend.graphCalls, hasLength(calls));
+      expect(identical(t.widget(find.byType(GraphList)), list), isTrue);
+      expect(identical(t.widget(find.byType(CommitDetail)), commit), isTrue);
+      expect(identical(t.widget(find.byType(HistoryFilterBar)), header), isTrue);
+    });
+
+    testWidgets('each one off and on in the grouped view; lanes and labels change nothing there', (t) async {
+      await mount(t);
+      await key(t, LogicalKeyboardKey.keyC);
+      await open(t);
+      for (final c in texts.keys) {
+        expect(cell(GroupedList, c), findsWidgets, reason: c.name);
+        await pick(t, c);
+        expect(cell(GroupedList, c), c == HistoryColumn.labels ? findsWidgets : findsNothing, reason: c.name);
+        await pick(t, c);
+      }
+    });
+
+    testWidgets('the subject takes the room of a hidden column', (t) async {
+      await mount(t);
+      final subject = find.descendant(of: find.byType(GraphList), matching: find.text('main two'));
+      final left = t.getTopLeft(subject).dx, before = t.getSize(subject).width;
+      state.columns.toggle(HistoryColumn.author);
+      await t.pump();
+      expect(t.getSize(subject).width + t.getTopLeft(subject).dx, closeTo(before + left + 110, .01));
+    });
+
+    for (final last in HistoryColumn.values) {
+      testWidgets('the last one, ${last.name}, is checked and dimmed, and fits every width', (t) async {
+        await mount(t);
+        await open(t);
+        for (final c in HistoryColumn.values) {
+          if (c != last) await pick(t, c);
+        }
+        expect(state.columns.value, {last});
+        expect(button(t, last).value, isTrue);
+        expect(button(t, last).onChanged, isNull);
+        state.columns.toggle(last);
+        expect(state.columns.value, {last});
+        await expectTooltipsInSemantics(t);
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await t.pumpAndSettle();
+        for (final width in [1400.0, 700.0, 450.0, 287.0]) {
+          await t.binding.setSurfaceSize(Size(width, 800));
+          await t.pump();
+          await t.pump();
+          expect(t.takeException(), isNull);
+          if (texts.containsKey(last)) {
+            expect(t.getSize(cell(GraphList, last)).width, greaterThan(10), reason: '${last.name} at $width');
+          }
+        }
+        expect(state.columns.value, {last}); // a resize never changes the choice
+      });
+    }
+
+    testWidgets('the choice is restored, unknown names are dropped, and hiding all is forgotten', (t) async {
+      await mount(t);
+      state.columns
+        ..toggle(HistoryColumn.hash)
+        ..toggle(HistoryColumn.lanes);
+      expect(Prefs.load().strings(HistoryColumns.hiddenKey), ['lanes', 'hash']);
+      await mount(t);
+      expect(state.columns.value, {HistoryColumn.labels, HistoryColumn.subject, HistoryColumn.author, HistoryColumn.date});
+      expect(lanes(), findsNothing);
+      expect(cell(GraphList, HistoryColumn.hash), findsNothing);
+
+      Prefs.load().setStrings(HistoryColumns.hiddenKey, ['gone', 'hash']);
+      expect(HistoryColumns(Prefs.load()).value, HistoryColumn.values.toSet()..remove(HistoryColumn.hash));
+
+      Prefs.load().setStrings(HistoryColumns.hiddenKey, [for (final c in HistoryColumn.values) c.name]);
+      await mount(t);
+      expect(state.columns.value, HistoryColumn.values.toSet());
+      expect(Prefs.load().strings(HistoryColumns.hiddenKey), isEmpty);
+      expect(cell(GraphList, HistoryColumn.subject), findsOneWidget);
+    });
+
+    testWidgets('grouped with only lanes and labels on: the subject stands in, the choice stays', (t) async {
+      await mount(t);
+      for (final c in [HistoryColumn.subject, HistoryColumn.author, HistoryColumn.date, HistoryColumn.hash]) {
+        state.columns.toggle(c);
+      }
+      await key(t, LogicalKeyboardKey.keyC);
+      expect(cell(GroupedList, HistoryColumn.subject), findsOneWidget);
+      expect(cell(GroupedList, HistoryColumn.author), findsNothing);
+      expect(state.columns.value, {HistoryColumn.lanes, HistoryColumn.labels});
+      await key(t, LogicalKeyboardKey.keyC);
+      expect(cell(GraphList, HistoryColumn.subject), findsNothing);
+    });
+
+    testWidgets('a narrow pane drops a checked column, never brings an unchecked one back', (t) async {
+      await mount(t);
+      state.columns.toggle(HistoryColumn.date);
+      await t.binding.setSurfaceSize(const Size(700, 800));
+      await t.pump();
+      await t.pump();
+      expect(t.getSize(cell(GraphList, HistoryColumn.author)).width, 0);
+      expect(find.byWidgetPredicate((w) => w is LayoutId && w.id == HistoryColumn.date), findsNothing);
+      await open(t);
+      expect(button(t, HistoryColumn.author).value, isTrue);
+      expect(button(t, HistoryColumn.date).value, isFalse);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.binding.setSurfaceSize(const Size(1400, 800));
+      await t.pumpAndSettle();
+      expect(t.getSize(cell(GraphList, HistoryColumn.author)).width, 110);
+      expect(find.byWidgetPredicate((w) => w is LayoutId && w.id == HistoryColumn.date), findsNothing);
+    });
+
+    testWidgets('the open menu: tooltips, cursor; closing it gives the keys back to the list', (t) async {
+      final view = await mount(t);
+      await open(t);
+      await expectTooltipsInSemantics(t);
+      final cursor = button(t, HistoryColumn.author).style!.mouseCursor!;
+      expect(cursor.resolve({}), SystemMouseCursors.click);
+      expect(cursor.resolve({WidgetState.disabled}), SystemMouseCursors.basic);
+      await pick(t, HistoryColumn.author);
+      await t.tap(find.byTooltip('Pick the columns of the graph'));
+      await t.pumpAndSettle();
+      expect(item(HistoryColumn.author), findsNothing);
+      expect(view.focus.hasPrimaryFocus, isTrue);
+      await key(t, LogicalKeyboardKey.keyJ);
+      expect(state.selectedRow?.commit.sha, 'b1');
+    });
   });
 
   testWidgets('every tooltip has its own semantics node', (t) async {

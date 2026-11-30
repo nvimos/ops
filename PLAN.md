@@ -1511,9 +1511,20 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - subject, author, relative date, short hash
   - in a narrow pane a row gives way instead of overflowing
     - the lanes take at most 40 % of the row and draw closer together
-    - the author goes first, then the hash, then the date
+    - the author goes first, then the hash, then the date, but never the last column showing
     - the labels take at most half of what is left and are cut short (their tooltip has them in
       full); the subject gets the rest
+  - the columns menu (the button beside the range, 2026-11-30): lanes, labels, subject, author,
+    date and hash, each with a check mark; a click shows or hides one and the menu stays open
+    - at least one stays on: the last one showing is checked and dimmed
+    - kept for all repositories as the names of the hidden ones (`historyHiddenColumns`): a column
+      added later shows, an unknown name is dropped, a set that hides all of them is forgotten
+    - the choice and what fits are separate: a checked column may not fit in a narrow pane, an
+      unchecked one never comes back on its own, and a resize never changes the choice
+    - the subject takes the room of a hidden column; without subject and labels the other columns
+      follow the lanes
+    - the grouped view follows the choice, except for the lanes and the labels: it always has its
+      dot and labels; with only those two on, the subject is shown there and the choice stays
 - the line of work a commit came on: the default branch claims its first-parent line first, then
   each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
   the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
