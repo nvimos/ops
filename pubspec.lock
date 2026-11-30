@@ -247,6 +247,13 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.19.0"
+  ops_asciidoc:
+    dependency: "direct main"
+    description:
+      path: "packages/ops_asciidoc_on"
+      relative: true
+    source: path
+    version: "0.1.0"
   ops_html:
     dependency: "direct main"
     description:

@@ -41,7 +41,7 @@ class PreviewState extends ChangeNotifier {
     FileReader? read,
     FileSizer? size,
     this.adapters = previewAdapters,
-    this.renderable = const {DocKind.markdown, DocKind.html},
+    this.renderable = const {DocKind.markdown, DocKind.html, DocKind.asciidoc},
   })  : _read = read ?? readStart,
         _size = size ?? ((path) => File(path).length());
 
@@ -54,8 +54,8 @@ class PreviewState extends ChangeNotifier {
   /// The file types the pane knows, asked in order.
   final List<PreviewAdapter> adapters;
 
-  /// The document kinds this build can render (`make configure markdown=` / `html=`); a document
-  /// of another kind shows as its lines in both views.
+  /// The document kinds this build can render (`make configure markdown=` / `html=` / `asciidoc=`);
+  /// a document of another kind shows as its lines in both views.
   final Set<DocKind> renderable;
 
   /// Draw a PDF's pages (a Settings choice); off shows a sentence and Open.

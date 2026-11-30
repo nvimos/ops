@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../backend/models.dart';
+import '../local/dead_rules.dart';
 import '../local/ignore_edits.dart';
 import 'add_ignore.dart';
 
@@ -27,7 +28,8 @@ typedef IgnoreUndo = Future<IgnoreEdit> Function();
 ///
 /// The files are read once when the panes open (one `loadIgnorePanes` call, then the untracked ones
 /// when they arrive), and again only when the status lists a different `.gitignore` path or after
-/// the app's own write. Moving the cursor reads nothing; picking another file reads only that file.
+/// the app's own write. Moving the cursor reads nothing; picking another file reads only that file,
+/// with the `.gitignore` files above it and the `.git/info/exclude`, which the dead-rule check needs.
 /// While hidden nothing is read: the pane marks itself stale and loads when shown again.
 class IgnorePaneState extends ChangeNotifier {
   IgnorePaneState(this._add) {
@@ -42,6 +44,7 @@ class IgnorePaneState extends ChangeNotifier {
   IgnoreFileRef? _selected;
   String _text = '';
   List<String> _lines = const [];
+  List<String?> _dead = const [];
   int _lineCursor = 0; // 1-based, 0 when the file is empty
   String? error;
   bool loading = false;
@@ -73,6 +76,10 @@ class IgnorePaneState extends ChangeNotifier {
   /// The selected file's text and its lines, as they are (comments and blanks too).
   String get text => _text;
   List<String> get lines => _lines;
+
+  /// Why each line can never have an effect, or null; index 0 is line 1 (see [DeadRules]).
+  List<String?> get deadLines => _dead;
+  String? deadReason(int line) => line >= 1 && line <= _dead.length ? _dead[line - 1] : null;
 
   /// The line cursor, 1-based; 0 when the file is empty.
   int get lineCursor => _lineCursor;
@@ -155,11 +162,20 @@ class IgnorePaneState extends ChangeNotifier {
     try {
       final snap = await b.loadIgnorePanes(selected: _selected);
       if (gen != _gen || _disposed) return;
+      // Hidden while the call was out: show nothing and stay stale until the pane is shown again.
+      if (!_visible) {
+        _stale = true;
+        loading = false;
+        return;
+      }
       loads++;
       _files = _sort(_merge(snap.files, _selected));
       _selected = _choose(snap.selected);
       final inOneCall = snap.text != null && snap.selected != null && _same(snap.selected, _selected);
-      if (inOneCall) _setText(snap.text!);
+      if (inOneCall) {
+        final shown = await _show(_selected!, snap.text!, gen);
+        if (!shown || gen != _gen || _disposed) return;
+      }
       _seenStatus = _statusIgnores();
       loading = false;
       notifyListeners();
@@ -206,6 +222,7 @@ class IgnorePaneState extends ChangeNotifier {
     _selected = file;
     _text = '';
     _lines = const [];
+    _dead = const [];
     _lineCursor = 0;
     loading = false;
     notifyListeners();
@@ -246,13 +263,81 @@ class IgnorePaneState extends ChangeNotifier {
       final text = await b.readIgnoreFile(file);
       if (gen != _gen || _disposed) return;
       reads++;
-      _setText(text);
+      if (!await _show(file, text, gen)) return;
       notifyListeners();
     } catch (e) {
       if (gen != _gen || _disposed) return;
       error = '$e';
       notifyListeners();
     }
+  }
+
+  /// Shows [text] as [file]'s text and marks the lines that can never have an effect. The rules
+  /// above it come from the `.git/info/exclude` and the `.gitignore` files that hold its folder; a
+  /// file of those that cannot be read means no marks, because the check could not prove them.
+  /// False when a later read took over.
+  Future<bool> _show(IgnoreFileRef file, String text, int gen) async {
+    final rules = await _rulesAbove(file, gen);
+    if (rules == null) return false;
+    if (!_same(_selected, file)) return true;
+    _setText(text);
+    _dead = rules.complete ? DeadRules.analyse(dir: _dirOf(file), lines: _lines, above: rules.files) : const [];
+    return true;
+  }
+
+  /// The ignore files above [file], in the order git reads them: the repository's own exclude file
+  /// first, then the `.gitignore` files from the root down. Null when a later read took over;
+  /// `complete` is false when one of them could not be read.
+  Future<({List<IgnoreRuleFile> files, bool complete})?> _rulesAbove(IgnoreFileRef file, int gen) async {
+    final b = _add.session.backend;
+    if (b == null || file.exclude) return (files: const <IgnoreRuleFile>[], complete: true);
+    var complete = true;
+    final exclude = await _readQuietly(const IgnoreFileRef.exclude());
+    if (gen != _gen || _disposed) return null;
+    if (exclude == null) complete = false;
+    final above = <IgnoreRuleFile>[IgnoreRuleFile(dir: '', lines: _splitLines(exclude ?? ''))];
+    for (final other in _aboveFiles(file)) {
+      final text = await _readQuietly(other);
+      if (gen != _gen || _disposed) return null;
+      if (text == null) complete = false;
+      above.add(IgnoreRuleFile(dir: _dirOf(other), lines: _splitLines(text ?? '')));
+    }
+    return (files: above, complete: complete);
+  }
+
+  /// A file the dead-rule check needs, read without failing the pane. Null when it cannot be read. A
+  /// file that does not exist is empty, not a failure.
+  Future<String?> _readQuietly(IgnoreFileRef file) async {
+    final b = _add.session.backend;
+    if (b == null) return '';
+    try {
+      final text = await b.readIgnoreFile(file);
+      reads++;
+      return text;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The `.gitignore` files that hold [file]'s folder, outermost first.
+  List<IgnoreFileRef> _aboveFiles(IgnoreFileRef file) {
+    final dir = _dirOf(file);
+    final above = [
+      for (final other in _files)
+        if (!other.exclude && other.path != file.path && _holds(_dirOf(other), dir)) other,
+    ];
+    above.sort((a, b) => _dirOf(a).length.compareTo(_dirOf(b).length));
+    return above;
+  }
+
+  /// [above] is the root or a folder of [dir].
+  static bool _holds(String above, String dir) => above.isEmpty || dir.startsWith('$above/');
+
+  /// The repo-relative folder a `.gitignore` sits in; `''` for the project one.
+  static String _dirOf(IgnoreFileRef file) {
+    if (file.path == '.gitignore') return '';
+    const suffix = '/.gitignore';
+    return file.path.endsWith(suffix) ? file.path.substring(0, file.path.length - suffix.length) : file.path;
   }
 
   void _setText(String text) {
@@ -396,8 +481,10 @@ class IgnorePaneState extends ChangeNotifier {
     if (b == null) return _text;
     final text = await b.readIgnoreFile(file);
     reads++;
-    if (_same(_selected, file)) _setText(text);
-    notifyListeners();
+    if (_same(_selected, file)) {
+      await _show(file, text, _gen);
+      notifyListeners();
+    }
     return text;
   }
 

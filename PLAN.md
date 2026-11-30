@@ -396,7 +396,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     `LocalBackend` implements the ignore-file API by translating repo-relative refs under its root
     and delegating to `Repo`; `Repo` keeps the file reads/writes and `git ls-files` discovery
   - `ignore_rules.dart`, `ignore_edits.dart`: pure ignore-rule building and line logic (Dirname,
-    Flip, the line a write landed on, the rows a write moved), unit-tested on their own
+    Flip, the line a write landed on, the rows a write moved), unit-tested on their own;
+    `dead_rules.dart` is the dead-line check over a file and the rules above it
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
   - `shell_launcher.dart`: the one door to the system's shell (`ShellLauncher`, a fake in tests):
@@ -1570,6 +1571,14 @@ keyboard J/K/Enter/Esc/C and /.
     requests (a web picture shows its alt text). The same switch, the same links (an HTML page opens
     in the preview, an in-page anchor does nothing). `make configure html=off` builds without it
     (`packages/ops_html_off`, `flutter_widget_from_html_core` in `ops_html_on`)
+  - an AsciiDoc file (`.adoc`, `.asciidoc`) is drawn the same way, over the same switch and links:
+    the common subset is converted to HTML in Dart (`packages/ops_asciidoc_on`) and drawn by the
+    HTML renderer, so sections, lists, tables, source/example/quote/sidebar blocks, the five
+    admonitions, pictures and the inline marks look right. An `xref:` or `<<file.adoc,text>>` to
+    another file opens in the preview, an anchor in the same file does nothing, `link:` and a bare
+    web address go to the browser; `include::` is not followed (it reads another file) and says so.
+    `make configure asciidoc=off` builds without it (`packages/ops_asciidoc_off`) and the preview
+    shows AsciiDoc as text without the switch
   - neither view reads while the switch hides it: they mark themselves stale and load when shown
 - both modes sit on one status store and one action queue (`Session.store`, `Session.actions`), so
   an action in one shows in the other; each keeps only its cursor, selection and filter
@@ -1616,7 +1625,13 @@ keyboard J/K/Enter/Esc/C and /.
     for a root file)
   - the files are read once on open (one `loadIgnorePanes`, then `untrackedIgnoreFiles`); again only
     when the status lists a changed `.gitignore` path or after the app's own write; picking another
-    file reads only that file; a cursor move reads nothing
+    file reads that file, the `.gitignore` files above it and `.git/info/exclude` (the dead-rule
+    check); a cursor move reads nothing
+  - a line that can never have an effect is struck through and muted, and its tooltip says why: a
+    negation under a folder an exclusion covers (git never looks inside it), a negation with nothing
+    above it to re-include, or a line repeated with no rule between the two that could change what
+    it does; decided from the rules alone, in `local/dead_rules.dart`, and a shape the check cannot
+    decide is left alone rather than marked wrongly
   - a project without any `.gitignore` says "No .gitignore files" and offers Create project
     `.gitignore`
 - ignore-file I/O goes through `RepoBackend` with repo-relative names (`IgnoreFileRef`), so a

@@ -16,7 +16,7 @@ function Invoke-Native([string]$File, [string[]]$Arguments) {
 }
 
 try {
-  & "$PSScriptRoot/configure.ps1" -Pdf on -Markdown on -Html on -Flutter $Flutter
+  & "$PSScriptRoot/configure.ps1" -Pdf on -Markdown on -Html on -AsciiDoc on -Flutter $Flutter
   Invoke-Native $Flutter @('build', 'windows', '--release')
   # A hashtable: splatting an array would pass '-Zip' as a value, not as the switch.
   $dist = @{ Single = $true; Zip = $Mode -eq 'release' }
