@@ -67,9 +67,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: backend plugin
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: nvimos/relay
           path: relay
@@ -107,7 +107,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -126,7 +126,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -158,7 +158,7 @@ jobs:
           ) -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
           if (-not $console) { throw 'enigmavbconsole.exe not found after winget install' }
           pwsh -NoProfile -File tool/dist.ps1 -Zip -Single -Evb "$console" -Version "$env:VERSION"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release
           path: |
@@ -170,7 +170,7 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release
           path: dist

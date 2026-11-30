@@ -12,9 +12,9 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: backend plugin
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: nvimos/relay
           path: relay
@@ -52,7 +52,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
