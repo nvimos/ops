@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'detail_parts.dart';
 import 'icons.dart';
 import 'milestone_menu.dart';
+import 'pull_request_button.dart';
 import 'rich.dart';
 
 /// What the detail panels can ask the Tasks view to do.
@@ -32,7 +33,9 @@ abstract class TaskActions {
   /// A new milestone, as a Backlog.md milestone file (picked as "New milestone…").
   void createMilestone(String name, DateTime? due);
   Future<void> toggleCheck(String path, Check c, {bool cycle = false});
-  Future<void> review(Task t, String branch);
+
+  /// Open the review of [branch]; [t] null: for a proposal without a task.
+  Future<void> review(Task? t, String branch);
   Future<void> linkBranch(Task t, String? branch);
 }
 
@@ -139,7 +142,7 @@ class _TaskProps extends StatelessWidget {
           if (change != null)
             Prop('Change', LinkChip(icon: Icons.description_outlined, label: change.title, onTap: () => actions.openChange(change))),
           if (t.dependencies.isNotEmpty) Prop('Blocked by', _dependencies()),
-          Prop('Branch', _BranchProp(task: t, ws: ws, actions: actions)),
+          Prop('Branch', _branch()),
           if (t.created.isNotEmpty) Prop('Created', Text(t.created, style: T.small)),
           Prop('File', LinkText(
               t.path,
@@ -148,6 +151,21 @@ class _TaskProps extends StatelessWidget {
             )),
         ],
       ),
+    );
+  }
+
+  /// The linked branch, and under it (the row is full) the Pull request button when there is a
+  /// branch to review, linked or only named by its commits.
+  Widget _branch() {
+    final branches = ws.reviewBranches(task);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 6,
+      children: [
+        _BranchProp(task: task, ws: ws, actions: actions),
+        if (branches.isNotEmpty)
+          PullRequestButton(branches: branches, onPick: (b) => actions.review(task, b)),
+      ],
     );
   }
 
@@ -195,7 +213,10 @@ class _BranchProp extends StatelessWidget {
             child: LinkChip(icon: Icons.call_split, label: branch, onTap: () => actions.review(task, branch)),
           ),
         ),
-        if (ahead > 0) Text('  $ahead commit${ahead == 1 ? '' : 's'} ahead', style: T.tiny),
+        if (ahead > 0)
+          Flexible(
+            child: Text('  $ahead commit${ahead == 1 ? '' : 's'} ahead', style: T.tiny, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
         if (ws.links[task.id] == branch) _UnlinkButton(onTap: () => actions.linkBranch(task, null)),
         const SizedBox(width: 8),
         SmallButton('Review', icon: Icons.merge_type, primary: true, onPressed: () => actions.review(task, branch)),

@@ -44,7 +44,7 @@ class TasksView extends StatefulWidget {
   final VoidCallback? onRail;
 
   final Workspace ws;
-  final void Function(Task task, String branch)? onReview;
+  final void Function(Task? task, String branch)? onReview;
 
   @override
   State<TasksView> createState() => TasksViewState();
@@ -360,6 +360,9 @@ class TasksViewState extends State<TasksView> implements TaskActions {
   @override
   void openChange(Change c) => browser.select(ChangeKey(c.dir));
 
+  /// The proposal in folder [dir] (a jump from another mode, which records the way back).
+  void openChangeDir(String dir) => browser.select(ChangeKey(dir));
+
   @override
   void close() => browser.close();
 
@@ -405,7 +408,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       _snack(await ws.toggleCheck(path, c, cycle: cycle));
 
   @override
-  Future<void> review(Task t, String branch) async => widget.onReview?.call(t, branch);
+  Future<void> review(Task? t, String branch) async => widget.onReview?.call(t, branch);
 
   @override
   Future<void> linkBranch(Task t, String? branch) async {
@@ -706,7 +709,8 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     _ => const Empty('Gone: the file moved or was deleted.'),
   };
 
-  Change? _change(ChangeKey k) => ws.changes.where((c) => c.dir == k.dir).firstOrNull;
+  /// Over every project's, as a task is looked up: a commit's mark may name one the filter hides.
+  Change? _change(ChangeKey k) => ws.allChanges.where((c) => c.dir == k.dir).firstOrNull;
 
   Widget _specDetail(SpecKey k) {
     final sp = ws.specs.where((x) => x.capability == k.capability).firstOrNull;

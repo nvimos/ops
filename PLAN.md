@@ -253,7 +253,9 @@ Back
 - What records a place:
   - a task link: a `TASK-n` in a description, a note or a check, a dependency chip, the task under
     a change or spec. Back reopens the task the link came from (its detail stays open)
-  - a review: opening a task's branch in Pull request. Back returns to Tasks with that task selected
+  - a review: opening a task's or proposal's branch in Pull request. Back returns to Tasks with it
+    selected
+  - a task or proposal id in a review (the commit marks). Back returns to Pull request
   - opening a project (the Active Directory's first mode)
   - the automatic open on connect counts as opening a project: back returns to the start mode
     (Pull request). Kept deliberately; the proposal in `nvimos-meta` has the longer argument
@@ -1062,6 +1064,14 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   - one row per commit: short sha in faint mono, then the subject, cut off with an ellipsis
     - this text is selectable
   - hovering a row shows short sha, author and age ("3h ago", "2d ago")
+  - the commit marks (OpenSpec change `ops-pr-task-jump`, `state/review_marks.dart`)
+    - a row under the view bar, "Commits name", has every task and proposal id the commits of
+      `base..head` name, the newest commit's first; without any there is no row
+    - a commit's row ends with its own ids, smaller, in at most 130 px; long ids are cut short
+    - a click opens the task or proposal in Tasks (also one the project filter hides); Back returns
+    - an id this repository does not have is plain text
+    - the banner of a review opened from a task stays, also when the commits name another task
+    - a relay whose `git.log` has no `message` shows none
   - at most 6 items/rows tall, scrolls beyond that
     - if the file list and commits are competing for vertical space the list of commits only shows 3 items and remains scrollable
   - clicking a row narrows the file tree and the diff to that one commit;
@@ -1285,6 +1295,13 @@ keyboard J/K/Enter/Esc/C and /.
     5000 commits; only when a branch tip moved, beside the load, not in it (`tasks.marks`)
   - a message is parsed once; a planning change, an index change or a selection reads nothing
   - a relay without `git.branch_messages` gives no marks: the hand link and the name rule work
+- The Pull request button on a task and on a proposal (OpenSpec change `ops-pr-task-jump`) opens
+  the review of its branch against the default branch; Back returns to the item
+  - a task: the branch linked by hand, else every branch whose commits name it, else the name rule's
+  - a proposal: its task's hand link, else the branches whose commits name the proposal, then its
+    task's; without a task, those, else the branch with its id in the name
+  - one branch opens at once, several are a menu in that order, none means no button
+  - Review stays beside the linked branch; a proposal without a task is reviewed without the banner
 - Changes and tasks: a change starts on its own, not from a task
   - a new change's proposal names no task; its Status line is just `Status: To Do`
   - a change can spawn tasks, and each names its change (`Change:`); the link goes from task to change

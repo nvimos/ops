@@ -8,6 +8,7 @@ import '../widgets.dart';
 import 'detail_parts.dart';
 import 'icons.dart';
 import 'milestone_menu.dart';
+import 'pull_request_button.dart';
 import 'rich.dart';
 import 'task_detail.dart';
 
@@ -76,6 +77,8 @@ class _ChangeDetailState extends State<ChangeDetail> {
 
   void _setMilestone(String name) => widget.actions.setChangeMilestone(c, name);
 
+  void _review(String branch) => widget.actions.review(widget.ws.taskFor(c), branch);
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -88,6 +91,7 @@ class _ChangeDetailState extends State<ChangeDetail> {
         ws: widget.ws,
         onMilestone: _setMilestone,
         onCreateMilestone: widget.actions.createMilestone,
+        onReview: _review,
       ),
       _TabBar(tabs: ChangeTab.values.where((t) => t.shownFor(c)).toList(), selected: _tab, onSelect: _select),
       Expanded(child: _raw ? _RawView(_tab.docOf(c)) : _body()),
@@ -122,9 +126,11 @@ class _ChangeProps extends StatelessWidget {
     required this.ws,
     required this.onMilestone,
     required this.onCreateMilestone,
+    required this.onReview,
   });
 
   final MilestoneCreate onCreateMilestone;
+  final ValueChanged<String> onReview;
 
   final Change change;
   final Task? task;
@@ -142,7 +148,7 @@ class _ChangeProps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = change, t = task, checks = c.allChecks;
+    final c = change, t = task, checks = c.allChecks, branches = ws.changeReviewBranches(c);
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 2, 20, 8),
       child: Column(
@@ -151,6 +157,7 @@ class _ChangeProps extends StatelessWidget {
           Prop('Status', Text(c.status, style: T.body)),
           Prop('Milestone', _milestone()),
           if (t != null) Prop('Task', LinkChip(icon: Icons.task_alt, label: '${t.id}  ${t.title}', onTap: () => onTask(t.id))),
+          if (branches.isNotEmpty) Prop('Branch', PullRequestButton(branches: branches, onPick: onReview)),
           if (c.archiveDate != null) Prop('Archived', Text(fmtDate(c.archiveDate!), style: T.small)),
           if (checks.isNotEmpty) Prop('Progress', Progress(checks.where((x) => x.done).length, checks.length, width: 120)),
           Prop('Folder', Text(c.dir, style: T.small, overflow: TextOverflow.ellipsis)),

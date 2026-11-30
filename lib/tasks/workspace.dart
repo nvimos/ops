@@ -837,6 +837,28 @@ class Workspace extends ChangeNotifier {
     return marked.isEmpty || marked.contains(named) ? named : null;
   }
 
+  /// The branches the Pull request button of a task offers: the one linked by hand, else every
+  /// one whose commits name the task, else the one the name rule finds.
+  List<String> reviewBranches(Task t) {
+    final manual = _linked(t);
+    if (manual != null) return [manual];
+    final marked = marks.task(t.id).where(_hasBranch).toList();
+    return marked.isEmpty ? [?_namedAfter(t)] : marked;
+  }
+
+  /// The same for a proposal: its task's hand link, else the branches whose commits name the
+  /// proposal, then its task's. Without a task: those, else the branch with its id in the name.
+  List<String> changeReviewBranches(Change c) {
+    final t = taskFor(c);
+    final manual = t == null ? null : _linked(t);
+    if (manual != null) return [manual];
+    final marked = marks.proposal(c.id).where(_hasBranch);
+    if (t != null) return {...marked, ...reviewBranches(t)}.toList();
+    if (marked.isNotEmpty) return marked.toList();
+    final id = c.id.toLowerCase(), base = defaultBranch;
+    return [?branches?.list.where((b) => b.name != base && b.name.toLowerCase().contains(id)).firstOrNull?.name];
+  }
+
   /// The name rule: the task's id (task-17, task_17) or its change's id in the branch name.
   String? _namedAfter(Task t) {
     final list = branches?.list ?? [];

@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import '../backend/models.dart';
 import '../state/picker_focus.dart';
 import '../state/pr.dart';
+import '../state/review_marks.dart';
 import '../state/session.dart';
+import '../tasks/commit_marks.dart';
 import '../tasks/model.dart';
 import '../tasks/workspace.dart';
 import 'conflict_view.dart';
@@ -13,6 +15,7 @@ import 'diff_view.dart';
 import 'error_view.dart';
 import 'file_tree.dart';
 import 'list_pair_view.dart';
+import 'mark_chip.dart';
 import 'merge_dialogs.dart';
 import 'resizable_pane.dart';
 import 'reveal.dart';
@@ -27,7 +30,15 @@ import 'widgets.dart';
 ///
 /// Page: owns the event handlers; [PrState] does the work, the parts below only show it.
 class PrView extends StatefulWidget {
-  const PrView({super.key, this.state, this.reviewing, this.workspace, this.onStopReview, this.onOpenTask});
+  const PrView({
+    super.key,
+    this.state,
+    this.reviewing,
+    this.workspace,
+    this.onStopReview,
+    this.onOpenTask,
+    this.onOpenChange,
+  });
 
   /// Shared state (the Tasks mode opens a review for a branch); created here when null.
   final PrState? state;
@@ -38,6 +49,9 @@ class PrView extends StatefulWidget {
   final VoidCallback? onStopReview;
   final void Function(String id)? onOpenTask;
 
+  /// Opens the proposal in a folder (`openspec/changes/<id>`).
+  final void Function(String dir)? onOpenChange;
+
   @override
   State<PrView> createState() => _PrViewState();
 }
@@ -46,14 +60,39 @@ class _PrViewState extends State<PrView> {
   PrState? _own;
   PrState get _pr => widget.state ?? _own!;
 
+  /// The tasks and proposals the commits name; made again for another state or workspace.
+  ReviewMarks? _marks;
+  ReviewLinks get _links => (marks: _marks!, onOpen: _openMark);
+
+  void _followMarks() {
+    if (_marks?.pr == _pr && _marks?.workspace == widget.workspace) return;
+    _marks?.dispose();
+    _marks = ReviewMarks(_pr, widget.workspace);
+  }
+
+  void _openMark(MarkRef m) {
+    final target = m.target;
+    if (target == null) return;
+    m.kind == MarkKind.task ? widget.onOpenTask?.call(target) : widget.onOpenChange?.call(target);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (widget.state == null) _own ??= PrState(SessionScope.read(context));
+    _followMarks();
+  }
+
+  @override
+  void didUpdateWidget(PrView old) {
+    super.didUpdateWidget(old);
+    if (widget.state == null) _own ??= PrState(SessionScope.read(context));
+    _followMarks();
   }
 
   @override
   void dispose() {
+    _marks?.dispose();
     _own?.dispose();
     super.dispose();
   }
@@ -75,6 +114,7 @@ class _PrViewState extends State<PrView> {
           children: [
             if (t != null) _ReviewBanner(task: t, onOpenTask: widget.onOpenTask, onDone: widget.onStopReview),
             ViewBar(layout: _pr.layout, mergeOpen: _pr.conflicts.current != null, onLayout: _pr.setLayout),
+            MarksHeader(links: _links),
             Expanded(child: _columns(t)),
           ],
         );
@@ -110,7 +150,7 @@ class _PrViewState extends State<PrView> {
 
   Widget _columns(Task? t) => Row(
     children: [
-      ResizablePane(autoWidth: _autoWidth(), minWidth: _minSidebar, child: _Sidebar(pr: _pr)),
+      ResizablePane(autoWidth: _autoWidth(), minWidth: _minSidebar, child: _Sidebar(pr: _pr, links: _links)),
       Expanded(child: _PrMain(pr: _pr, onLine: _pr.session.hasEditor ? _jump : null)),
       if (t != null && widget.workspace != null) ...[
         const VerticalDivider(width: 1),
@@ -194,9 +234,10 @@ class _ReviewBanner extends StatelessWidget {
 
 /// The left pane: pickers on top, then the files and commits lists.
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.pr});
+  const _Sidebar({required this.pr, required this.links});
 
   final PrState pr;
+  final ReviewLinks links;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -204,7 +245,7 @@ class _Sidebar extends StatelessWidget {
     children: [
       PrPickers(pr: pr),
       const Divider(height: 1),
-      Expanded(child: _Lists(pr: pr)),
+      Expanded(child: _Lists(pr: pr, links: links)),
     ],
   );
 }
@@ -322,9 +363,10 @@ List<ListSize> leftPaneSizes(PrState pr) {
 
 /// FILES CHANGED above COMMITS, each foldable, one of them with the most room.
 class _Lists extends StatelessWidget {
-  const _Lists({required this.pr});
+  const _Lists({required this.pr, required this.links});
 
   final PrState pr;
+  final ReviewLinks links;
 
   @override
   Widget build(BuildContext context) => ListPairColumn(
@@ -332,7 +374,7 @@ class _Lists extends StatelessWidget {
     sizes: leftPaneSizes(pr),
     banner: pr.narrowed == null ? null : _NarrowBanner(commit: pr.narrowed!, onAll: pr.showAllCommits),
     headers: [_FilesHeader(pr: pr), _CommitsHeader(pr: pr)],
-    lists: [_Files(pr: pr), _CommitList(pr: pr)],
+    lists: [_Files(pr: pr), _CommitList(pr: pr, links: links)],
   );
 }
 
@@ -472,9 +514,10 @@ class _ConflictGroup extends StatelessWidget {
 }
 
 class _CommitList extends StatefulWidget {
-  const _CommitList({required this.pr});
+  const _CommitList({required this.pr, required this.links});
 
   final PrState pr;
+  final ReviewLinks links;
 
   @override
   State<_CommitList> createState() => _CommitListState();
@@ -517,6 +560,7 @@ class _CommitListState extends State<_CommitList> {
           commit: c,
           selected: cursor || c.sha == pr.narrowed?.sha,
           onTap: () => pr.clickCommit(i),
+          marks: CommitMarkChips(sha: c.sha, links: widget.links),
         );
       },
     );
@@ -550,10 +594,11 @@ class _NarrowBanner extends StatelessWidget {
   );
 }
 
-/// Short sha and subject; the tooltip adds author and age.
+/// Short sha and subject, then the ids the commit names; the tooltip adds author and age.
 class CommitRow extends StatelessWidget {
-  const CommitRow({super.key, required this.commit, required this.selected, required this.onTap});
+  const CommitRow({super.key, required this.commit, required this.selected, required this.onTap, this.marks});
 
+  final Widget? marks;
   final Commit commit;
   final bool selected;
   final VoidCallback onTap;
@@ -570,6 +615,7 @@ class CommitRow extends StatelessWidget {
           Text(commit.short, style: const TextStyle(fontSize: 11, fontFamily: mono, color: C.faint)),
           const SizedBox(width: 8),
           Expanded(child: Text(commit.subject, style: T.small, overflow: TextOverflow.ellipsis, maxLines: 1)),
+          ?marks,
         ],
       ),
     ),
