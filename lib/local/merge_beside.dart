@@ -149,12 +149,14 @@ class LocalMerge {
       await _run(['read-tree', '-m', '-u', old, commit]);
       String? stash;
       if (dirty.isNotEmpty && how == MergeHow.stash) {
-        // --index refuses a stash that clashes; without it the files get markers and it stays
         if (await _ok(['stash', 'apply', '-q', '--index'])) {
           await _run(['stash', 'drop', '-q']);
           stash = 'dropped';
         } else {
-          await _run(['stash', 'apply', '-q'], ok: {0, 1});
+          // A clash in the staged part touches nothing: apply again without --index. A clash in the
+          // files has left the markers already, and git refuses to apply onto an unmerged index
+          // ("could not write index", exit 128 since git 2.5x, 1 before).
+          if ((await unmerged(root)).isEmpty) await _run(['stash', 'apply', '-q'], ok: {0, 1});
           stash = 'kept';
         }
       }
