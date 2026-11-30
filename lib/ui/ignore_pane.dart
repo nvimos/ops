@@ -334,6 +334,7 @@ class _LinesState extends State<_Lines> {
               itemCount: state.lines.length,
               itemBuilder: (context, i) => _LineTile(
                 text: state.lines[i],
+                dead: state.deadReason(i + 1),
                 cursor: i + 1 == state.lineCursor,
                 onTap: () {
                   widget.linesFocus.requestFocus();
@@ -408,9 +409,11 @@ class _LinesState extends State<_Lines> {
 enum _LineMenu { delete, dirname, flip, open }
 
 /// One line of the file: its text, the cursor tint, the hover buttons, and the right-click menu.
+/// A line that can never have an effect is struck through and muted; its tooltip says why.
 class _LineTile extends StatelessWidget {
   const _LineTile({
     required this.text,
+    required this.dead,
     required this.cursor,
     required this.onTap,
     required this.onMenu,
@@ -420,6 +423,9 @@ class _LineTile extends StatelessWidget {
   });
 
   final String text;
+
+  /// Why this line can never have an effect, or null (from the dead-rule check).
+  final String? dead;
   final bool cursor;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
@@ -437,10 +443,35 @@ class _LineTile extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 10),
     child: Row(
       children: [
-        Expanded(child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: T.code)),
+        Expanded(child: _text()),
         _Buttons(onDelete: onDelete, onDirname: onDirname, dirnameTip: dirnameTip),
       ],
     ),
+  );
+
+  /// The line itself; a dead one gets its own semantics node so the tooltip's bubble does not merge
+  /// into the row's (the accessibility bridge rejects an orphan bubble).
+  Widget _text() {
+    final child = _LineText(text, dead != null);
+    final reason = dead;
+    if (reason == null) return child;
+    return Semantics(container: true, child: Tooltip(message: reason, child: child));
+  }
+}
+
+/// A line's text: plain, or struck through and muted when it can never have an effect.
+class _LineText extends StatelessWidget {
+  const _LineText(this.text, this.dead);
+
+  final String text;
+  final bool dead;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: dead ? T.code.copyWith(color: C.muted, decoration: TextDecoration.lineThrough) : T.code,
   );
 }
 

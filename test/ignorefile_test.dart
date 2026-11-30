@@ -132,6 +132,46 @@ void main() {
     expect(pane.governing, contains('.gitignore'), reason: 'the project file governs every folder');
   });
 
+  test('the lines that can never have an effect are marked, with the reason', () async {
+    final (_, add, repo) = await localRepo();
+    await File('${repo.path}/.gitignore').writeAsString('/build/\n/build/\n!/build/keep.txt\n!/x.log\n');
+    final pane = await openPane(add);
+    expect(pane.deadLines, hasLength(4));
+    expect(pane.deadReason(1), isNull);
+    expect(pane.deadReason(2), 'the same rule is on line 1');
+    expect(pane.deadReason(3), 'git never looks inside build/, so this cannot re-include anything');
+    expect(pane.deadReason(4), 'nothing above excludes this');
+  });
+
+  test('the rules above count: a folder excluded in the project file marks a nested negation', () async {
+    final (_, add, repo) = await localRepo();
+    await File('${repo.path}/.gitignore').writeAsString('build/\n');
+    await File('${repo.path}/src/.gitignore').writeAsString('!build/keep.txt\n*.tmp\n');
+    await git(repo, ['add', '.gitignore', 'src/.gitignore']);
+    final pane = await openPane(add);
+    await until(() => pane.files.length >= 2);
+    await pane.pick(nested);
+    expect(pane.deadReason(1), 'git never looks inside build/, so this cannot re-include anything');
+    expect(pane.deadReason(2), isNull);
+  });
+
+  test('a Flip that leaves nothing to re-include is marked, and flipping it back clears the mark', () async {
+    final (_, add, repo) = await localRepo();
+    await File('${repo.path}/.gitignore').writeAsString('*.log\n');
+    final pane = await openPane(add);
+    expect(pane.deadReason(1), isNull);
+
+    final flip = await pane.flipLine(1);
+    expect(flip.ok, isTrue, reason: flip.refusal);
+    expect(pane.lines, ['!*.log']);
+    expect(pane.deadReason(1), 'nothing above excludes this');
+
+    final back = await pane.flipLine(1);
+    expect(back.ok, isTrue, reason: back.refusal);
+    expect(pane.lines, ['*.log']);
+    expect(pane.deadReason(1), isNull);
+  });
+
   test('a write selects its file and centres the first new rule; a duplicate does not scroll', () async {
     final (_, add, repo) = await localRepo();
     await File('${repo.path}/.gitignore').writeAsString('/x\n');
@@ -413,5 +453,39 @@ void main() {
     await t.pump();
     expect(find.byTooltip('Delete this line'), findsOneWidget);
     expect(find.byTooltip('no folder above this rule'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('a dead line is struck through, and its tooltip says why', (t) async {
+    final pane = (await t.runAsync(() async {
+      final (_, add, repo) = await localRepo();
+      await File('${repo.path}/.gitignore').writeAsString('build/\n!build/keep.txt\n');
+      final pane = IgnorePaneState(add);
+      addTearDown(pane.dispose);
+      await until(() => !pane.loading && pane.selected != null && pane.lines.length == 2);
+      await until(() => pane.deadReason(2) != null);
+      return pane;
+    }))!;
+    final filesFocus = FocusNode(debugLabel: 'ignore files');
+    final linesFocus = FocusNode(debugLabel: 'ignore lines');
+    addTearDown(filesFocus.dispose);
+    addTearDown(linesFocus.dispose);
+    await t.binding.setSurfaceSize(const Size(900, 500));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: SizedBox(width: 360, height: 400, child: IgnorePane(state: pane, filesFocus: filesFocus, linesFocus: linesFocus)),
+        ),
+      ),
+    );
+    await t.pump();
+
+    final dead = t.widget<Text>(find.text('!build/keep.txt'));
+    expect(dead.style?.decoration, TextDecoration.lineThrough);
+    expect(dead.style?.color, C.muted);
+    expect(t.widget<Text>(find.text('build/')).style?.decoration, isNot(TextDecoration.lineThrough));
+    expect(find.byTooltip('git never looks inside build/, so this cannot re-include anything'), findsOneWidget);
+    await expectTooltipsInSemantics(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

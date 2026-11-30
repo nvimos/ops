@@ -389,7 +389,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     `LocalBackend` implements the ignore-file API by translating repo-relative refs under its root
     and delegating to `Repo`; `Repo` keeps the file reads/writes and `git ls-files` discovery
   - `ignore_rules.dart`, `ignore_edits.dart`: pure ignore-rule building and line logic (Dirname,
-    Flip, the line a write landed on, the rows a write moved), unit-tested on their own
+    Flip, the line a write landed on, the rows a write moved), unit-tested on their own;
+    `dead_rules.dart` is the dead-line check over a file and the rules above it
   - `hidden_write.dart`: writes a dot file that Windows keeps hidden; `trash.dart` sends files to
     the OS trash; `files.dart` is the local Tasks-mode file seam
 
@@ -1533,7 +1534,13 @@ keyboard J/K/Enter/Esc/C and /.
     for a root file)
   - the files are read once on open (one `loadIgnorePanes`, then `untrackedIgnoreFiles`); again only
     when the status lists a changed `.gitignore` path or after the app's own write; picking another
-    file reads only that file; a cursor move reads nothing
+    file reads that file, the `.gitignore` files above it and `.git/info/exclude` (the dead-rule
+    check); a cursor move reads nothing
+  - a line that can never have an effect is struck through and muted, and its tooltip says why: a
+    negation under a folder an exclusion covers (git never looks inside it), a negation with nothing
+    above it to re-include, or a line repeated with no rule between the two that could change what
+    it does; decided from the rules alone, in `local/dead_rules.dart`, and a shape the check cannot
+    decide is left alone rather than marked wrongly
   - a project without any `.gitignore` says "No .gitignore files" and offers Create project
     `.gitignore`
 - ignore-file I/O goes through `RepoBackend` with repo-relative names (`IgnoreFileRef`), so a
