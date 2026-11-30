@@ -39,6 +39,9 @@ Future<(Session, AddIgnoreState, Directory)> localRepo() async {
 
 /// An open pane with its first load and the later untracked pass done.
 Future<IgnorePaneState> openPane(AddIgnoreState add) async {
+  // The status names every file the test wrote before the pane reads: no later status starts a
+  // second load that would take over from a pick, or finish after a hide.
+  await add.store.refresh();
   final pane = IgnorePaneState(add);
   addTearDown(pane.dispose);
   await until(() => !pane.loading && pane.selected != null);
@@ -79,7 +82,7 @@ void main() {
     expect(result.error, isNull, reason: result.error);
     expect(await File('${repo.path}/.gitignore').readAsString(), allOf(contains('*.txt'), contains('*.log')));
     expect(add.lastIgnoreEffect?.lost, greaterThan(0), reason: 'the rows the rules cover left the list');
-    await until(() => add.rows.isEmpty);
+    expect(add.rows.map((r) => r.path), ['.gitignore'], reason: 'the action ends with git\'s answer: the new file is untracked');
   });
 
   test('a scope that names nothing says so, and nothing is written', () async {
