@@ -168,6 +168,9 @@ class Prefs {
 
   void setNumber(String key, int value) => _setting(key, value);
 
+  /// Drop a settings entry (e.g. tooltip distance back to Automatic).
+  void clearSetting(String key) => _setting(key, null);
+
   void _setting(String key, Object? value) {
     final m = ((_data['settings'] as Map?) ?? {}).cast<String, Object?>();
     value == null ? m.remove(key) : m[key] = value;
@@ -243,6 +246,11 @@ abstract final class Settings {
   static const wheelStepMin = 2;
   static const wheelStepMax = 1000;
   static const wheelStepDefault = 5;
+
+  /// Tooltip distance in logical px; unset = Automatic from the pointer size.
+  static const tooltipDistanceKey = 'tooltipDistance';
+  static const tooltipDistanceMin = 0;
+  static const tooltipDistanceMax = 500;
 
   /// Delete into the trash (the flag unset: on) instead of removing for good.
   static const deleteToTrashFlag = 'deleteToTrash';
