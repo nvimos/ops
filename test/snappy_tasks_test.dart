@@ -26,7 +26,8 @@ import 'support/temp_dirs.dart';
 /// Two kinds of limits:
 /// - structural, the gate: what an interaction is allowed to set off. A cursor move or a row click
 ///   rebuilds no sidebar, no list header, no row content, recomputes no rows or counts and parses
-///   nothing; and no interaction builds more widgets than [work]. Deterministic on any machine.
+///   nothing; no interaction builds more widgets than [work]; and what is parsed out of a task or a
+///   change is parsed once (see [parsedPerRead]). Deterministic on any machine.
 /// - time, reported: [ms] per interaction, p50 in the debug widget test (JIT, several times the
 ///   release cost). Over the limit is printed as slow, not failed: a busy machine (`make test` runs
 ///   two files at once) made every time 2-3x and failed runs with no code change. Only [wild] times
@@ -59,6 +60,31 @@ const wild = 10;
 
 /// What a cursor move or a click must not rebuild.
 const untouched = {TasksNav, NavItem, TaskListHeader, TaskRow, ChangeRow, InboxRow, MilestoneRow};
+
+/// The fields parsed out of a task or a change that give a new object on a second read: parsed on
+/// every read, which the counts above don't see (it rebuilds no widget more). The rows, the sidebar
+/// counts and the inbox read them for every item, several times per key.
+List<String> parsedPerRead(Workspace ws) {
+  List<Object? Function()> of<E>(Iterable<E> items, Object? Function(E) read) =>
+      [for (final item in items) () => read(item)];
+  final tasks = ws.tasks, changes = ws.allChanges;
+  final fields = {
+    'Task.labels': of(tasks, (t) => t.labels),
+    'Task.dependencies': of(tasks, (t) => t.dependencies),
+    'Task.searchText': of(tasks, (t) => t.searchText),
+    'Task.acceptance': of(tasks, (t) => t.acceptance),
+    'Task.verify': of(tasks, (t) => t.verify),
+    'Task.definitionOfDone': of(tasks, (t) => t.definitionOfDone),
+    'Change.status': of(changes, (c) => c.status),
+    'Change.taskId': of(changes, (c) => c.taskId),
+    'Change.searchText': of(changes, (c) => c.searchText),
+    'Change.allChecks': of(changes, (c) => c.allChecks),
+  };
+  return [
+    for (final MapEntry(key: name, value: reads) in fields.entries)
+      if (reads.any((read) => !identical(read(), read()))) '$name is parsed again on every read',
+  ];
+}
 
 class Step {
   Step(this.ms, this.built, this.types);
@@ -110,7 +136,8 @@ void main() {
       return Step(took, built, types);
     }
 
-    final failures = <String>[];
+    expect((ws.tasks.isEmpty, ws.allChanges.any((c) => c.taskId != null)), (false, true), reason: 'there is something to read');
+    final failures = parsedPerRead(ws);
     final slow = <String>[]; // over a time limit: reported, not failed (see [wild])
     final table = <String>[];
 

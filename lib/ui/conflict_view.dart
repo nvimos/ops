@@ -108,7 +108,7 @@ class _ConflictBar extends StatelessWidget {
               '${left == 0 ? 'all files resolved' : '$left file${left == 1 ? '' : 's'} left'}',
             ),
           ),
-          Tooltip(
+          _OwnTooltip(
             message: 'Complete the merge on ${conflict.base}',
             child: SmallButton(
               'finish',
@@ -118,7 +118,7 @@ class _ConflictBar extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          Tooltip(
+          _OwnTooltip(
             message: 'Throw the merge away; ${conflict.base} is not touched',
             child: SmallButton('abort', icon: Icons.close, onPressed: () => _run(context, controller.abort)),
           ),
@@ -185,13 +185,13 @@ class _FileRow extends StatelessWidget {
               child: Text(name, overflow: TextOverflow.ellipsis),
             ),
           ),
-          Tooltip(
+          _OwnTooltip(
             message: 'Open in nvim-qt',
             child: SmallButton('nvim', onPressed: onNvim),
           ),
           if (onAdd != null) ...[
             const SizedBox(width: 4),
-            Tooltip(
+            _OwnTooltip(
               message: 'Mark resolved (add); refused while the file has conflict markers',
               child: SmallButton('add', onPressed: onAdd),
             ),
@@ -279,7 +279,7 @@ class _Side extends StatelessWidget {
         Row(
           children: [
             Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
-            Tooltip(message: tip, child: SmallButton(button, onPressed: onTap)),
+            _OwnTooltip(message: tip, child: SmallButton(button, onPressed: onTap)),
           ],
         ),
         Container(
@@ -293,4 +293,16 @@ class _Side extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A tooltip with a semantics node of its own: these rows hold several, and merged into one node
+/// only the first keeps its bubble in the tree (see CLAUDE.md, tooltip semantics).
+class _OwnTooltip extends StatelessWidget {
+  const _OwnTooltip({required this.message, required this.child});
+
+  final String message;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(message: message, child: child));
 }

@@ -382,9 +382,12 @@ class _DrivesState extends State<_Drives> {
         for (final d in snap.data ?? const <String>[])
           Padding(
             padding: const EdgeInsets.only(left: 4),
-            child: Tooltip(
-              message: 'Crawl the whole drive $d',
-              child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
+            child: Semantics(
+              container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
+              child: Tooltip(
+                message: 'Crawl the whole drive $d',
+                child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
+              ),
             ),
           ),
       ],
