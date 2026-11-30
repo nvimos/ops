@@ -64,9 +64,11 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
 - A test that needs another platform uses `variant: TargetPlatformVariant.only(TargetPlatform.windows)`,
   not `debugDefaultTargetPlatformOverride` with `addTearDown`: the tear-down runs after Flutter's
   check that debug variables are reset, so the test fails.
-- `tasks_meta_test` "every OpenSpec change parses and names its task" fails on main (2026-11-28, the
-  same with the day's changes stashed); it reads the real `nvimos-meta`, not a fixture. Not a
-  regression of a Tasks change.
+- `tasks_meta_test` reads the real `nvimos-meta`, not a fixture: a planning file in a shape the app
+  does not parse turns it red with no code change (and `nvimos-meta` is not beside the checkout on
+  CI, where the test skips). It was red from 2026-11-28 to 2026-11-30 because four `tasks.md` files
+  held their checks in one flat list and `Change.checkGroups` read `##` sections only; a flat list
+  now parses as one `Checks` group.
 - The user's settings: `Prefs.load()` reads and writes `%APPDATA%/nvimos/state.json` (last seen per
   repo, branch links). A test that shows `TasksView` or touches `Prefs` sets `Prefs.baseOverride` to
   a `keepForCleanup` temp folder; an ad hoc run on a real repo sets `$env:APPDATA` to a temp folder

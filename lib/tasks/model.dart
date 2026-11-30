@@ -198,11 +198,16 @@ class Change {
   );
 
   /// Build and Verify checklists of tasks.md (`## 1. Build`, `## 2. Verify`); other `##`
-  /// sections come as their own groups.
-  late final List<(String, List<Check>)> checkGroups = List.unmodifiable([
-    for (final s in tasks?.sections.where((s) => s.level == 2) ?? const <Section>[])
-      (s.title.replaceFirst(_numberPrefixRe, ''), checksIn(tasks!.lines, s)),
-  ]);
+  /// sections come as their own groups. A tasks.md whose checks sit outside any `##` section (one
+  /// flat list) gets them as one group, so a check is never lost from the detail panel.
+  late final List<(String, List<Check>)> checkGroups = List.unmodifiable(() {
+    final groups = [
+      for (final s in tasks?.sections.where((s) => s.level == 2) ?? const <Section>[])
+        (s.title.replaceFirst(_numberPrefixRe, ''), checksIn(tasks!.lines, s)),
+    ];
+    if (allChecks.isEmpty || groups.any((g) => g.$2.isNotEmpty)) return groups;
+    return <(String, List<Check>)>[('Checks', allChecks)];
+  }());
   static final _numberPrefixRe = RegExp(r'^\d+\.\s*');
 
   Section? proposalSection(String name) =>
