@@ -22,19 +22,35 @@ class _ConnectScreenState extends State<ConnectScreen> {
   static const _howTo =
       'nvim --listen 127.0.0.1:6666\n'
       ':NvimosServe        (in a running Neovim)\n'
-      'make nvim           (in the ops checkout)';
+      'make nvim           (in the ops checkout)\n'
+      'ssh -L 6666:127.0.0.1:6666 user@host   (supported remote)';
+
+  static const _remoteExplain =
+      'This address is not loopback: the session is unencrypted. Anyone on the path can read and '
+      'change it. Prefer SSH port forwarding to a Neovim that listens on 127.0.0.1. A remote '
+      'address is not saved in Recent.';
 
   @override
   void initState() {
     super.initState();
-    _addr = TextEditingController(text: SessionScope.read(context).address);
+    _addr = TextEditingController(text: SessionScope.read(context).address)..addListener(_onAddr);
+  }
+
+  void _onAddr() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _addr.removeListener(_onAddr);
     _addr.dispose();
     _folder.dispose();
     super.dispose();
+  }
+
+  bool get _remoteAddr {
+    final a = _addr.text.trim();
+    return a.isNotEmpty && !isLoopbackAddress(a);
   }
 
   void _openFolder() {
@@ -82,7 +98,12 @@ class _ConnectScreenState extends State<ConnectScreen> {
                 busy: s.conn == Conn.connecting || s.starting != null,
                 onConnect: _connect,
                 onCancel: _cancel,
+                remote: _remoteAddr,
               ),
+              if (_remoteAddr) ...[
+                const SizedBox(height: 8),
+                const SelectableText(_remoteExplain, style: TextStyle(fontSize: 12, color: C.yellow)),
+              ],
               const SizedBox(height: 8),
               StartButtons(
                 starting: s.starting,
@@ -105,7 +126,7 @@ class _ConnectScreenState extends State<ConnectScreen> {
 }
 
 /// The address field and the Retry button; Enter in the field connects too.
-/// While [busy] the button is Cancel.
+/// While [busy] the button is Cancel. [remote] shows the unencrypted badge beside the field.
 class AddressRow extends StatelessWidget {
   const AddressRow({
     super.key,
@@ -113,16 +134,25 @@ class AddressRow extends StatelessWidget {
     required this.busy,
     required this.onConnect,
     required this.onCancel,
+    this.remote = false,
   });
 
   final TextEditingController controller;
   final bool busy;
+  final bool remote;
   final VoidCallback onConnect, onCancel;
 
   @override
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(child: TextField(controller: controller, style: T.body, onSubmitted: (_) => onConnect())),
+      if (remote) ...[
+        const SizedBox(width: 8),
+        const Tooltip(
+          message: 'Anyone on the path can read and change this Neovim session',
+          child: Pill('remote, unencrypted', color: C.yellow),
+        ),
+      ],
       const SizedBox(width: 8),
       if (busy)
         SmallButton('Cancel', danger: true, onPressed: onCancel)
