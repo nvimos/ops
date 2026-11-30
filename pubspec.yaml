@@ -1,10 +1,11 @@
 name: nvimos_poc
-description: "A new Flutter project."
+description: "nvimos/ops"
 publish_to: 'none'
 version: 0.1.0+1
 
 environment:
   sdk: ^3.13.7
+  flutter: 3.50.0
 
 dependencies:
   flutter:

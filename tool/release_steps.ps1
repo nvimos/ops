@@ -10,14 +10,18 @@ param(
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
+. "$PSScriptRoot/short_build_path.ps1"
 
 function Invoke-Native([string]$File, [string[]]$Arguments) {
   & $File @Arguments
   if ($LASTEXITCODE -ne 0) { throw "$File failed: $LASTEXITCODE" }
 }
 
+# pdfium_dart's hook runs vcvars64.bat; a long user PATH makes that bat fail ("input line is too long").
+$pathBefore = $null
 try {
   & "$PSScriptRoot/configure.ps1" -Pdf on -Markdown on -Html on -AsciiDoc on -Flutter $Flutter
+  $pathBefore = Use-ShortBuildPath -FlutterBat $Flutter
   Invoke-Native $Flutter @('build', 'windows', '--release')
   # A hashtable: splatting an array would pass '-Zip' as a value, not as the switch.
   $dist = @{ Single = $true; Zip = $Mode -eq 'release' }
@@ -41,5 +45,6 @@ try {
     Invoke-Native 'gh' $releaseArgs
   }
 } finally {
+  if ($null -ne $pathBefore) { $env:PATH = $pathBefore }
   & "$PSScriptRoot/configure.ps1" -Pdf off -Flutter $Flutter
 }
