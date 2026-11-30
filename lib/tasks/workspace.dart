@@ -78,6 +78,9 @@ class Workspace extends ChangeNotifier {
   bool _disposed = false;
   int _gen = 0;
   bool _again = false;
+
+  /// Resolved when the queued load finishes; a caller of [load] while one runs waits on it.
+  Completer<void>? _settled;
   Map<String, List<String>> _files = {};
   Map<String, DateTime> _mtimes = {};
 
@@ -293,12 +296,14 @@ class Workspace extends ChangeNotifier {
   }
 
   /// Reload everything. A call while a load runs queues one more load after it, so a stream of
-  /// hints can't keep restarting it.
+  /// hints can't keep restarting it; the call then waits for that queued load, so a caller that
+  /// awaits [load] (like `archive`) sees the files it just wrote.
   Future<void> load() async {
     final b = session.backend;
     if (b == null) return;
     if (loading) {
       _again = true;
+      await (_settled ??= Completer<void>()).future;
       return;
     }
     final span = UiTiming.instance.span('tasks.load');
@@ -344,9 +349,13 @@ class Workspace extends ChangeNotifier {
         if (_again) {
           _again = false;
           load();
-        } else if (_pending.isNotEmpty) {
-          // Changed while the load read: it may have read the older text.
-          _flushPending();
+        } else {
+          _settled?.complete();
+          _settled = null;
+          if (_pending.isNotEmpty) {
+            // Changed while the load read: it may have read the older text.
+            _flushPending();
+          }
         }
       }
     }
@@ -1056,6 +1065,8 @@ class Workspace extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gen++;
+    _settled?.complete(); // a caller waiting for a queued load is let go
+    _settled = null;
     _debounce?.cancel();
     _gitDebounce?.cancel();
     _pathsDebounce?.cancel();
