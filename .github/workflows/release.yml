@@ -50,10 +50,11 @@ jobs:
             echo "no release yet: making the first one"
             echo "build=true" >> "$GITHUB_OUTPUT"
           else
-            age_days=$(( (date -u +%s -d "$today") - (date -u +%s -d "${latest:0:10}") ))
-            age_days=$(( age_days / 86400 ))
+            now=$(date -u +%s)
+            rel=$(date -u +%s -d "$latest")
+            age_days=$(( (now-rel) / 86400 ))
             echo "latest release is $age_days days old"
-            if [ "$age_days" -ge 7 ]; then
+            if [ "$age_days" -ge 1 ]; then
               echo "build=true" >> "$GITHUB_OUTPUT"
             else
               echo "build=false" >> "$GITHUB_OUTPUT"
