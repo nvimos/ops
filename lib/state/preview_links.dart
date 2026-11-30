@@ -184,6 +184,20 @@ String visibleText(String text) => text.replaceAllMapped(
   (m) => '<U+${m[0]!.codeUnitAt(0).toRadixString(16).toUpperCase().padLeft(4, '0')}>',
 );
 
+/// What a hover over a document link should say: the resolved URL or path, or the reason a refused
+/// link is not opened. An in-document anchor (`#heading`) keeps the href as written.
+String linkTargetTip(String href, {required String from, required String root}) => switch (resolveLink(
+  href,
+  from: from,
+  root: root,
+)) {
+  null => href.trim(),
+  WebLink(:final url) => url,
+  DocumentLink(:final path) => path,
+  FileLink(:final path) => path,
+  TextLink(:final text, :final reason) => '${visibleText(text)}\n$reason',
+};
+
 const _controlReason = 'The link holds control characters.';
 const _unreadable = 'The link cannot be read.';
 final _drive = RegExp(r'^[A-Za-z]:[\\/]');

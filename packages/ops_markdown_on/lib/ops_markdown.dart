@@ -25,7 +25,8 @@ class MarkdownLook {
 /// One markdown document, rendered and as tall as its content (the pane scrolls). The text takes
 /// part in the surrounding `SelectionArea`. [onLink] gets every tapped link's href as written;
 /// relative pictures are read from [folder]. Before a picture is loaded, [refusal] says why it may not
-/// be (see the app's `pictureRefusal`).
+/// be (see the app's `pictureRefusal`). [linkTip] is the hover message for a link (resolved target);
+/// the href is used when it is null.
 class MarkdownView extends StatelessWidget {
   const MarkdownView({
     super.key,
@@ -34,6 +35,7 @@ class MarkdownView extends StatelessWidget {
     required this.look,
     required this.onLink,
     required this.refusal,
+    this.linkTip,
   });
 
   final String data;
@@ -45,16 +47,24 @@ class MarkdownView extends StatelessWidget {
   /// in a folder, or null.
   final String? Function(String source, {required String folder}) refusal;
 
+  /// Hover text for a link's href; null or empty falls back to the href as written.
+  final String? Function(String href)? linkTip;
+
   @override
-  Widget build(BuildContext context) => MarkdownBody(
-    data: data,
-    styleSheet: _sheet(look),
-    extensionSet: md.ExtensionSet.gitHubFlavored,
-    onTapLink: (text, href, title) {
-      if (href != null) onLink(href);
-    },
-    imageBuilder: _picture,
-  );
+  Widget build(BuildContext context) {
+    final sheet = _sheet(look);
+    return MarkdownBody(
+      data: data,
+      styleSheet: sheet,
+      extensionSet: md.ExtensionSet.gitHubFlavored,
+      // Keep onTapLink for callers / API parity; the 'a' builder owns the tap (builders skip createLink).
+      onTapLink: (text, href, title) {
+        if (href != null) onLink(href);
+      },
+      builders: {'a': _LinkBuilder(onLink: onLink, linkTip: linkTip, style: sheet.a)},
+      imageBuilder: _picture,
+    );
+  }
 
   /// A picture from the repo, relative to the document. One that is not loaded shows its alt text and
   /// why; one that cannot be drawn shows its alt text.
@@ -77,6 +87,38 @@ class MarkdownView extends StatelessWidget {
     if (uri.scheme.length > 1) return uri.toString();
     if (uri.hasAuthority) return '//${uri.authority}${uri.path}';
     return '$folder/${Uri.decodeComponent(uri.path)}';
+  }
+}
+
+/// A link as its own widget: tooltip with the target, pointer cursor, tap calls [onLink]. Inside a
+/// `SelectionArea` the text would take the I-beam, so the content is `SelectionContainer.disabled`.
+/// Its own semantics node keeps the tooltip bubble parented (see the app's Tip / tooltip_semantics).
+class _LinkBuilder extends MarkdownElementBuilder {
+  _LinkBuilder({required this.onLink, required this.linkTip, required this.style});
+
+  final ValueChanged<String> onLink;
+  final String? Function(String href)? linkTip;
+  final TextStyle? style;
+
+  @override
+  Widget? visitElementAfter(md.Element element, TextStyle? preferredStyle) {
+    final href = element.attributes['href'] ?? '';
+    final tip = (linkTip?.call(href) ?? href).trim();
+    final textStyle = (preferredStyle ?? style)?.copyWith(
+      decoration: TextDecoration.underline,
+      decorationColor: (preferredStyle ?? style)?.color,
+    );
+    Widget child = Text(element.textContent, style: textStyle);
+    child = SelectionContainer.disabled(child: child);
+    child = MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: href.isEmpty ? null : () => onLink(href),
+        child: child,
+      ),
+    );
+    if (tip.isEmpty) return child;
+    return Semantics(container: true, child: Tooltip(message: tip, child: child));
   }
 }
 

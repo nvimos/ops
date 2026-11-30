@@ -47,8 +47,12 @@ void main() {
     await expectTooltipsInSemantics(t);
   });
 
-  testWidgets('markdown is rendered, the switch shows its text, a link is followed with the pointer cursor', (t) async {
-    final files = {'README.md': Uint8List.fromList(utf8.encode('# Title\n\n[the plan](PLAN.md)\n'))};
+  testWidgets('markdown is rendered, the switch shows its text, a link shows its target and is followed with the pointer', (
+    t,
+  ) async {
+    final files = {
+      'README.md': Uint8List.fromList(utf8.encode('# Title\n\n[the plan](PLAN.md) and [docs](https://example.com/x)\n')),
+    };
     final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => files[path.substring('C:/repo/'.length)]!);
     addTearDown(state.dispose);
     final links = <(String, String)>[];
@@ -73,8 +77,10 @@ void main() {
     await t.pump();
     expect(find.byType(RenderedSwitch), findsOneWidget);
     expect(find.text('Title', findRichText: true), findsOneWidget, reason: 'the heading, without its #');
+    expect(find.byTooltip('PLAN.md'), findsOneWidget, reason: 'local link tip is the resolved path');
+    expect(find.byTooltip('https://example.com/x'), findsOneWidget, reason: 'web link tip is the URL');
 
-    final link = find.text('the plan', findRichText: true);
+    final link = find.text('the plan');
     final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: t.getCenter(link));

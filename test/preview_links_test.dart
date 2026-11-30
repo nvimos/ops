@@ -37,4 +37,13 @@ void main() {
   test('the repo root may end in a slash and differ in case', () {
     expect((resolveLink('b.md', from: 'c:/Repo/a.md', root: 'C:/repo/') as DocumentLink).path, 'b.md');
   });
+
+  test('a link hover tip is the resolved target', () {
+    String tip(String href) => linkTargetTip(href, from: from, root: root);
+    expect(tip('other.md'), 'docs/other.md');
+    expect(tip('https://example.com/x'), 'https://example.com/x');
+    expect(tip('../assets/icon/ops.svg'), 'C:/repo/assets/icon/ops.svg');
+    expect(tip('#heading'), '#heading');
+    expect(tip('javascript:alert(1)'), contains('javascript:alert(1)'));
+  });
 }
