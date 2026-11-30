@@ -199,14 +199,11 @@ class Change {
 
   /// Build and Verify checklists of tasks.md (`## 1. Build`, `## 2. Verify`); other `##`
   /// sections come as their own groups.
-  List<(String, List<Check>)> get checkGroups {
-    final t = tasks;
-    if (t == null) return [];
-    return [
-      for (final s in t.sections.where((s) => s.level == 2))
-        (s.title.replaceFirst(RegExp(r'^\d+\.\s*'), ''), checksIn(t.lines, s)),
-    ];
-  }
+  late final List<(String, List<Check>)> checkGroups = List.unmodifiable([
+    for (final s in tasks?.sections.where((s) => s.level == 2) ?? const <Section>[])
+      (s.title.replaceFirst(_numberPrefixRe, ''), checksIn(tasks!.lines, s)),
+  ]);
+  static final _numberPrefixRe = RegExp(r'^\d+\.\s*');
 
   Section? proposalSection(String name) =>
       proposal == null ? null : findSection(proposal!.sections, (t) => t == name.toLowerCase(), level: 2);

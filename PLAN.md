@@ -1337,6 +1337,29 @@ keyboard J/K/Enter/Esc/C and /.
     (`genja/ext/tilde.lua`): open, `x`, `.`, `~`, `n`, and open again
   - icons: `x` a ticked box (counts as done), `.` a box with a dot (in progress), `~` a box with a
     dash (partly done), `n` a crossed box, dimmed (will not do); only `x` counts as done
+- A checklist item is more than its first line (TASK-141, `tasks/markdown.dart`)
+  - its topic is the first line, which holds the mark, plus the lines wrapped under it, shown as one
+    paragraph; a blank line, a list marker, a fence or a heading ends the topic
+  - every line indented deeper than the first one belongs to the item, blank lines between them, and
+    the whole of a fenced block that starts there; the first line that is not indented deeper ends it
+    (an unindented wrapped line is not part of the item)
+  - what stands under the topic shows under it, in order: bullets, numbered steps with their numbers,
+    paragraphs, fenced code, nested checkboxes
+  - a numbered list needs a blank line before it, or starts at 1; else a wrapped line that begins
+    with "2027. " stays text
+  - a nested checkbox is an item of its own: it ticks by itself, and the topic does not follow its
+    children nor they the topic
+  - the progress count and the auto status take every checkbox, nested ones too
+  - a tick rewrites the one line that holds the mark, however long the item is
+  - the parser is the line scan, extended; not a Markdown parser (tree-sitter or a package)
+    - every edit goes by a line number and checks that line's text; the scan has both for free,
+      while Dart's `markdown` package gives no source positions
+    - tree-sitter is a native library per platform behind FFI: another slow native build (as PDFium
+      is) and a release step, to read a handful of constructs in files we write ourselves
+    - cost stays small and under our control: one pass per section and nesting level, patterns built
+      once, the result kept on the model object (`late final`)
+    - to look at again when the planning files need real Markdown (tables, reference links, lazy
+      continuation lines)
 - Ticking the last open box moves the task on by itself (`tasks/auto_status.dart`)
   - every build step ticked (Acceptance Criteria, or a change's Build), hand checks left: Needs Test
   - every box ticked, Verify too: Done
