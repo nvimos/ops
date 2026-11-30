@@ -139,6 +139,7 @@ void main() {
     final (_, add, repo) = await localRepo();
     await File('${repo.path}/.gitignore').writeAsString('/build/\n/build/\n!/build/keep.txt\n!/x.log\n');
     final pane = await openPane(add);
+    await until(() => pane.deadLines.length == 4);
     expect(pane.deadLines, hasLength(4));
     expect(pane.deadReason(1), isNull);
     expect(pane.deadReason(2), 'the same rule is on line 1');
@@ -154,6 +155,7 @@ void main() {
     final pane = await openPane(add);
     await until(() => pane.files.length >= 2);
     await pane.pick(nested);
+    await until(() => pane.deadReason(1) != null);
     expect(pane.deadReason(1), 'git never looks inside build/, so this cannot re-include anything');
     expect(pane.deadReason(2), isNull);
   });
@@ -166,12 +168,14 @@ void main() {
 
     final flip = await pane.flipLine(1);
     expect(flip.ok, isTrue, reason: flip.refusal);
-    expect(pane.lines, ['!*.log']);
+    // The pane's own text comes from a read it starts after the write; a watch-triggered reload can
+    // take that read over, so wait for the pane rather than assume the write landed in it already.
+    await until(() => pane.lines.length == 1 && pane.lines.first == '!*.log');
     expect(pane.deadReason(1), 'nothing above excludes this');
 
     final back = await pane.flipLine(1);
     expect(back.ok, isTrue, reason: back.refusal);
-    expect(pane.lines, ['*.log']);
+    await until(() => pane.lines.length == 1 && pane.lines.first == '*.log');
     expect(pane.deadReason(1), isNull);
   });
 

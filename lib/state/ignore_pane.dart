@@ -277,10 +277,16 @@ class IgnorePaneState extends ChangeNotifier {
   /// file of those that cannot be read means no marks, because the check could not prove them.
   /// False when a later read took over.
   Future<bool> _show(IgnoreFileRef file, String text, int gen) async {
+    if (gen != _gen || _disposed) return false;
+    if (!_same(_selected, file)) return true;
+    // The text goes up at once and the marks follow: they need the files above, and the pane must
+    // not wait for those to show what it read. A mark from the old text is cleared with it.
+    _setText(text);
+    _dead = const [];
+    notifyListeners();
     final rules = await _rulesAbove(file, gen);
     if (rules == null) return false;
     if (!_same(_selected, file)) return true;
-    _setText(text);
     _dead = rules.complete ? DeadRules.analyse(dir: _dirOf(file), lines: _lines, above: rules.files) : const [];
     return true;
   }
