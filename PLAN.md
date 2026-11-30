@@ -1488,6 +1488,14 @@ keyboard J/K/Enter/Esc/C and /.
     requests (a web picture shows its alt text). The same switch, the same links (an HTML page opens
     in the preview, an in-page anchor does nothing). `make configure html=off` builds without it
     (`packages/ops_html_off`, `flutter_widget_from_html_core` in `ops_html_on`)
+  - an AsciiDoc file (`.adoc`, `.asciidoc`) is drawn the same way, over the same switch and links:
+    the common subset is converted to HTML in Dart (`packages/ops_asciidoc_on`) and drawn by the
+    HTML renderer, so sections, lists, tables, source/example/quote/sidebar blocks, the five
+    admonitions, pictures and the inline marks look right. An `xref:` or `<<file.adoc,text>>` to
+    another file opens in the preview, an anchor in the same file does nothing, `link:` and a bare
+    web address go to the browser; `include::` is not followed (it reads another file) and says so.
+    `make configure asciidoc=off` builds without it (`packages/ops_asciidoc_off`) and the preview
+    shows AsciiDoc as text without the switch
   - neither view reads while the switch hides it: they mark themselves stale and load when shown
 - both modes sit on one status store and one action queue (`Session.store`, `Session.actions`), so
   an action in one shows in the other; each keeps only its cursor, selection and filter

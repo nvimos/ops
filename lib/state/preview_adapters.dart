@@ -70,6 +70,7 @@ class DocumentAdapter extends PreviewAdapter {
     final name = path.toLowerCase();
     if (name.endsWith('.md') || name.endsWith('.markdown')) return DocKind.markdown;
     if (name.endsWith('.html') || name.endsWith('.htm')) return DocKind.html;
+    if (name.endsWith('.adoc') || name.endsWith('.asciidoc')) return DocKind.asciidoc;
     return null;
   }
 

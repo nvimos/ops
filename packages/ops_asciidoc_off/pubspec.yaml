@@ -1,0 +1,7 @@
+name: ops_asciidoc
+description: "AsciiDoc for the preview pane, the stub: no converter. make configure asciidoc=on swaps in packages/ops_asciidoc_on."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.13.7

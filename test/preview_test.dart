@@ -86,6 +86,15 @@ void main() {
     expect(state.paths, ['a.txt']);
   });
 
+  test('an AsciiDoc file is one rendered document, of the asciidoc kind, and its lines in the text view', () async {
+    final state = previewOf({'guide.adoc': text('= Guide\n\n* one\n')});
+    await state.load([untracked('guide.adoc')]);
+    expect(state.hasDocument, isTrue);
+    expect(described(state), ['# guide.adoc', '[asciidoc] = Guide']);
+    state.rendered = false;
+    expect(described(state), ['# guide.adoc', '1 = Guide', '2 ', '3 * one']);
+  });
+
   test('an absolute path loads as it is (a link outside the repo)', () async {
     final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => text('# $path'));
     await state.load(['D:/notes/x.md']);

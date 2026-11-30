@@ -25,6 +25,10 @@ dependencies:
   # on by default, pure Dart. `make configure html=off` points this at packages/ops_html_off.
   ops_html:
     path: packages/ops_html_on
+  # AsciiDoc in the preview: the common subset converted to HTML in Dart, drawn by ops_html; on by
+  # default, pure Dart. `make configure asciidoc=off` points this at packages/ops_asciidoc_off.
+  ops_asciidoc:
+    path: packages/ops_asciidoc_on
 
 dev_dependencies:
   flutter_test:

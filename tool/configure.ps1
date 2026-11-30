@@ -8,6 +8,7 @@ param(
   [ValidateSet('', 'on', 'off')][string]$Pdf = '',
   [ValidateSet('', 'on', 'off')][string]$Markdown = '',
   [ValidateSet('', 'on', 'off')][string]$Html = '',
+  [ValidateSet('', 'on', 'off')][string]$AsciiDoc = '',
   [string]$Flutter = 'flutter'
 )
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,7 @@ $options = @(
   [pscustomobject]@{ Name = 'pdf'; Package = 'ops_pdf'; Default = 'off'; Want = $Pdf }
   [pscustomobject]@{ Name = 'markdown'; Package = 'ops_markdown'; Default = 'on'; Want = $Markdown }
   [pscustomobject]@{ Name = 'html'; Package = 'ops_html'; Default = 'on'; Want = $Html }
+  [pscustomobject]@{ Name = 'asciidoc'; Package = 'ops_asciidoc'; Default = 'on'; Want = $AsciiDoc }
 )
 
 $text = if (Test-Path $file) { Get-Content -Raw $file } else { '' }

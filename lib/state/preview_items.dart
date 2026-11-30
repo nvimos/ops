@@ -81,10 +81,11 @@ class PreviewImage extends PreviewItem {
 }
 
 /// What kind of document a [PreviewDocument] is, so the pane picks its renderer.
-enum DocKind { markdown, html }
+enum DocKind { markdown, html, asciidoc }
 
-/// A markdown or HTML document: drawn rendered, or as its numbered [lines] when the preview shows
-/// text. [path] is absolute; [text] is what was read (cut at [previewLimit]).
+/// A document the preview can render (markdown, HTML, AsciiDoc): drawn rendered, or as its numbered
+/// [lines] when the preview shows text. [path] is absolute; [text] is what was read (cut at
+/// [previewLimit]).
 class PreviewDocument extends PreviewItem {
   const PreviewDocument(this.kind, this.path, this.text, this.lines, {this.cut = false});
 

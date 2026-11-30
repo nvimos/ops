@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:ops_asciidoc/ops_asciidoc.dart';
 import 'package:ops_html/ops_html.dart';
 import 'package:ops_markdown/ops_markdown.dart';
 import 'package:ops_pdf/ops_pdf.dart';
@@ -65,6 +66,8 @@ class PreviewPane extends StatelessWidget {
     PreviewImage(:final path) => _Picture(path: path),
     PreviewDocument(kind: DocKind.markdown, :final path, :final text) => _Markdown(path: path, text: text, onLink: onLink),
     PreviewDocument(kind: DocKind.html, :final path, :final text) => _Html(path: path, text: text, onLink: onLink),
+    PreviewDocument(kind: DocKind.asciidoc, :final path, :final text) =>
+      _AsciiDoc(path: path, text: text, onLink: onLink),
     PreviewLaunch(:final path, :final text, :final program, :final facts) => _Launch(
       text: text,
       facts: facts,
@@ -177,6 +180,28 @@ class _Html extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
     child: HtmlView(
       html: text,
+      folder: File(path).parent.path,
+      style: T.body,
+      onLink: (url) => onLink?.call(url, path),
+    ),
+  );
+}
+
+/// An AsciiDoc document: converted to HTML in Dart, drawn the way an HTML page is. Links come out
+/// as `href`s (an `xref:` to another file, a `link:` to the web), so the preview follows them the
+/// same way, with back and forward.
+class _AsciiDoc extends StatelessWidget {
+  const _AsciiDoc({required this.path, required this.text, this.onLink});
+
+  final String path;
+  final String text;
+  final void Function(String href, String from)? onLink;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    child: HtmlView(
+      html: asciidocToHtml(text),
       folder: File(path).parent.path,
       style: T.body,
       onLink: (url) => onLink?.call(url, path),

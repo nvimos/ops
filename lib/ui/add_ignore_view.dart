@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ops_asciidoc/ops_asciidoc.dart' show asciidocBuiltIn;
 import 'package:ops_html/ops_html.dart' show htmlBuiltIn;
 import 'package:ops_markdown/ops_markdown.dart' show markdownBuiltIn;
 
@@ -238,7 +239,11 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   /// set, and the document kinds this build renders.
   PreviewState get _previewState => _preview ??= PreviewState(
     root: () => st.session.repo?.root ?? '.',
-    renderable: {if (markdownBuiltIn) DocKind.markdown, if (htmlBuiltIn) DocKind.html},
+    renderable: {
+      if (markdownBuiltIn) DocKind.markdown,
+      if (htmlBuiltIn) DocKind.html,
+      if (asciidocBuiltIn) DocKind.asciidoc,
+    },
   )
     ..renderPdf = st.session.prefs.flag('previewPdf', fallback: false)
     ..rendered = st.session.prefs.flag(_renderedPref, fallback: true);

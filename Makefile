@@ -116,13 +116,13 @@ snapshot: ## refresh the snappy snapshot (from=)
 
 ##@ other
 
-# pdf=on|off (pdfrx + PDFium, slow; default off), markdown=on|off, html=on|off (default on); kept
-# until changed; none given: prints them.
-configure: ## build options: pdf, markdown, html = on|off
+# pdf=on|off (pdfrx + PDFium, slow; default off), markdown=on|off, html=on|off, asciidoc=on|off
+# (default on); kept until changed; none given: prints them.
+configure: ## build options: pdf, markdown, html, asciidoc = on|off
 	pwsh -NoProfile -File tool/configure.ps1 $(configure_args) -Flutter "$(flutter)"
 
 # Only the options given on the command line; the rest keep what is configured.
-configure_args = $(strip $(if $(pdf),-Pdf '$(pdf)') $(if $(markdown),-Markdown '$(markdown)') $(if $(html),-Html '$(html)'))
+configure_args = $(strip $(if $(pdf),-Pdf '$(pdf)') $(if $(markdown),-Markdown '$(markdown)') $(if $(html),-Html '$(html)') $(if $(asciidoc),-AsciiDoc '$(asciidoc)'))
 
 # windows/runner/resources/app_icon.ico from assets/icon/ops.svg, and app_icon_dev.ico (a wrench on
 # the logo) from assets/icon/ops-dev.svg; Runner.rc picks the dev one under _DEBUG.

@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/preview.dart';
+import 'package:nvimos_poc/state/preview_links.dart';
+import 'package:ops_asciidoc/ops_asciidoc.dart' show asciidocBuiltIn;
 import 'package:ops_html/ops_html.dart' show htmlBuiltIn;
 import 'package:ops_markdown/ops_markdown.dart' show markdownBuiltIn;
 import 'package:nvimos_poc/ui/preview_pane.dart';
@@ -112,4 +114,48 @@ void main() {
     expect(Uri.parse(links.single.$1).removeFragment().toFilePath(windows: true), r'C:\repo\docs\sub\next.html');
     await expectTooltipsInSemantics(t);
   }, skip: !htmlBuiltIn);
+
+  testWidgets('AsciiDoc is converted and drawn; a cross reference to another file is followed, one in the file is not', (
+    t,
+  ) async {
+    const source = '= Guide\n\nSee <<next.adoc,Next>> and <<part,Jump>>.\n\n[[part]]\n== Part\n\n* one\n* two\n';
+    final state = PreviewState(
+      root: () => 'C:/repo',
+      read: (path, limit) async => Uint8List.fromList(utf8.encode(source)),
+    );
+    addTearDown(state.dispose);
+    final links = <(String, String)>[];
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(body: PreviewPane(state: state, onLink: (href, from) => links.add((href, from)))),
+      ),
+    );
+    await state.load(['docs/guide.adoc']);
+    await t.pump();
+    expect(find.byType(RenderedSwitch), findsOneWidget);
+    expect(find.text('Guide', findRichText: true), findsOneWidget, reason: 'the heading, without its =');
+    expect(find.text('Part', findRichText: true), findsOneWidget, reason: 'the section, without its ==');
+    expect(find.text('one', findRichText: true), findsOneWidget);
+    expect(find.text('two', findRichText: true), findsOneWidget);
+
+    await t.tapOnText(find.textRange.ofSubstring('Next'));
+    await t.pump();
+    expect(links, hasLength(1));
+    expect(links.single.$2, 'C:/repo/docs/guide.adoc');
+    expect(
+      (resolveLink(links.single.$1, from: links.single.$2, root: 'C:/repo') as DocumentLink).path,
+      'docs/next.adoc',
+      reason: 'the cross reference, resolved against the document folder',
+    );
+
+    await t.tapOnText(find.textRange.ofSubstring('Jump'));
+    await t.pump();
+    expect(links, hasLength(1), reason: 'an anchor in this file has nothing to open');
+
+    await t.tap(find.text('Text'));
+    await t.pump();
+    expect(find.text('= Guide'), findsOneWidget, reason: 'the source line');
+    await expectTooltipsInSemantics(t);
+  }, skip: !asciidocBuiltIn);
 }
