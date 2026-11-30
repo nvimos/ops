@@ -83,11 +83,11 @@ class _ReviewChecks extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.only(bottom: 12),
     children: [
-      ChecksSection(title: 'Verify', checks: task.verify, onCheck: onCheck, onTask: onTask),
+      ChecksSection(title: 'Verify', checks: task.verify, onCheck: onCheck, onTask: onTask, owner: task.path),
       if (task.verify.isEmpty)
         const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: Text('No verify steps in this task.', style: T.small)),
       if (task.acceptance.isNotEmpty)
-        ChecksSection(title: 'Acceptance criteria', checks: task.acceptance, onCheck: onCheck, onTask: onTask),
+        ChecksSection(title: 'Acceptance criteria', checks: task.acceptance, onCheck: onCheck, onTask: onTask, owner: task.path),
     ],
   );
 }

@@ -260,12 +260,22 @@ class LinkText extends StatelessWidget {
 
 /// A titled checklist with its progress; a click on an item toggles it.
 class ChecksSection extends StatelessWidget {
-  const ChecksSection({super.key, required this.title, required this.checks, required this.onCheck, this.onTask});
+  const ChecksSection({
+    super.key,
+    required this.title,
+    required this.checks,
+    required this.onCheck,
+    this.onTask,
+    this.owner,
+  });
 
   final String title;
   final List<Check> checks;
   final void Function(Check c, bool cycle) onCheck;
   final ValueChanged<String>? onTask;
+
+  /// The file these checks were read from. Each row is keyed by it and its line (see [Blocks]).
+  final String? owner;
 
   @override
   Widget build(BuildContext context) => DetailSection(
@@ -275,7 +285,12 @@ class ChecksSection extends StatelessWidget {
         for (final c in checks)
           Padding(
             padding: const EdgeInsets.only(bottom: 5),
-            child: CheckRow(c, onCheck: (cycle) => onCheck(c, cycle), onTask: onTask),
+            child: CheckRow(
+              key: owner == null ? null : ValueKey('$owner:${c.line}'),
+              c,
+              onCheck: (cycle) => onCheck(c, cycle),
+              onTask: onTask,
+            ),
           ),
       ],
     ),

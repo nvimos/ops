@@ -218,7 +218,10 @@ class _SectionsTab extends StatelessWidget {
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 30),
       itemCount: sections.length,
-      itemBuilder: (_, i) => DetailSection(sections[i].title, Blocks(doc.body(sections[i]), onTask: onTask)),
+      itemBuilder: (_, i) => DetailSection(
+        sections[i].title,
+        Blocks(doc.body(sections[i]), onTask: onTask, owner: doc.path),
+      ),
     );
   }
 }
@@ -253,6 +256,7 @@ class _TasksTab extends StatelessWidget {
         checks: groups[i].$2,
         onCheck: (ch, cycle) => actions.toggleCheck(change.tasks!.path, ch, cycle: cycle),
         onTask: actions.openTask,
+        owner: change.tasks!.path,
       ),
     );
   }
