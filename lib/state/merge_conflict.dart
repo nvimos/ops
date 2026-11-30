@@ -1,10 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 
 import '../backend/repo_backend.dart';
 import '../backend/models.dart';
 import 'diff_prefs.dart';
+import 'nvim_launcher.dart';
 
 /// Runs a backend action; returns the error text, or null (Session.run).
 typedef RunAction = Future<String?> Function(Future<void> Function(RepoBackend b) action);
@@ -195,11 +194,4 @@ class ConflictController extends ChangeNotifier {
 }
 
 /// Open a conflicted file in a new nvim-qt window (not in diff mode). Returns the error text, or null.
-Future<String?> openInNvimQt(String fullPath) async {
-  try {
-    await Process.start('nvim-qt', [fullPath], mode: ProcessStartMode.detached);
-    return null;
-  } on ProcessException catch (e) {
-    return 'nvim-qt did not start: ${e.message}';
-  }
-}
+Future<String?> openInNvimQt(String fullPath) => startNvimQt([fullPath]);

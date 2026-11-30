@@ -173,12 +173,9 @@ Future<String?> launchNeovim(
                 'named ${backendFolders.join(' or ')} with plugin/nvimos.lua, in the exe\'s folder and the home ws '
                 'folder; starting ${kind.exe} from PATH with :NvimosServe',
     );
-    final where = await runner.run('where', [kind.exe]);
-    say('> where ${kind.exe}');
-    _printLines(where.stdout, say);
-    _printLines(where.stderr, say, prefix: '! ');
-    if (!where.ok) return '${kind.exe} is not on PATH';
-    final (exe, args) = nvimCommand(kind, address, backend);
+    final exe = findOnPath(kind.exe, machine, avoid: [Directory.current.path, dir]);
+    if (exe == null) return '${kind.exe} is not on PATH';
+    final (_, args) = nvimCommand(kind, address, backend);
     say('> ${[exe, ...args].map(_quoteArg).join(' ')}');
     if (kind == NvimKind.headless) {
       _pipeOutput(await Process.start(exe, args, mode: ProcessStartMode.detachedWithStdio, workingDirectory: dir), say);
@@ -211,12 +208,6 @@ Future<int> freeLoopbackPort() async {
 
 String _quoteArg(String s) => s.contains(' ') ? '"$s"' : s;
 
-void _printLines(Object? text, void Function(String line) say, {String prefix = '| '}) {
-  for (final l in '$text'.split(RegExp(r'\r?\n'))) {
-    if (l.trim().isNotEmpty) say('$prefix$l');
-  }
-}
-
 /// The stdout and stderr lines of a running process, as they come.
 /// Used for a detached process ([ProcessStartMode.detachedWithStdio]): its pipes work, but
 /// [Process.exitCode] throws [StateError] ("Process is detached"), so the exit is not logged.
@@ -235,11 +226,15 @@ void _pipeOutput(Process p, void Function(String line) say) {
 List<String> qtOpenArgs(String file, int line, {List<String>? qt}) => [...qt ?? qtArgs(), '--', '+$line', file];
 
 /// Open [file] (absolute) at [line] in a new nvim-qt window; returns why it could not, or null.
-Future<String?> openInQt(String file, int line) async {
-  final where = await Process.run('where', ['nvim-qt']);
-  if (where.exitCode != 0) return 'nvim-qt is not on PATH';
+Future<String?> openInQt(String file, int line) => startNvimQt(qtOpenArgs(file, line));
+
+/// Start the `nvim-qt` of `PATH` with [args]; returns why it could not, or null. [runner] and [env]
+/// replace the machine (tests).
+Future<String?> startNvimQt(List<String> args, {ProcessRunner runner = const SystemProcessRunner(), Env? env}) async {
+  final exe = findOnPath('nvim-qt', env ?? Env.system(), avoid: [Directory.current.path]);
+  if (exe == null) return 'nvim-qt is not on PATH';
   try {
-    await Process.start('nvim-qt', qtOpenArgs(file, line), mode: ProcessStartMode.detached);
+    await runner.startDetached(exe, args);
     return null;
   } on ProcessException catch (e) {
     return 'could not start nvim-qt: ${e.message}';

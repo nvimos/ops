@@ -586,6 +586,8 @@ mode area, which shrinks upward.
     - every failure on this path (a launcher exception included) ends as text under the field,
       and the buttons never stay disabled for good
     - "nvim is not on PATH" (or nvim-qt) or a missing plugin checkout show under the field
+    - a program started or detected by name (Neovim, nvim-qt, editors, terminals) is taken from the
+      absolute folders of `PATH` only, never from the working or opened folder
   - a Stop headless button stops every `nvim.exe --headless` of this user, found in the process list
     - "stopped <n> headless Neovim" or "no headless Neovim running" shows under the field
   - a lost connection shows "Neovim went away" and returns to this view

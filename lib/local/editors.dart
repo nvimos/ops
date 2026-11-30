@@ -116,7 +116,7 @@ class Editors {
     ShellLauncher? shell,
   }) : _runner = runner,
        _shell = shell ?? ShellLauncher.system(env: env, runner: runner),
-       _which = which ?? whichWith(runner),
+       _which = which ?? whichOnPath(env ?? Env.system()),
        _exists = exists ?? lister.exists,
        _gitEditor = gitEditor ?? gitEditorWith(runner),
        _nvimQtCandidates =
@@ -386,35 +386,14 @@ class Editors {
     found.add(option);
   }
 
-  /// `where` can find several matches (the exe, then a `.bat` wrapper earlier on
-  /// PATH). A `.bat`/`.cmd` runs in `cmd.exe`, which shows a console window and cannot be given
-  /// every file name, so a real `.exe` is preferred whenever one is listed.
-  static Which whichWith(ProcessRunner runner) => (exe) async {
-    try {
-      final result = await runner.run('where', [exe]);
-      if (!result.ok) return null;
-      return pickFromWhere(result.stdout);
-    } on ProcessException {
-      return null;
-    }
+  /// A program on `PATH`, never one of the working folder (see [findOnPath]; `where` looks there
+  /// first). A `.bat`/`.cmd` runs in `cmd.exe`, which shows a console window and cannot be given
+  /// every file name, so a real `.exe` anywhere on `PATH` is preferred. [exists] replaces the disk.
+  static Which whichOnPath(Env env, {bool Function(String path) exists = programExists}) => (exe) async {
+    final avoid = [Directory.current.path];
+    return findOnPath(exe, env, avoid: avoid, exists: exists) ??
+        findOnPath(exe, env, extensions: programExtensions, avoid: avoid, exists: exists);
   };
-
-  /// The best of `where`'s lines: `.exe` first, then a batch shim, then anything; null for no line.
-  static String? pickFromWhere(String output) {
-    final found = output
-        .split(RegExp(r'\r?\n'))
-        .map((value) => value.trim())
-        .where((value) => value.isNotEmpty)
-        .toList();
-    if (found.isEmpty) return null;
-    for (final value in found) {
-      if (value.toLowerCase().endsWith('.exe')) return value;
-    }
-    for (final value in found) {
-      if (_isShim(value)) return value;
-    }
-    return found.first;
-  }
 
   static GitEditorReader gitEditorWith(ProcessRunner runner) => () async {
     try {

@@ -97,7 +97,7 @@ class TerminalOption {
 class TerminalLauncher {
   TerminalLauncher({ProcessRunner runner = const SystemProcessRunner(), Which? which, ShellLauncher? shell})
     : _runner = runner,
-      _which = which ?? Editors.whichWith(runner),
+      _which = which ?? Editors.whichOnPath(Env.system()),
       _shell = shell ?? ShellLauncher.system(runner: runner);
 
   final ProcessRunner _runner;

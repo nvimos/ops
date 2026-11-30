@@ -198,22 +198,37 @@ void main() {
       expect(args, nvimArgs('127.0.0.1:1', 'C:/relay'));
     });
 
+    /// A machine with nvim and nvim-qt in one folder of PATH.
+    Future<(Env, String)> installed() async {
+      final bin = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_shell_')).absolute.path;
+      for (final name in ['nvim.exe', 'nvim-qt.exe']) {
+        await File('$bin\\$name').create();
+      }
+      return (Env({'PATH': bin}), bin);
+    }
+
     test('Start Neovim in a console asks the launcher for nvim, nvim-qt starts directly', () async {
+      final (env, bin) = await installed();
       final runner = FakeRunner();
       final shell = FakeLauncher();
-      expect(await launchNeovim('127.0.0.1:1', dir: folder, runner: runner, shell: shell), isNull);
+      expect(await launchNeovim('127.0.0.1:1', dir: folder, runner: runner, shell: shell, env: env), isNull);
       final (what, exe, args, cwd) = shell.calls.single;
-      expect((what, exe, cwd), ('start', 'nvim', folder));
+      expect((what, exe, cwd), ('start', '$bin\\nvim.exe', folder));
       expect(args, containsAllInOrder(['--listen', '127.0.0.1:1']));
-      expect(runner.calls.map((c) => c.exe), ['where']);
+      expect(runner.calls, isEmpty, reason: 'no where: it looks in the working folder first');
 
-      expect(await launchNeovim('127.0.0.1:1', kind: NvimKind.qt, dir: folder, runner: runner, shell: shell), isNull);
-      expect((runner.calls.last.exe, runner.calls.last.cwd), ('nvim-qt', folder));
+      expect(
+        await launchNeovim('127.0.0.1:1', kind: NvimKind.qt, dir: folder, runner: runner, shell: shell, env: env),
+        isNull,
+      );
+      expect((runner.calls.single.exe, runner.calls.single.cwd), ('$bin\\nvim-qt.exe', folder));
       expect(shell.calls, hasLength(1));
     });
 
     test('a start the launcher refuses is the answer', () async {
-      final failed = await launchNeovim('127.0.0.1:1', runner: FakeRunner(), shell: FakeLauncher(failure: 'no'));
+      final (env, _) = await installed();
+      final shell = FakeLauncher(failure: 'no');
+      final failed = await launchNeovim('127.0.0.1:1', runner: FakeRunner(), shell: shell, env: env);
       expect(failed, 'could not start nvim: no');
     });
 

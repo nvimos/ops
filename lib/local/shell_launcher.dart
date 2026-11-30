@@ -33,7 +33,7 @@ abstract interface class ShellLauncher {
 class WindowsShellLauncher implements ShellLauncher {
   WindowsShellLauncher({this._execute = shellExecute, Env? env, bool Function(String path)? exists})
     : _env = env ?? Env.system(),
-      _exists = exists ?? ((path) => File(path).existsSync());
+      _exists = exists ?? programExists;
 
   final ShellExecute _execute;
   final Env _env;
@@ -64,7 +64,7 @@ class WindowsShellLauncher implements ShellLauncher {
 
   @override
   Future<void> start(String exe, List<String> args, {String? cwd}) async {
-    final path = _find(exe);
+    final path = _find(exe, cwd);
     if (_isBatch(path)) _refuseForBatch(path, args);
     final parameters = args.isEmpty ? null : args.map(quoteArgument).join(' ');
     _check(await _execute(path, parameters: parameters, directory: cwd == null ? null : _native(cwd)), exe, args);
@@ -73,20 +73,14 @@ class WindowsShellLauncher implements ShellLauncher {
   Future<void> _open(String target, {String? directory, String verb = 'open'}) async =>
       _check(await _execute(target, directory: directory, verb: verb), target, const []);
 
-  /// A bare name is looked up on `PATH` here. Left to the shell, the working folder would be searched
-  /// first, so an `nvim.exe` in the opened repository would run.
-  String _find(String exe) {
+  /// A bare name is looked up on `PATH` here ([findOnPath]). Left to the shell, the working folder
+  /// would be searched first, so an `nvim.exe` in the opened repository would run.
+  String _find(String exe, String? cwd) {
     if (exe.contains(r'\') || exe.contains('/')) return _native(exe);
-    final extensions = exe.contains('.') ? const [''] : const ['.exe', '.com', '.bat', '.cmd'];
-    for (final entry in (_env['PATH'] ?? _env['Path'] ?? '').split(';')) {
-      final folder = _native(entry.replaceAll('"', '').trim());
-      if (!_absolute.hasMatch(folder)) continue;
-      for (final extension in extensions) {
-        final path = '${folder.endsWith(r'\') ? folder : '$folder\\'}$exe$extension';
-        if (_exists(path)) return path;
-      }
-    }
-    throw ProcessException(exe, const [], '$exe is not on PATH', 2);
+    final avoid = [Directory.current.path, cwd];
+    final path = findOnPath(exe, _env, extensions: programExtensions, avoid: avoid, exists: _exists);
+    if (path == null) throw ProcessException(exe, const [], '$exe is not on PATH', 2);
+    return path;
   }
 
   /// The shell tries program extensions on a name that has none of its own, so `doc` beside `doc.cmd`,
@@ -136,7 +130,6 @@ class WindowsShellLauncher implements ShellLauncher {
   static String _native(String path) => path.replaceAll('/', r'\');
 
   static const _noAssociation = 31;
-  static final _absolute = RegExp(r'^([A-Za-z]:\\|\\\\)');
   static final _batchPath = RegExp(r'[&|<>^%!"\x00-\x1f]');
   static final _batchArgument = RegExp(r'[&|<>^()%!"\x00-\x1f]');
 }
