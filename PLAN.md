@@ -1575,6 +1575,12 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
       follow the lanes
     - the grouped view follows the choice, except for the lanes: it always has its dot; with only
       the lanes and / or the labels on, the subject is shown there too and the choice stays
+  - a heading row above the list names the columns (2026-11-30), in the timeline and the grouped view
+    - it lines up with the columns at any width (laid out as the rows are) and stays put when the
+      list scrolls; a column that is hidden or doesn't fit has no heading, nor has the grouped
+      view's dot
+    - a right click on it opens the columns menu at the pointer, the same one as the button's; a
+      click on it closes the menu, and the list has the keys again
 - the line of work a commit came on: the default branch claims its first-parent line first, then
   each other local branch (an ancestor's before its descendants'); a merged and deleted branch takes
   the name its merge commit gives it (`Merge branch 'x'`, `Merge pull request #n from o/x`), else
