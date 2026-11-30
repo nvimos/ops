@@ -109,6 +109,21 @@ class TestNvim {
   }
 }
 
+/// Quit the Neovim the app started on [address] (`Session.startNeovim` leaves it running), and no
+/// other one. Never `stopHeadless` in a test: it kills every headless Neovim of the user, also the
+/// ones of the test files running beside this one.
+Future<void> quitNvimAt(String address) async {
+  final i = address.lastIndexOf(':');
+  final NvimRpc rpc;
+  try {
+    rpc = await NvimRpc.connect(address.substring(0, i), int.parse(address.substring(i + 1)));
+  } on SocketException {
+    return; // nothing listens there: nothing to quit
+  }
+  rpc.notify('nvim_command', ['qa!']);
+  await rpc.done.timeout(const Duration(seconds: 5));
+}
+
 /// git in [dir] with a test identity; throws on failure. The fsmonitor is off: it starts a
 /// background daemon per repo that outlives the test.
 Future<String> git(Directory dir, List<String> args) async {

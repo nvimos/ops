@@ -36,6 +36,12 @@ class RpcNotification {
 class NvimRpc {
   NvimRpc._(this._socket) {
     _socket.listen(_onData, onDone: _onDone, onError: (Object _) => _onDone(), cancelOnError: true);
+    // A write to a peer that died fails on `done`, not on the stream; unheard there, it is an
+    // unhandled error.
+    _socket.done.then<void>((_) {}, onError: (Object _) {
+      _socket.destroy();
+      _onDone();
+    });
   }
 
   final Socket _socket;
@@ -122,7 +128,11 @@ class NvimRpc {
 
   Future<void> close() async {
     if (_closed) return;
-    await _socket.close();
+    try {
+      await _socket.close();
+    } on SocketException {
+      // the peer is gone with writes still waiting: closed is what was asked for
+    }
     _socket.destroy();
     _onDone();
   }

@@ -119,6 +119,7 @@ void main() {
     await nvim.connect().then((r) => r.close());
     final s = Session(port: nvim.port);
     addTearDown(s.dispose);
+    addTearDown(s.disconnect); // runs first: the connection closes before Neovim is stopped
     await s.connect();
     final one = ChangesState(s), two = ChangesState(s);
     addTearDown(one.dispose);
@@ -146,9 +147,9 @@ void main() {
       await b.stage('a.txt');
       order.add('stage end');
     });
-    // (git may refuse one of them while a status reload holds the index lock; the order is the point)
-    await a;
-    await c;
+    // The relay runs one git command at a time, so no reload can make either fail: a failure shows
+    // git's or the connection's own words.
+    expect(((await a).error, (await c).error), (null, null));
     expect(order, ['unstage start', 'unstage end', 'stage start', 'stage end']);
   });
 }
