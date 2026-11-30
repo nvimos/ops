@@ -47,10 +47,10 @@ class HistoryColumns extends ValueNotifier<Set<HistoryColumn>> {
     value = next;
   }
 
-  /// What the grouped view shows of [shown]: the lanes and the labels don't count there, so when
-  /// nothing else is on, the subject stands in. The choice itself stays as it is.
+  /// What the grouped view shows of [shown]: the lanes don't count there, and most rows have no
+  /// labels, so when nothing else is on, the subject stands in. The choice itself stays as it is.
   static Set<HistoryColumn> grouped(Set<HistoryColumn> shown) {
-    final rest = shown.difference(const {HistoryColumn.lanes, HistoryColumn.labels});
-    return rest.isEmpty ? const {HistoryColumn.subject} : rest;
+    final rest = shown.difference(const {HistoryColumn.lanes});
+    return rest.every((c) => c == HistoryColumn.labels) ? {...rest, HistoryColumn.subject} : rest;
   }
 }

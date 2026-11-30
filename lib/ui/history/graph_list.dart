@@ -113,13 +113,13 @@ class GraphRowContent extends StatelessWidget {
   /// The columns the user chose to see.
   final Set<HistoryColumn> columns;
 
-  /// The grouped view: a dot in the branch's colour instead of the lanes, and the labels as they
-  /// are, whatever [columns] says about those two.
+  /// The grouped view: a dot in the branch's colour instead of the lanes, whatever [columns] says
+  /// about those.
   final bool grouped;
 
   @override
   Widget build(BuildContext context) {
-    final on = grouped ? {HistoryColumn.labels, ...HistoryColumns.grouped(columns)} : columns;
+    final on = grouped ? HistoryColumns.grouped(columns) : columns;
     return CustomMultiChildLayout(
       delegate: GraphRowLayout(on),
       children: [
@@ -159,8 +159,8 @@ class GraphRowContent extends StatelessWidget {
     child: Icon(Icons.circle, size: 8, color: segmentColor(graph, row.segment)),
   );
 
-  /// The labels and the stack note share what the row has for them, each cut short with an
-  /// ellipsis; the tooltip has them in full.
+  /// The labels and the stack note share the labels' column, each cut short with an ellipsis; the
+  /// tooltip has them in full.
   Widget _labels(Segment? head) {
     final note = head == null ? null : _stackNote(head);
     return Semantics(
@@ -197,14 +197,14 @@ class GraphRowContent extends StatelessWidget {
 /// rebuild). [columns] are the ones to show; a row may lack a cell of theirs (no labels) and still
 /// lines up with the others. The lanes take at most 40 % (they draw closer together); the author,
 /// then the hash, then the date go when the text would get too narrow, but never the last column;
-/// the labels take at most half of the text's room, the subject the rest. Without both, the columns
-/// follow the lanes.
+/// the labels are a column of at most 200 px and 40 % of the text's room, empty on a row without
+/// any, the subject takes the rest. Without both, the columns follow the lanes.
 class GraphRowLayout extends MultiChildLayoutDelegate {
   GraphRowLayout(this.columns);
 
   final Set<HistoryColumn> columns;
 
-  static const _gap = 8.0, _minText = 160.0, _minLabels = 80.0;
+  static const _gap = 8.0, _minText = 160.0, _minLabels = 80.0, _maxLabels = 200.0;
 
   /// The columns of one width, in the order they stand in the row.
   static const _widths = {HistoryColumn.author: 110.0, HistoryColumn.date: 56.0, HistoryColumn.hash: 56.0};
@@ -238,10 +238,11 @@ class GraphRowLayout extends MultiChildLayoutDelegate {
     return _place(HistoryColumn.lanes, 0, size.width * (alone ? 1 : .4), size);
   }
 
+  /// The labels' column has its width on every row, with or without labels, so the subjects line up.
   void _placeText(double left, double room, Size size) {
-    var x = left;
-    if (hasChild(HistoryColumn.labels)) x += _place(HistoryColumn.labels, left, _subject ? room / 2 : room, size);
-    if (hasChild(HistoryColumn.subject)) _place(HistoryColumn.subject, x, left + room - x, size, tight: true);
+    final labels = !_labels ? 0.0 : (_subject ? math.min(_maxLabels, room * .4) : room);
+    if (hasChild(HistoryColumn.labels)) _place(HistoryColumn.labels, left, labels, size);
+    if (hasChild(HistoryColumn.subject)) _place(HistoryColumn.subject, left + labels, room - labels, size, tight: true);
   }
 
   /// The columns of one width that fit in [room]. One stays when nothing else is sure to show

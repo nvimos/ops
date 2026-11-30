@@ -406,6 +406,37 @@ void main() {
         expect(t.takeException(), isNull);
       });
     }
+
+    testWidgets('the subjects line up, whatever labels a row has, in both views at every width', (t) async {
+      await mount(t, with_: FakeHistoryBackend(commits: crowded, branches: branches));
+
+      /// Where the subject starts (its x, from the row's left edge) in every row on screen.
+      Set<double> starts(Type list) => {
+        for (final e in find.descendant(of: find.byType(list), matching: find.byType(GraphRowContent)).evaluate())
+          t.getTopLeft(find.descendant(
+                of: find.byWidget(e.widget),
+                matching: find.byWidgetPredicate((w) => w is LayoutId && w.id == HistoryColumn.subject),
+              )).dx -
+              t.getTopLeft(find.byWidget(e.widget)).dx,
+      };
+      for (final width in [1400.0, 1200.0, 700.0, 450.0, 287.0]) {
+        await t.binding.setSurfaceSize(Size(width, 800));
+        await t.pump();
+        await t.pump();
+        expect(find.text('top one').evaluate(), isNotEmpty); // has no labels
+        final timeline = starts(GraphList);
+        expect(timeline, hasLength(1), reason: 'timeline at $width');
+        await key(t, LogicalKeyboardKey.keyC);
+        expect(starts(GroupedList), hasLength(1), reason: 'grouped at $width');
+        await key(t, LogicalKeyboardKey.keyC);
+        state.columns.toggle(HistoryColumn.labels);
+        await t.pump();
+        expect(starts(GraphList).single, lessThan(timeline.single)); // the subject takes the column's room
+        state.columns.toggle(HistoryColumn.labels);
+        await t.pump();
+        expect(t.takeException(), isNull);
+      }
+    });
   });
 
   group('the divider and the detail:', () {
@@ -696,14 +727,14 @@ void main() {
       expect(identical(t.widget(find.byType(HistoryFilterBar)), header), isTrue);
     });
 
-    testWidgets('each one off and on in the grouped view; lanes and labels change nothing there', (t) async {
+    testWidgets('each one off and on in the grouped view, the labels too', (t) async {
       await mount(t);
       await key(t, LogicalKeyboardKey.keyC);
       await open(t);
       for (final c in texts.keys) {
         expect(cell(GroupedList, c), findsWidgets, reason: c.name);
         await pick(t, c);
-        expect(cell(GroupedList, c), c == HistoryColumn.labels ? findsWidgets : findsNothing, reason: c.name);
+        expect(cell(GroupedList, c), findsNothing, reason: c.name);
         await pick(t, c);
       }
     });
@@ -773,6 +804,7 @@ void main() {
       }
       await key(t, LogicalKeyboardKey.keyC);
       expect(cell(GroupedList, HistoryColumn.subject), findsOneWidget);
+      expect(cell(GroupedList, HistoryColumn.labels), findsOneWidget);
       expect(cell(GroupedList, HistoryColumn.author), findsNothing);
       expect(state.columns.value, {HistoryColumn.lanes, HistoryColumn.labels});
       await key(t, LogicalKeyboardKey.keyC);
