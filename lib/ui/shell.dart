@@ -115,6 +115,9 @@ class _ShellState extends State<Shell> {
   final _settingsKey = GlobalKey<SettingsViewState>();
   final _helpKey = GlobalKey<HelpViewState>();
 
+  /// The start screen shown while not connected.
+  final _startKey = GlobalKey<ConnectScreenState>();
+
   /// The mode rail takes the keyboard (Left from the leftmost pane, Tab round the cycle); its cursor
   /// starts on the current mode.
   final _railFocus = FocusNode(debugLabel: 'rail');
@@ -264,6 +267,7 @@ class _ShellState extends State<Shell> {
     // its mode is hidden the bubble's semantics node has no parent, and the Windows accessibility
     // bridge rejects it on every frame. Dismissing removes the bubble in the same frame.
     if (m != _mode) Tooltip.dismissAllToolTips();
+    if (m != Mode.repos) _dirs?.showStart(false); // coming back to Repos shows its list
     setState(() => _mode = m);
     WidgetsBinding.instance.addPostFrameCallback((_) => onRail ? _focusRail() : _focusMode(m));
   }
@@ -286,6 +290,7 @@ class _ShellState extends State<Shell> {
   }
 
   void _focusMode(Mode m) => switch (m) {
+    _ when m != Mode.help && _startKey.currentState != null => _startKey.currentState!.takeFocus(),
     Mode.changes => _changesKey.currentState?.focus.requestFocus(),
     Mode.tasks => _tasksKey.currentState?.focus.requestFocus(),
     Mode.repos => _dirsKey.currentState?.focusFilter(),
@@ -467,6 +472,8 @@ class _ShellState extends State<Shell> {
   /// Tab / Shift+Tab from the rail: into the first (last) stop of the shown mode.
   void _tabFromRail(int delta) {
     final forward = delta > 0;
+    final start = _startKey.currentState;
+    if (_mode != Mode.help && start != null) return start.enter(forward: forward);
     switch (_mode) {
       case Mode.pullRequest when _pr != null:
         if (forward) {
@@ -620,6 +627,7 @@ class _ShellState extends State<Shell> {
     final s = SessionScope.of(context);
     _resetForNewBackend(s);
     if (s.conn == Conn.connected) {
+      if (_pr == null) WidgetsBinding.instance.addPostFrameCallback((_) => _focusConnected());
       _pr ??= PrState(s);
       _ws ??= Workspace(s);
       _dirs ??= ReposState(s);
@@ -671,6 +679,13 @@ class _ShellState extends State<Shell> {
     );
   }
 
+  /// The start screen gave way to the modes, and its focus went with it: the shown mode takes the
+  /// keyboard (Repos on its list, so Esc leads straight back).
+  void _focusConnected() {
+    if (!mounted || _mode == Mode.help || _railFocus.hasFocus) return;
+    _mode == Mode.repos ? _dirsKey.currentState?.focus.requestFocus() : _focusMode(_mode);
+  }
+
   Widget _railAndModes(bool connected) {
     final shown = _shownModes;
     return Row(
@@ -710,7 +725,7 @@ class _ShellState extends State<Shell> {
   /// Help works without Neovim; the other modes need the connection.
   Widget _content(bool connected) {
     if (connected && _pr != null) return _modes();
-    return _mode == Mode.help ? _help() : const ConnectScreen();
+    return _mode == Mode.help ? _help() : ConnectScreen(key: _startKey, onRail: _focusRail, autofocus: true);
   }
 
   /// Every mode stays built (its state and scroll survive a switch), but only the shown one is in the

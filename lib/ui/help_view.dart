@@ -82,7 +82,25 @@ const keyTable = [
       ('Shift+A', 'filter only this or all projects'),
     ],
   ),
-  ('Repos', [('Enter', 'make it the Active Directory'), ('/', 'filter'), ('n', 'New Neovim per directory')]),
+  (
+    'Repos',
+    [
+      ('Enter', 'make it the Active Directory'),
+      ('/', 'filter'),
+      ('n', 'New Neovim per directory'),
+      ('Esc', 'clear the filter; then the start screen, and back'),
+    ],
+  ),
+  (
+    'Start screen',
+    [
+      ('jk, sw, {up}{down}', 'next or previous recent entry; past the last: the folder field'),
+      ('Enter', 'open the recent entry'),
+      ('Delete', 'forget the recent entry'),
+      ('Tab  Shift+Tab', 'every field and button, then the mode rail'),
+      ('Esc', 'in Repos: back to the list'),
+    ],
+  ),
   (
     'History',
     [
