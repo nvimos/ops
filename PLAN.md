@@ -896,11 +896,11 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
     hidden set that would hide every mode is forgotten; the repaired state is written back
   - History and Log show a short "not built yet" note until their views arrive
 - Help lists every key the app has; it works without a connection too
-  - the key groups fill the pane in columns about 360 px wide, as many as the width allows; the
-    groups keep their order and the columns even out in height; the table scrolls when a screen is
-    too short for every group
-  - a narrow pane gets fewer columns; a column never goes below 250 px, and below that the right
-    edge is clipped
+  - the key groups stand in at most two columns; the groups keep their order and the columns even
+    out in height; the table scrolls when a screen is too short for every group
+  - two columns from 720 px of pane width, else one
+  - a column is at most 600 px, with extra distance between the two; a wider pane centres the table
+  - a column never goes below 250 px, and below that the right edge is clipped
   - a window resize freezes the table, scales it uniformly to the new width, and reflows once
     150 ms after the last width change; descriptions are one line while resizing and wrap at rest
   - a Mouse group lists what the clicks, the wheel, the middle button, the back button and the rail

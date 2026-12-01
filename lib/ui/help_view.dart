@@ -181,7 +181,7 @@ List<List<int>> splitColumns(List<int> heights, int columns) {
   return best;
 }
 
-/// The Help mode: every key the app has, by where it works, in as many columns as fit.
+/// The Help mode: every key the app has, by where it works, in one or two columns.
 /// `/` starts a search: the field takes the keyboard, and the text that matches what is typed is
 /// highlighted; `/` again clears the field and the highlights.
 class HelpView extends StatefulWidget {
@@ -204,8 +204,24 @@ class HelpViewState extends State<HelpView> {
   /// The padding of the table around its columns (20 left, 20 right).
   static const _padding = 40.0;
 
+  static const _maxColumns = 2;
+
+  /// The distance added between two columns, on top of the gap each column has at its right.
+  static const _columnGap = 40.0;
+
+  /// The widest a column gets; a wider pane centres the table.
+  static const _maxColumnWidth = 600.0;
+  static const _maxTableWidth = _maxColumns * _maxColumnWidth + _columnGap;
+
+  /// From this pane width on the table has its full width and a wider pane only moves it.
+  static const _fullWidth = _maxTableWidth + _padding;
+
   final _search = TextEditingController();
   final _focus = FocusNode(debugLabel: 'help search');
+
+  /// The selection area's node, out of traversal: it covers the whole table, so the arrows would
+  /// stop on it between two keys.
+  final _selectionFocus = FocusNode(debugLabel: 'help selection', skipTraversal: true);
 
   /// The heights of the key groups: the split depends on them, not on the width.
   late final _heights = [for (final g in keyTable) g.$2.length + 2];
@@ -251,6 +267,7 @@ class HelpViewState extends State<HelpView> {
     _focus.onKeyEvent = null;
     _search.dispose();
     _focus.dispose();
+    _selectionFocus.dispose();
     for (final node in _keyNodes.values) {
       node.dispose();
     }
@@ -344,7 +361,7 @@ class HelpViewState extends State<HelpView> {
     ),
   );
 
-  static int _countFor(double width) => (width ~/ _columnWidth).clamp(1, keyTable.length);
+  static int _countFor(double width) => (width ~/ _columnWidth).clamp(1, _maxColumns);
 
   static double _floorWidth(int count) => count * _minColumnWidth + _padding;
 
@@ -354,24 +371,34 @@ class HelpViewState extends State<HelpView> {
     _columnQuery = _search.text;
     _layoutWidth = width;
     _columnArea = SelectionArea(
+      focusNode: _selectionFocus,
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(_padding / 2, 4, _padding / 2, 20),
-        child: Focus(
-          canRequestFocus: false,
-          onKeyEvent: _onGridKey,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              for (final c in splitColumns(_heights, count))
-                Expanded(
-                  child: _KeyColumn(groups: c, query: _columnQuery, compact: compact, nodeFor: _keyNode),
-                ),
-            ],
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxTableWidth),
+            child: _grid(count, compact: compact),
           ),
         ),
       ),
     );
   }
+
+  Widget _grid(int count, {required bool compact}) => Focus(
+    canRequestFocus: false,
+    onKeyEvent: _onGridKey,
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: _columnGap,
+      children: [
+        for (final c in splitColumns(_heights, count))
+          Expanded(
+            child: _KeyColumn(groups: c, query: _columnQuery, compact: compact, nodeFor: _keyNode),
+          ),
+      ],
+    ),
+  );
 
   /// Lay the table out for the current width: the normal, wrapping rows, at the column count the
   /// width allows and never narrower than the 250 px floor.
@@ -392,6 +419,9 @@ class HelpViewState extends State<HelpView> {
     _latestWidth = width;
     if (_columnArea == null || _columnQuery != _search.text) {
       _settle(width);
+    } else if (!_resizing && width >= _fullWidth && _layoutWidth >= _fullWidth) {
+      // The table keeps its width and only moves: layout alone, nothing to rebuild or scale.
+      _layoutWidth = _settledWidth = width;
     } else if (!_resizing && width != _settledWidth) {
       _timeResize();
       final now = SchedulerBinding.instance.currentFrameTimeStamp;
@@ -489,7 +519,7 @@ class _KeyGroup extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 4),
+        padding: const EdgeInsets.only(top: 18, bottom: 4),
         child: Text.rich(TextSpan(children: highlight(title.toUpperCase(), query)), style: T.section),
       ),
       Table(

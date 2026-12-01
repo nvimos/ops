@@ -20,6 +20,7 @@ const focusRoles = {
   'base picker': 'Base revision field',
   'head picker': 'Head revision field',
   'commit message': 'Commit message field',
+  'help selection': 'Help text selection',
   'branch switcher': 'Branch switcher field',
   'dirs filter': 'Directory filter field',
   'add and ignore filter': 'Add and Ignore filter field',
