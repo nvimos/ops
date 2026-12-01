@@ -1,6 +1,6 @@
-# Weekly release: when the latest release is older than a week and the tests pass, build the
-# ordinary zip and the single-file exe, then publish them as a dated GitHub release (vYYYY-MM-DD).
-# Publish is its own job (stage), running after the whole build finishes.
+# Weekly release: when the latest release is due, run test, PDF check and the Windows release
+# build in parallel, then publish the zip and single-file exe as a dated prerelease (vYYYY-MM-DD).
+# Publish waits for all three; a failure in any of them blocks the release.
 name: release
 
 on:
@@ -62,9 +62,10 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  # 2. The tests must pass before anything gets built.
+  # 2. Tests, PDF check and the release build run together after the gate. Publish needs all three.
   test:
-    if: ${{ !inputs.pdf_only }}
+    needs: check
+    if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -120,9 +121,9 @@ jobs:
       - name: the sample's pages drawn
         run: flutter test integration_test/pdf_preview_test.dart -d windows
 
-  # 3. Build the ordinary zip first, then the single-file exe from the same Release folder.
+  # 3. Build the ordinary zip and the single-file exe (parallel with test and pdf).
   build:
-    needs: [check, test, pdf]
+    needs: check
     if: needs.check.outputs.build == 'true'
     runs-on: windows-latest
     timeout-minutes: 25
@@ -166,11 +167,11 @@ jobs:
             dist/*.zip
             dist/*-single.exe
 
-  # 4. Publish: a separate stage, only after the whole build finished.
-  # needs check as well as build: job outputs are only visible for jobs listed in needs, so
-  # needs.check.outputs.version was empty when publish only depended on build (tag required…).
+  # 4. Publish only when the gate said go and test, pdf and build all succeeded.
+  # check is in needs so VERSION is visible (job outputs only exist for jobs listed in needs).
   publish:
-    needs: [check, build]
+    needs: [check, test, pdf, build]
+    if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
