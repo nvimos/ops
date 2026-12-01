@@ -6,6 +6,10 @@
 SHELL       := pwsh.exe
 .SHELLFLAGS := -NoProfile -NoLogo -Command
 
+# This machine's own settings (git-ignored, optional). `:=` there also beats an environment
+# variable; a value on the command line beats both.
+-include mk/local.mk
+
 flutter_root ?= C:/tools/flutter
 export PUB_CACHE ?= C:/tools/pub-cache
 flutter := $(flutter_root)/bin/flutter.bat
