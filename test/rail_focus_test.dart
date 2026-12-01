@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/changes.dart';
 import 'package:nvimos_poc/state/pr.dart';
+import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/key_sequence.dart';
 import 'package:nvimos_poc/ui/shell.dart';
@@ -37,7 +38,8 @@ void main() {
   });
 
   testWidgets('Tab reaches the mode rail; its cursor starts on the mode; Down, Enter go to another mode', (t) async {
-    final s = Session(port: 1); // never connected: no sockets on the fake clock
+    // never connected: no sockets on the fake clock; no Recent of the user's, which would take the keys
+    final s = Session(port: 1, prefs: Prefs.memory());
     await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
     await t.pump();
     expect(find.text('Connect to Neovim'), findsOneWidget);

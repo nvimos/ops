@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/git_command.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/local/repo.dart';
+import 'package:nvimos_poc/local/system.dart';
 
 import 'support/fake_system.dart';
 import 'support/local_temp_repo.dart';
@@ -25,6 +26,20 @@ void main() {
         ),
       );
       expect(call.environment, containsPair('GIT_TERMINAL_PROMPT', '0'));
+    });
+
+    test('a write that finds the index locked is run again; a lock that stays is reported', () async {
+      const locked = ProcessOutput(128, stderr: "fatal: Unable to create 'C:/repo/.git/index.lock': File exists.\n");
+      var held = 2;
+      final runner = FakeRunner((call) => call.git.first == 'add' && held-- > 0 ? locked : const ProcessOutput(0));
+      int adds() => runner.calls.where((c) => c.git.first == 'add').length;
+      expect((await GitCommand(runner).run(['add', '--', 'a'], cwd: 'C:/repo')).ok, isTrue);
+      expect(adds(), 3);
+
+      runner.calls.clear();
+      held = 1000;
+      expect((await GitCommand(runner).run(['add', '--', 'a'], cwd: 'C:/repo')).stderr, locked.stderr);
+      expect(adds(), GitCommand.lockWaits.length + 1);
     });
 
     test('patch commands get --no-ext-diff and --no-textconv after the subcommand', () {

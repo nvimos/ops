@@ -579,7 +579,8 @@ mode area, which shrinks upward.
   - shown in place of the current mode whenever the app is not connected, at startup and after Neovim goes away
   - the same screen shows in the Repos mode over an open session (Esc, see "Repos mode")
   - it works from the keyboard (see Keys, "Start screen"): the Recent list takes the keyboard when
-    the screen appears
+    the screen appears; with no entry, and nothing behind the screen, the app keeps the keyboard
+    (Tab goes to the rail)
   - the mode rail on the left and the status bar stay visible
   - the local backend is the default (2026-11-19): with no argument and no `NVIMOS_ADDR`, the app
     opens the last folder it opened locally that still exists, else the working directory, without

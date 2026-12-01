@@ -64,10 +64,12 @@ class ConnectScreenState extends State<ConnectScreen> {
     if (widget.autofocus) WidgetsBinding.instance.addPostFrameCallback((_) => _autofocus());
   }
 
-  /// On appearing, unless the keyboard is somewhere on purpose (the rail). One step later than the
-  /// frame, so a focus another callback asked for in this frame has arrived and is seen.
+  /// On appearing, unless the keyboard is somewhere on purpose (the rail), or there is no Recent
+  /// entry and nothing behind the screen: then the app keeps it. One step later than the frame, so
+  /// a focus another callback asked for in this frame has arrived and is seen.
   void _autofocus() => scheduleMicrotask(() {
-    if (mounted && FocusManager.instance.primaryFocus?.debugLabel != 'rail') takeFocus();
+    if (!mounted || (widget.onBack == null && SessionScope.read(context).recents.isEmpty)) return;
+    if (FocusManager.instance.primaryFocus?.debugLabel != 'rail') takeFocus();
   });
 
   /// The keyboard to the Recent list. Without entries it still holds the keys (never a text field
