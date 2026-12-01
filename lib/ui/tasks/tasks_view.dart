@@ -499,7 +499,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       LogicalKeyboardKey.enter when pane == TasksPane.nav => _right,
       LogicalKeyboardKey.enter when browser.selected == null => () => move(1),
       LogicalKeyboardKey.escape when browser.selected != null => close,
-      LogicalKeyboardKey.slash => filterFocus.requestFocus,
+      _ when e.character == '/' => filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.period when browser.selected != null => toggleWide,
       // Tab goes round: rail, Facets, filter, list, rail.
       LogicalKeyboardKey.tab => (pane == TasksPane.nav) != hw.isShiftPressed
