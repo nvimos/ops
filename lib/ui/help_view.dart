@@ -87,8 +87,8 @@ const keyTable = [
     [
       ('Enter', 'make it the Active Directory'),
       ('/', 'filter'),
-      ('n', 'New Neovim per directory'),
-      ('Esc', 'clear the filter; then the start screen, and back'),
+      ('n', 'New Neovim per directory (Neovim only)'),
+      ('Esc', 'clear the filter; then the start screen, and back (Start / Repos chip too)'),
     ],
   ),
   (
