@@ -29,12 +29,15 @@ class _Editor implements EditorSession {
 }
 
 /// The view over a stale hint and two repositories the crawl finds.
-Future<void> _show(WidgetTester t) async {
+/// [kind] local matches a folder session (it still has an ExternalEditor for "Open"); the New
+/// Neovim switch must stay hidden then. [kind] nvim with [withEditor] shows the switch.
+Future<ReposState> _show(WidgetTester t, {bool withEditor = true, BackendKind kind = BackendKind.nvim}) async {
   final prefs = Prefs.memory()..rememberProject('C:/no/longer/here');
   final fake = _Drives({
     'C:/fake': [dir('C:/fake/webshop'), dir('C:/fake/invoices')],
   }, repos: {'C:/fake/webshop', 'C:/fake/invoices'});
-  final s = Session(prefs: prefs)..editor = _Editor();
+  final s = Session(prefs: prefs)..kind = kind;
+  if (withEditor) s.editor = _Editor();
   final st = (await t.runAsync(() async {
     final st = ReposState(s, browser: fake.browser('C:/fake'), hints: ProjectHints(prefs: prefs));
     for (var i = 0; i < 100 && (st.loading || st.browser.scanning || st.entries.length < 3); i++) {
@@ -46,9 +49,15 @@ Future<void> _show(WidgetTester t) async {
   addTearDown(st.dispose);
   await t.binding.setSurfaceSize(const Size(1400, 900));
   addTearDown(() => t.binding.setSurfaceSize(null));
-  await t.pumpWidget(MaterialApp(theme: buildTheme(), home: Scaffold(body: DirsView(state: st))));
+  await t.pumpWidget(
+    SessionScope(
+      session: s,
+      child: MaterialApp(theme: buildTheme(), home: Scaffold(body: DirsView(state: st))),
+    ),
+  );
   await t.pump();
   expect(find.byType(DirRow), findsNWidgets(3));
+  return st;
 }
 
 void main() {
@@ -58,9 +67,42 @@ void main() {
     await t.pump();
     expect(find.byTooltip('Clear'), findsOneWidget);
     expect(find.byTooltip('Crawl the whole drive D:/'), findsOneWidget);
+    expect(find.text('Up'), findsOneWidget);
+    expect(find.text('Refresh'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.byTooltip('Crawl from the parent folder'), findsOneWidget);
+    expect(find.byTooltip('Look again: the hints and the crawl (r)'), findsOneWidget);
+    expect(find.byTooltip('Start screen: recent, open folder, connect (Esc)'), findsOneWidget);
     expect(find.textContaining('New Neovim per directory'), findsOneWidget);
     await expectTooltipsInSemantics(t);
     await t.pump(const Duration(seconds: 1)); // the filter's pause before it picks the one hit left
+  });
+
+  testWidgets('local session: New Neovim per directory is hidden even with an ExternalEditor', (t) async {
+    // Real openFolder sets editor = ExternalEditor and kind = local; hasEditor is true then.
+    await _show(t, withEditor: true, kind: BackendKind.local);
+    expect(find.textContaining('New Neovim per directory'), findsNothing);
+    expect(find.text('Up'), findsOneWidget);
+    expect(find.text('Refresh'), findsOneWidget);
+    expect(find.text('Start'), findsOneWidget);
+  });
+
+  testWidgets('Start / Repos chip toggles the start screen; toolbar stays', (t) async {
+    final st = await _show(t, withEditor: false);
+    expect(st.startShown, isFalse);
+    await t.tap(find.text('Start'));
+    await t.pump();
+    expect(st.startShown, isTrue);
+    expect(find.text('Repos'), findsWidgets); // title and the chip
+    expect(find.text('Up'), findsOneWidget);
+    expect(find.text('Refresh'), findsOneWidget);
+    expect(find.text('Start'), findsNothing);
+    expect(find.byTooltip('Back to the repository list (Esc)'), findsOneWidget);
+    await t.tap(find.byTooltip('Back to the repository list (Esc)'));
+    await t.pump();
+    expect(st.startShown, isFalse);
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.byType(DirRow), findsNWidgets(3));
   });
 
   for (final (row, item) in [('webshop', 'Crawl from here'), ('here', 'Remove')]) {
@@ -73,6 +115,7 @@ void main() {
       await expectTooltipsInSemantics(t, skip: {
         'Crawl from the parent folder',
         'Look again: the hints and the crawl (r)',
+        'Start screen: recent, open folder, connect (Esc)',
         'Picking a dir starts a new Neovim there instead of moving this one (n)',
         'The crawl walks from here, 4 levels down',
         'Crawl the whole drive C:/',
