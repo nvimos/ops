@@ -237,8 +237,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     _previewState.load(paths);
   }
 
-  /// The preview's state, made when the pane first shows; PDF pages and the Rendered / Text view as
-  /// set, and the document kinds this build renders.
+  /// The preview's state, made when the pane first shows; PDF pages and rendered or raw as set, and
+  /// the document kinds this build renders.
   PreviewState get _previewState => _preview ??= PreviewState(
     root: () => st.session.repo?.root ?? '.',
     renderable: {
@@ -252,7 +252,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   static const _renderedPref = 'previewRendered';
 
-  /// The preview's Rendered / Text switch; remembered for the next file and the next start.
+  /// The Preview button's rendered / raw toggle; remembered for the next file and the next start.
   void _pickDocumentView(bool rendered) {
     _previewState.rendered = rendered;
     st.session.prefs.setFlag(_renderedPref, rendered);
@@ -536,7 +536,13 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   Widget _sidePane() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _SideSwitch(view: _sideView, onPick: _showSide, onHide: _hideSide),
+      _SideSwitch(
+        view: _sideView,
+        preview: _sideView == SideView.preview ? _previewState : null,
+        onPick: _showSide,
+        onRender: _pickDocumentView,
+        onHide: _hideSide,
+      ),
       Expanded(
         child: _sideView == SideView.ignore
             ? IgnorePane(
@@ -549,7 +555,6 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
                 state: _previewState,
                 onLaunch: _launch,
                 onLink: _followLink,
-                onRender: _pickDocumentView,
               ),
       ),
     ],
@@ -733,10 +738,20 @@ class _Header extends StatelessWidget {
 /// The visible switch above the side pane: the ignore panes or the preview, remembered, and the
 /// close button. The same views as `p` and `v`.
 class _SideSwitch extends StatelessWidget {
-  const _SideSwitch({required this.view, required this.onPick, required this.onHide});
+  const _SideSwitch({
+    required this.view,
+    required this.preview,
+    required this.onPick,
+    required this.onRender,
+    required this.onHide,
+  });
 
   final SideView view;
+
+  /// The preview's state while it is the view shown.
+  final PreviewState? preview;
   final ValueChanged<SideView> onPick;
+  final ValueChanged<bool> onRender;
   final VoidCallback onHide;
 
   @override
@@ -749,25 +764,36 @@ class _SideSwitch extends StatelessWidget {
     ),
     child: Row(
       children: [
-        _SideTab(
+        Expanded(child: _tabs()),
+        IconAction(icon: Icons.close, tooltip: 'Hide the pane (p or v)', onPressed: onHide),
+      ],
+    ),
+  );
+
+  /// The two buttons; a narrow pane cuts their labels short. The Preview button gets more room: its
+  /// label is the longer one.
+  Widget _tabs() => Row(
+    children: [
+      Flexible(
+        flex: 4,
+        child: _SideTab(
           label: 'Ignore rules',
           icon: Icons.rule,
           chosen: view == SideView.ignore,
           tip: 'The .gitignore files and their lines (p)',
           onTap: () => onPick(SideView.ignore),
         ),
-        const SizedBox(width: 6),
-        _SideTab(
-          label: 'Preview',
-          icon: Icons.preview_outlined,
-          chosen: view == SideView.preview,
-          tip: 'The highlighted files (v)',
-          onTap: () => onPick(SideView.preview),
+      ),
+      const SizedBox(width: 6),
+      Flexible(
+        flex: 5,
+        // its own semantics node, as the tab beside it (see _SideTab)
+        child: Semantics(
+          container: true,
+          child: PreviewButton(state: preview, onShow: () => onPick(SideView.preview), onRender: onRender),
         ),
-        const Spacer(),
-        IconAction(icon: Icons.close, tooltip: 'Hide the pane (p or v)', onPressed: onHide),
-      ],
-    ),
+      ),
+    ],
   );
 }
 

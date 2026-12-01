@@ -74,7 +74,7 @@ String _text(PreviewSource source) {
 }
 
 /// A markdown or HTML file: one [PreviewDocument] that carries both the text to render and the
-/// numbered lines, so the Rendered / Text switch swaps views without reading the file again. An
+/// numbered lines, so the rendered / raw toggle swaps views without reading the file again. An
 /// HTML file also gets the sentence with Open (the browser shows it as it really is).
 class DocumentAdapter extends PreviewAdapter {
   const DocumentAdapter();

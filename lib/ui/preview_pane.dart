@@ -16,7 +16,7 @@ import 'widgets.dart';
 /// PDF's first pages, or a sentence (and an Open button) for what cannot be drawn. One selection area
 /// across all of it, so a drag can take lines from several files. [PreviewState] does the reading.
 class PreviewPane extends StatelessWidget {
-  const PreviewPane({super.key, required this.state, this.onLaunch, this.onLink, this.onRender});
+  const PreviewPane({super.key, required this.state, this.onLaunch, this.onLink});
 
   final PreviewState state;
 
@@ -27,24 +27,11 @@ class PreviewPane extends StatelessWidget {
   /// HTML), and the document's absolute path.
   final void Function(String href, String from)? onLink;
 
-  /// The Rendered / Text switch: true for rendered documents.
-  final ValueChanged<bool>? onRender;
-
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PaneHeader(
-        title: const Text('Preview'),
-        trailing: [
-          ListenableBuilder(
-            listenable: state,
-            builder: (context, _) => state.hasDocument
-                ? RenderedSwitch(rendered: state.rendered, onPick: onRender ?? (v) => state.rendered = v)
-                : const SizedBox.shrink(),
-          ),
-        ],
-      ),
+      const PaneHeader(title: Text('Preview')),
       Expanded(
         child: ListenableBuilder(
           listenable: state,
@@ -114,30 +101,36 @@ class _Line extends StatelessWidget {
   );
 }
 
-/// Rendered / Text for the markdown and HTML files of the preview; sits in the pane's header.
-class RenderedSwitch extends StatelessWidget {
-  const RenderedSwitch({super.key, required this.rendered, required this.onPick});
+/// The Preview button above the side pane. While another view shows, a click shows the preview
+/// ([onShow]). While the preview shows a document it can render, the button says how it is shown,
+/// `Preview rendered` or `Preview raw`, and a click flips the two ([onRender]).
+class PreviewButton extends StatelessWidget {
+  const PreviewButton({super.key, required this.state, required this.onShow, required this.onRender});
 
-  final bool rendered;
-  final ValueChanged<bool> onPick;
+  /// The preview while it is the view shown; null while it is not.
+  final PreviewState? state;
+  final VoidCallback onShow;
 
-  static final _style = SegmentedButton.styleFrom(
-    visualDensity: VisualDensity.compact,
-    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-    textStyle: T.small,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-  ).copyWith(mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click));
+  /// True: show documents rendered.
+  final ValueChanged<bool> onRender;
 
   @override
-  Widget build(BuildContext context) => SegmentedButton<bool>(
-    segments: const [
-      ButtonSegment(value: true, label: Text('Rendered'), tooltip: 'Show markdown and HTML files rendered'),
-      ButtonSegment(value: false, label: Text('Text'), tooltip: 'Show markdown and HTML files as their text'),
-    ],
-    selected: {rendered},
-    showSelectedIcon: false,
-    style: _style,
-    onSelectionChanged: (picked) => onPick(picked.first),
+  Widget build(BuildContext context) {
+    final s = state;
+    if (s == null) return _button('Preview', 'The highlighted files (v)', onShow);
+    return ListenableBuilder(listenable: s, builder: (context, _) => _shown(s));
+  }
+
+  Widget _shown(PreviewState s) {
+    if (!s.hasDocument) return _button('Preview', 'The highlighted files (v hides the pane)', onShow);
+    return s.rendered
+        ? _button('Preview rendered', 'Documents are rendered: click for their raw text', () => onRender(false))
+        : _button('Preview raw', 'Documents show their raw text: click to render them', () => onRender(true));
+  }
+
+  Widget _button(String label, String tip, VoidCallback onTap) => Tooltip(
+    message: tip,
+    child: SmallButton(label, icon: Icons.preview_outlined, primary: state != null, onPressed: onTap),
   );
 }
 

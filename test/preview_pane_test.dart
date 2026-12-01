@@ -47,7 +47,51 @@ void main() {
     await expectTooltipsInSemantics(t);
   });
 
-  testWidgets('markdown is rendered, the switch shows its text, a link shows its target and is followed with the pointer', (
+  testWidgets('the Preview button opens the preview, then flips a document between rendered and raw', (t) async {
+    final files = {'README.md': '# Title\n', 'a.txt': 'alpha\n'};
+    final state = PreviewState(
+      root: () => 'C:/repo',
+      renderable: const {DocKind.markdown},
+      read: (path, limit) async => Uint8List.fromList(utf8.encode(files[path.substring('C:/repo/'.length)]!)),
+    );
+    addTearDown(state.dispose);
+    var shown = false;
+    Widget host() => MaterialApp(
+      theme: buildTheme(),
+      home: Scaffold(
+        body: StatefulBuilder(
+          builder: (context, rebuild) => PreviewButton(
+            state: shown ? state : null,
+            onShow: () => rebuild(() => shown = true),
+            onRender: (v) => state.rendered = v,
+          ),
+        ),
+      ),
+    );
+    await t.pumpWidget(host());
+    await state.load(['README.md']);
+
+    await t.tap(find.text('Preview'));
+    await t.pump();
+    expect(shown, isTrue);
+    expect(state.rendered, isTrue, reason: 'the first click only shows the preview');
+
+    await t.tap(find.text('Preview rendered'));
+    await t.pump();
+    expect(state.rendered, isFalse);
+    await t.tap(find.text('Preview raw'));
+    await t.pump();
+    expect(state.rendered, isTrue);
+    await expectTooltipsInSemantics(t);
+
+    await state.load(['a.txt']);
+    await t.pump();
+    await t.tap(find.text('Preview'));
+    await t.pump();
+    expect(state.rendered, isTrue, reason: 'nothing to flip without a document');
+  });
+
+  testWidgets('markdown is rendered or raw, a link shows its target and is followed with the pointer', (
     t,
   ) async {
     final files = {
@@ -56,26 +100,15 @@ void main() {
     final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => files[path.substring('C:/repo/'.length)]!);
     addTearDown(state.dispose);
     final links = <(String, String)>[];
-    final picked = <bool>[];
     await t.pumpWidget(
       MaterialApp(
         theme: buildTheme(),
-        home: Scaffold(
-          body: PreviewPane(
-            state: state,
-            onLink: (href, from) => links.add((href, from)),
-            onRender: (v) {
-              picked.add(v);
-              state.rendered = v;
-            },
-          ),
-        ),
+        home: Scaffold(body: PreviewPane(state: state, onLink: (href, from) => links.add((href, from)))),
       ),
     );
-    expect(find.byType(RenderedSwitch), findsNothing, reason: 'no markdown shown yet');
     await state.load(['README.md']);
     await t.pump();
-    expect(find.byType(RenderedSwitch), findsOneWidget);
+    expect(state.hasDocument, isTrue);
     expect(find.text('Title', findRichText: true), findsOneWidget, reason: 'the heading, without its #');
     expect(find.byTooltip('PLAN.md'), findsOneWidget, reason: 'local link tip is the resolved path');
     expect(find.byTooltip('https://example.com/x'), findsOneWidget, reason: 'web link tip is the URL');
@@ -89,11 +122,10 @@ void main() {
     await t.tap(link);
     expect(links, [('PLAN.md', 'C:/repo/README.md')]);
 
-    await t.tap(find.text('Text'));
+
+    state.rendered = false;
     await t.pump();
-    expect(picked, [false]);
     expect(find.text('# Title'), findsOneWidget, reason: 'the source line');
-    await expectTooltipsInSemantics(t);
   }, skip: !markdownBuiltIn);
 
   testWidgets('HTML is drawn without its tags or scripts; a link comes resolved against the page folder', (t) async {
@@ -109,7 +141,7 @@ void main() {
     );
     await state.load(['docs/index.html']);
     await t.pump();
-    expect(find.byType(RenderedSwitch), findsOneWidget);
+    expect(state.hasDocument, isTrue);
     expect(find.text('Welcome', findRichText: true), findsOneWidget);
     expect(find.textContaining('alert', findRichText: true), findsNothing, reason: 'no script text');
     final open = find.byTooltip('Open with the default app:\nC:/repo/docs/index.html');
@@ -140,7 +172,7 @@ void main() {
     );
     await state.load(['docs/guide.adoc']);
     await t.pump();
-    expect(find.byType(RenderedSwitch), findsOneWidget);
+    expect(state.hasDocument, isTrue);
     expect(find.text('Guide', findRichText: true), findsOneWidget, reason: 'the heading, without its =');
     expect(find.text('Part', findRichText: true), findsOneWidget, reason: 'the section, without its ==');
     expect(find.text('one', findRichText: true), findsOneWidget);
@@ -160,9 +192,9 @@ void main() {
     await t.pump();
     expect(links, hasLength(1), reason: 'an anchor in this file has nothing to open');
 
-    await t.tap(find.text('Text'));
+
+    state.rendered = false;
     await t.pump();
     expect(find.text('= Guide'), findsOneWidget, reason: 'the source line');
-    await expectTooltipsInSemantics(t);
   }, skip: !asciidocBuiltIn);
 }

@@ -1618,9 +1618,14 @@ keyboard J/K/Enter/Esc/C and /.
   - the preview reads the highlighted files once per change of the highlight, and only while it is
     the shown view (`renderPdf` from Settings decides whether PDF pages are drawn)
   - a markdown file (`.md`, `.markdown`) is drawn rendered: headings, lists, tables, code, quotes;
-    the text stays selectable. A **Rendered / Text** switch in the pane's header (only while a
-    markdown file is shown) flips to the numbered lines; the choice is remembered
-    (`previewRendered`). Both views are built at load, so the switch reads nothing
+    the text stays selectable. The **Preview** button above the pane also flips rendered and raw:
+    - with another view shown, a click shows the preview
+    - with the preview showing a document (markdown, HTML, AsciiDoc), the button reads
+      `Preview rendered` or `Preview raw`, and a click flips to the other (raw: the numbered lines)
+    - without such a document it reads `Preview` and a click changes nothing
+    - the choice is remembered (`previewRendered`). Both views are built at load, so the flip reads
+      nothing
+    - `v` and the header icon still show and hide the pane
   - links in rendered markdown work like a small browser: another markdown file shows in the
     preview (the mouse's back and forward buttons walk the trail); a picture from the repo is
     drawn

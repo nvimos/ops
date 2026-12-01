@@ -86,7 +86,7 @@ class PreviewState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A document this build can render is shown, so the Rendered / Text switch means something.
+  /// A document this build can render is shown, so rendered or raw is a choice (the Preview button).
   bool get hasDocument => _hasDocument;
   bool _hasDocument = false;
 
