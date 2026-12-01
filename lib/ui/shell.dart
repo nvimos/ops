@@ -28,6 +28,7 @@ import 'notice_bar.dart';
 import 'nav_history.dart';
 import 'mode_rail.dart';
 import 'pr_view.dart';
+import 'search_field_scope.dart';
 import 'status_bar.dart';
 import 'tasks/tasks_view.dart';
 
@@ -353,7 +354,10 @@ class _ShellState extends State<Shell> {
         _run(() => _tabFromRail(hw.isShiftPressed ? -1 : 1)),
       LogicalKeyboardKey.tab when _hasNoTab && !_typing() && !hw.isControlPressed && !hw.isAltPressed =>
         _run(_focusRail),
-      _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed || _typing() => false,
+      _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => false,
+      // `?` also from a search or filter field that is still empty; a field with text types it.
+      _ when e.character == '?' && SearchFieldScope.emptyHasFocus => _run(_toggleHelp),
+      _ when _typing() => false,
       _ when _railFocus.hasFocus && _railKeys.press(e.character) => true,
       _ when e.character == '?' => _run(_toggleHelp),
       // Shift+C: also in Help (a capital C is not search text there); Help's own search field is typing.

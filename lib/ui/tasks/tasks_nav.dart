@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../backend/models.dart';
 import '../../tasks/browser.dart';
 import '../../tasks/sorter.dart';
+import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'icons.dart';
@@ -364,21 +365,24 @@ class FilterField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ConstrainedBox(
     constraints: const BoxConstraints(maxWidth: 220, maxHeight: 28),
-    child: ClearOnAltX(
+    child: SearchFieldScope(
       controller: controller,
-      onCleared: onChanged,
-      child: TextField(
+      child: ClearOnAltX(
         controller: controller,
-        focusNode: focus,
-        style: T.body,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          hintText: 'Filter  /',
-          prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-          prefixIconConstraints: const BoxConstraints(minWidth: 30),
-          suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
-          suffixIconConstraints: ClearButton.constraints,
-          contentPadding: const EdgeInsets.symmetric(vertical: 4),
+        onCleared: onChanged,
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          style: T.body,
+          onChanged: onChanged,
+          decoration: InputDecoration(
+            hintText: 'Filter  /',
+            prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
+            prefixIconConstraints: const BoxConstraints(minWidth: 30),
+            suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
+            suffixIconConstraints: ClearButton.constraints,
+            contentPadding: const EdgeInsets.symmetric(vertical: 4),
+          ),
         ),
       ),
     ),

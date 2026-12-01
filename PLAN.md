@@ -96,7 +96,8 @@ An agent may follow it or implement something better.
 
 From vim, fugitive and vifm conventions; all built. The Help mode (`?`) lists them in the app.
 Keys act on the focused pane; while a text field has focus, keys type into it,
-except Esc (leave the field) and Enter (confirm).
+except Esc (leave the field), Enter (confirm) and `?` in an empty search or filter field (Help).
+`/` and `?` share a key on many layouts, so both go by the character typed, not by the key.
 
 <!-- {{{ keys -->
 
@@ -112,7 +113,7 @@ Global
 |                    | on that mode's item, as `M-]` does                      |
 | `Ctrl+B`           | expand / collapse the sidebar                           |
 | `Ctrl+K`           | command palette: every action and record (Tasks)        |
-| `?`                | the Help mode: this key table; it remembers the mode and the element that had the keyboard (the list, pane or field, with the cursor the mode keeps), and `?` again in Help goes back there (Help reached from the rail or Alt+9 has nowhere to go back to: `?` stays) |
+| `?`                | the Help mode: this key table; it remembers the mode and the element that had the keyboard (the list, pane or field, with the cursor the mode keeps), and `?` again in Help goes back there (Help reached from the rail or Alt+9 has nowhere to go back to: `?` stays). It works from every list and pane, and from a search or filter field that is empty (Repos and Add and Ignore filters, Tasks filter, History search and path, Help search); a field with text, the commit message and the other fields type it |
 | `Shift+P`          | the Pull request mode with the head picker focused and  |
 |                    | its list of branches open (any mode, Help too; not while|
 |                    | typing in a field)                                      |

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../timing/ui_timing.dart';
+import 'search_field_scope.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -17,7 +18,7 @@ const keyTable = [
       ('Alt+[]', 'previous or next mode (also the mouse wheel on the rail)'),
       ('Alt+1…9', 'mode by its place on the rail'),
       ('Ctrl+B', 'expand or collapse the sidebar'),
-      ('?', 'this list (the Help mode); again: back to where you were'),
+      ('?', 'this list (the Help mode), also from an empty search field; again: back to where you were'),
       ('b', 'show or hide the debug bar'),
       ('Tab', 'next element'),
       ('Shift+Tab', 'previous element'),
@@ -320,25 +321,28 @@ class HelpViewState extends State<HelpView> {
     width: 240,
     child: CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.slash): startSearch,
+        const CharacterActivator('/'): startSearch,
         const SingleActivator(LogicalKeyboardKey.escape): () => _leave(clear: true),
       },
-      child: ClearOnAltX(
+      child: SearchFieldScope(
         controller: _search,
-        onCleared: (_) => setState(() {}),
-        child: TextField(
+        child: ClearOnAltX(
           controller: _search,
-          focusNode: _focus,
-          style: T.body,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-            prefixIconConstraints: const BoxConstraints(minWidth: 30),
-            suffixIcon: ClearButton(controller: _search, onCleared: (_) => setState(() {})),
-            suffixIconConstraints: ClearButton.constraints,
-            hintText: 'Search (/)',
+          onCleared: (_) => setState(() {}),
+          child: TextField(
+            controller: _search,
+            focusNode: _focus,
+            style: T.body,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
+              prefixIconConstraints: const BoxConstraints(minWidth: 30),
+              suffixIcon: ClearButton(controller: _search, onCleared: (_) => setState(() {})),
+              suffixIconConstraints: ClearButton.constraints,
+              hintText: 'Search (/)',
+            ),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _leave(clear: false),
           ),
-          onChanged: (_) => setState(() {}),
-          onSubmitted: (_) => _leave(clear: false),
         ),
       ),
     ),

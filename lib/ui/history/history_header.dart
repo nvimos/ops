@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
+import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -200,26 +201,29 @@ class HistoryFilterBar extends StatelessWidget {
     String hint,
     ValueChanged<String> onChanged, {
     required bool live,
-  }) => ClearOnAltX(
+  }) => SearchFieldScope(
     controller: c,
-    onCleared: onChanged,
-    child: TextField(
+    child: ClearOnAltX(
       controller: c,
-      focusNode: f,
-      style: T.body,
-      decoration: InputDecoration(
-        isDense: true,
-        prefixIcon: Icon(icon, size: 15, color: C.muted),
-        prefixIconConstraints: const BoxConstraints(minWidth: 28),
-        suffixIcon: ClearButton(controller: c, onCleared: onChanged),
-        suffixIconConstraints: ClearButton.constraints,
-        hintText: hint,
+      onCleared: onChanged,
+      child: TextField(
+        controller: c,
+        focusNode: f,
+        style: T.body,
+        decoration: InputDecoration(
+          isDense: true,
+          prefixIcon: Icon(icon, size: 15, color: C.muted),
+          prefixIconConstraints: const BoxConstraints(minWidth: 28),
+          suffixIcon: ClearButton(controller: c, onCleared: onChanged),
+          suffixIconConstraints: ClearButton.constraints,
+          hintText: hint,
+        ),
+        onChanged: live ? onChanged : _clearedOnly(onChanged),
+        onSubmitted: (v) {
+          onChanged(v);
+          onDone();
+        },
       ),
-      onChanged: live ? onChanged : _clearedOnly(onChanged),
-      onSubmitted: (v) {
-        onChanged(v);
-        onDone();
-      },
     ),
   );
 

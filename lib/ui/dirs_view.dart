@@ -8,6 +8,7 @@ import 'error_view.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'path_cells.dart';
+import 'search_field_scope.dart';
 import 'text_width.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -165,7 +166,7 @@ class DirsViewState extends State<DirsView> {
       LogicalKeyboardKey.keyU when hw.isControlPressed => () => st.move(-10),
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
       LogicalKeyboardKey.enter => _pickCursor,
-      LogicalKeyboardKey.slash => _filterFocus.requestFocus,
+      _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _toRail,
       LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
       _ => null,
@@ -282,22 +283,25 @@ class _DirsFilter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: ClearOnAltX(
+    child: SearchFieldScope(
       controller: controller,
-      onCleared: onChanged,
-      child: TextField(
+      child: ClearOnAltX(
         controller: controller,
-        focusNode: focus,
-        style: T.body,
-        decoration: InputDecoration(
-          prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-          prefixIconConstraints: const BoxConstraints(minWidth: 30),
-          suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
-          suffixIconConstraints: ClearButton.constraints,
-          hintText: 'Filter (/)',
+        onCleared: onChanged,
+        child: TextField(
+          controller: controller,
+          focusNode: focus,
+          style: T.body,
+          decoration: InputDecoration(
+            prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
+            prefixIconConstraints: const BoxConstraints(minWidth: 30),
+            suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
+            suffixIconConstraints: ClearButton.constraints,
+            hintText: 'Filter (/)',
+          ),
+          onChanged: onChanged,
+          onSubmitted: (_) => onSubmitted(),
         ),
-        onChanged: onChanged,
-        onSubmitted: (_) => onSubmitted(),
       ),
     ),
   );
