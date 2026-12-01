@@ -3,9 +3,10 @@
 # Publish waits for all three; a failure in any of them blocks the release.
 #
 #   check
-#     ├─ test  ─┐
-#     ├─ pdf   ─┼─► publish  (all three must succeed)
-#     └─ build ─┘
+#     ├─ test  ──┐
+#     ├─ pdf ──┬─┼─► publish  (all three must succeed)
+#     ├─ html ─┘ │
+#     └─ build ──┘
 #
 name: release
 
