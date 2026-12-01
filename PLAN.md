@@ -246,9 +246,11 @@ Repos
 | Key                | Action                                                  |
 |--------------------|---------------------------------------------------------|
 | `Enter`            | make the dir the Active Directory                       |
-| `n`                | toggle "New Neovim per directory"                       |
+| `n`                | toggle "New Neovim per directory" (Neovim only; hidden  |
+|                    | in local)                                               |
 | `gi`               | focus the filter field (go input)                       |
 | `Esc`              | leave the filter, then clear it, then the start screen; there: back to the list |
+|                    | (the Start / Repos chip does the same toggle)                                   |
 
 Start screen (not connected, or `Esc` in Repos)
 
@@ -1862,8 +1864,12 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
 #### Repos mode (was Directories)
 
 <!-- {{{ -->
-- works only while connected; disconnected, the start screen takes its place
-- Esc toggles between the list and the start screen (recent entries, open folder, connect)
+- official name: Repos mode; "crawler mode" and the older "Directories" are synonyms for the same
+  mode (the rail label and the title stay "Repos")
+- works in a local session and while connected to Neovim; with no session the start screen takes
+  its place
+- Esc toggles between the list and the start screen (recent entries, open folder, connect); so does
+  the Start / Repos chip on the filter row
   - the existing Esc steps come first: leave the filter, clear its text, then the start screen
   - showing the screen keeps the session open; Esc on it, also from a text field, returns to the
     list with the same cursor and scroll
@@ -1871,6 +1877,20 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     lands on the new repo list
   - a failed attempt stays on the screen with the error: the old session is already dropped
   - leaving the mode and coming back shows the list
+- the title, crawl line and filter row stay above both screens; below them is either the repo list
+  or the start / connect / recent content
+- header: the mode title ("Repos"), and on the right only while the session is a Neovim backend
+  (`BackendKind.nvim`) the "New Neovim per directory" switch; a local folder session hides it
+  (local still has an ExternalEditor for Open, so the gate is the backend kind, not `hasEditor`)
+- below the title: the crawl line (start folder, status, then "scan from:" and the drive buttons)
+- filter row: labeled Up, Refresh and Start/Repos controls sit left of the filter field; the whole
+  chip is the tap target; tooltips keep the longer explanations
+  - Up: crawl from the parent folder
+  - Refresh: look again (`r`)
+  - Start (on the list) / Repos (on the start screen): toggle the start screen; same as Esc after
+    the filter steps
+  - while the start screen shows, the filter field stays visible but is out of the focus order
+  - the field fills the rest of the row
 - rows follow Purrage's Directories list: the folder icon, the folder right-aligned in monospace
   `muted` with its trailing slash, then the base name
   - a name is amber (`C.folder`); a stale hint's is faint
@@ -1900,10 +1920,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - else Tasks, even when there are no tasks
   - when git can't tell (not a repo), Tasks
 - the Active Directory
-  - default: the connected Neovim does `:cd` there; the backend follows the cwd,
-    sends a new git snapshot and every mode reloads
-  - a toggle in this view, "New Neovim per directory": picking a dir starts a new Neovim
-    instance there and the app connects to it
+  - in a local session: the other modes work on that folder
+  - with Neovim: default is `:cd` there; the backend follows the cwd, sends a new git snapshot and
+    every mode reloads
+  - a toggle in this view, "New Neovim per directory" (Neovim only, hidden in local): picking a
+    dir starts a new Neovim instance there and the app connects to it
 <!-- }}} -->
 
 
