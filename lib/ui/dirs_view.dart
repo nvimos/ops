@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../state/repos.dart';
+import 'connect.dart';
 import 'error_view.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
@@ -37,6 +38,7 @@ class DirsViewState extends State<DirsView> {
   final focus = FocusNode(debugLabel: 'dirs');
   final _filterFocus = FocusNode(debugLabel: 'dirs filter');
   final _filter = TextEditingController();
+  final _start = GlobalKey<ConnectScreenState>();
   Timer? _auto;
   static const _far = 1 << 20;
   late final _keys = KeySequence({
@@ -53,12 +55,32 @@ class DirsViewState extends State<DirsView> {
 
   void _toRail() => widget.onRail?.call();
 
-  /// Tab from the rail: the filter; Shift+Tab from the rail: the list.
-  void enterFromRail({required bool forward}) => forward ? focusFilter() : focus.requestFocus();
+  /// Tab from the rail: the filter; Shift+Tab from the rail: the list. On the start screen: its
+  /// first or last stop.
+  void enterFromRail({required bool forward}) {
+    if (st.startShown) return _start.currentState?.enter(forward: forward);
+    forward ? focusFilter() : focus.requestFocus();
+  }
 
   /// The shell calls this on a switch to Directories: the filter takes the keyboard, so typing
-  /// filters at once; Esc, Tab or arrow down go to the list.
-  void focusFilter() => _filterFocus.requestFocus();
+  /// filters at once; Esc, Tab or arrow down go to the list. While the start screen shows, it
+  /// takes the keyboard.
+  void focusFilter() => st.startShown ? _start.currentState?.takeFocus() : _filterFocus.requestFocus();
+
+  /// Esc on the list: the start screen takes its place, once it is built.
+  void _showStart() {
+    _auto?.cancel();
+    Tooltip.dismissAllToolTips();
+    st.showStart(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start.currentState?.takeFocus());
+  }
+
+  /// Esc on the start screen: back to the list, with the cursor where it was.
+  void _showList() {
+    Tooltip.dismissAllToolTips();
+    focus.requestFocus();
+    st.showStart(false);
+  }
 
   @override
   void dispose() {
@@ -154,11 +176,14 @@ class DirsViewState extends State<DirsView> {
     st.setFilter('');
   }
 
-  // Keys: j/k, gg/G, Ctrl+D/U move, Enter picks, / or Tab filters, n toggles, Esc clears the filter.
+  // Keys: j/k, gg/G, Ctrl+D/U move, Enter picks, / or Tab filters, n toggles, Esc clears the
+  // filter, then shows the start screen.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
     final k = e.logicalKey;
+    // The start screen has its own keys; what it leaves goes on to the shell, not to the hidden list.
+    if (st.startShown) return _startKey(e);
     if (_filterFocus.hasFocus) return _filterKey(k);
     final action = switch (k) {
       LogicalKeyboardKey.keyD when hw.isControlPressed => () => st.move(10),
@@ -168,6 +193,7 @@ class DirsViewState extends State<DirsView> {
       LogicalKeyboardKey.slash => _filterFocus.requestFocus,
       LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _toRail,
       LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
+      LogicalKeyboardKey.escape when e is KeyDownEvent => _showStart,
       _ => null,
     };
     if (action != null) {
@@ -182,6 +208,13 @@ class DirsViewState extends State<DirsView> {
       return KeyEventResult.handled;
     }
     return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// Esc with the keyboard on the view itself (a click beside the start screen's controls).
+  KeyEventResult _startKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    _showList();
+    return KeyEventResult.handled;
   }
 
   /// In the filter: Esc, Tab or arrow down go back to the list.
@@ -207,17 +240,29 @@ class DirsViewState extends State<DirsView> {
   Widget build(BuildContext context) => Focus(
     focusNode: focus,
     onKeyEvent: _onKey,
-    child: ListenableBuilder(
-      listenable: st,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _ReposHeader(state: st, showNeovimSwitch: st.session.hasEditor),
-          _DirsFilter(controller: _filter, focus: _filterFocus, onChanged: _filtered, onSubmitted: _submitFilter),
-          Expanded(child: _body()),
-        ],
+    child: ListenableBuilder(listenable: st, builder: (context, _) => _panes()),
+  );
+
+  /// The list, or the start screen over it. The list stays built (its scroll survives), out of the
+  /// focus order and the semantics tree while hidden.
+  Widget _panes() => Stack(
+    fit: StackFit.expand,
+    children: [
+      Offstage(
+        offstage: st.startShown,
+        child: ExcludeFocus(excluding: st.startShown, child: _list()),
       ),
-    ),
+      if (st.startShown) ConnectScreen(key: _start, onBack: _showList, onRail: _toRail),
+    ],
+  );
+
+  Widget _list() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _ReposHeader(state: st, showNeovimSwitch: st.session.hasEditor),
+      _DirsFilter(controller: _filter, focus: _filterFocus, onChanged: _filtered, onSubmitted: _submitFilter),
+      Expanded(child: _body()),
+    ],
   );
 
   Widget _body() {

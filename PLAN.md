@@ -248,6 +248,17 @@ Repos
 | `Enter`            | make the dir the Active Directory                       |
 | `n`                | toggle "New Neovim per directory"                       |
 | `gi`               | focus the filter field (go input)                       |
+| `Esc`              | leave the filter, then clear it, then the start screen; there: back to the list |
+
+Start screen (not connected, or `Esc` in Repos)
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| `j` / `k`, `Down` / `Up` | next / previous recent entry; past the last: the folder field, `Up` there: back |
+| `Enter`            | open the recent entry                                   |
+| `Delete`           | forget the recent entry                                 |
+| `Tab` / `Shift+Tab` | every field and button in visual order, then the mode rail |
+| `Left`             | from the list, or the start of a field: the mode rail   |
 
 Settings
 
@@ -564,6 +575,9 @@ mode area, which shrinks upward.
 - Initial view (Connect to Neovim)
   <!-- {{{ initial view -->
   - shown in place of the current mode whenever the app is not connected, at startup and after Neovim goes away
+  - the same screen shows in the Repos mode over an open session (Esc, see "Repos mode")
+  - it works from the keyboard (see Keys, "Start screen"): the Recent list takes the keyboard when
+    the screen appears
   - the mode rail on the left and the status bar stay visible
   - the local backend is the default (2026-11-19): with no argument and no `NVIMOS_ADDR`, the app
     opens the last folder it opened locally that still exists, else the working directory, without
@@ -1848,7 +1862,15 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
 #### Repos mode (was Directories)
 
 <!-- {{{ -->
-- works only while connected; disconnected, the view says so
+- works only while connected; disconnected, the start screen takes its place
+- Esc toggles between the list and the start screen (recent entries, open folder, connect)
+  - the existing Esc steps come first: leave the filter, clear its text, then the start screen
+  - showing the screen keeps the session open; Esc on it, also from a text field, returns to the
+    list with the same cursor and scroll
+  - opening a recent entry or a folder, connecting or starting a Neovim replaces the session and
+    lands on the new repo list
+  - a failed attempt stays on the screen with the error: the old session is already dropped
+  - leaving the mode and coming back shows the list
 - rows follow Purrage's Directories list: the folder icon, the folder right-aligned in monospace
   `muted` with its trailing slash, then the base name
   - a name is amber (`C.folder`); a stale hint's is faint

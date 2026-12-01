@@ -77,6 +77,16 @@ class ReposState extends ChangeNotifier {
   /// Picking a dir starts a new Neovim there instead of moving the connected one.
   bool newNeovim = false;
 
+  /// The start screen (Recent, open folder, connect) shows in place of the list; the session stays
+  /// open. A new backend makes a new state, so it starts on the list.
+  bool startShown = false;
+
+  void showStart(bool on) {
+    if (startShown == on) return;
+    startShown = on;
+    notifyListeners();
+  }
+
   bool _disposed = false;
   bool _started = false;
   int _loadGen = 0;
