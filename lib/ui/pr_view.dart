@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -114,7 +115,13 @@ class _PrViewState extends State<PrView> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (t != null) _ReviewBanner(task: t, onOpenTask: widget.onOpenTask, onDone: widget.onStopReview),
-            ViewBar(layout: _pr.layout, mergeOpen: _pr.conflicts.current != null, onLayout: _pr.setLayout),
+            ViewBar(
+              layout: _pr.layout,
+              mergeOpen: _pr.conflicts.current != null,
+              onLayout: _pr.setLayout,
+              showTags: _pr.showTags,
+              onTags: _pr.toggleTags,
+            ),
             MarksHeader(links: _links),
             Expanded(child: _columns(t)),
           ],
@@ -333,6 +340,7 @@ class PrPickers extends StatelessWidget {
           label: 'base',
           value: pr.base,
           names: pr.baseNames,
+          tags: pr.tags.toSet(),
           focus: pr.baseFocus,
           next: pr.headFocus,
           onPick: pr.pickBase,
@@ -343,6 +351,7 @@ class PrPickers extends StatelessWidget {
           value: pr.head,
           names: pr.headNames,
           merged: pr.merged,
+          tags: pr.tags.toSet(),
           focus: pr.headFocus,
           onPick: pr.pickHead,
           openList: pr.openHead,
@@ -639,6 +648,7 @@ class RevPicker extends StatefulWidget {
     required this.value,
     required this.names,
     this.merged = const {},
+    this.tags = const {},
     required this.focus,
     required this.onPick,
     this.next,
@@ -656,6 +666,9 @@ class RevPicker extends StatefulWidget {
 
   /// Names already merged into the other side: the list shows them struck through.
   final Set<String> merged;
+
+  /// Which of [names] are tags: the list marks them with a tag's icon.
+  final Set<String> tags;
   final PickerFocusNode focus;
   final FocusNode? next;
   final ValueChanged<String> onPick;
@@ -712,6 +725,13 @@ class _RevPickerState extends State<RevPicker> {
       widget.openList?.addListener(_onOpenList);
     }
     if (!widget.focus.hasFocus && _text.text != (widget.value ?? '')) _text.text = widget.value ?? '';
+    // Tags that arrive or leave while the keyboard is here: an open list reads its items again
+    // (after the frame: changing the text during a build is not allowed).
+    if (!setEquals(old.tags, widget.tags)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _open) _repokeText();
+      });
+    }
   }
 
   @override
@@ -911,6 +931,7 @@ class _RevPickerState extends State<RevPicker> {
       key: on ? _hiKey : null,
       name: names[i],
       merged: widget.merged.contains(names[i]),
+      tag: widget.tags.contains(names[i]),
       selected: on,
       onTap: () => onSelected(names[i]),
     );
@@ -1059,6 +1080,7 @@ class _BranchOption extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.merged = false,
+    this.tag = false,
   });
 
   /// The highlight of the item the keyboard is on: the box is [C.surface2], a plain selected row.
@@ -1072,14 +1094,14 @@ class _BranchOption extends StatelessWidget {
   );
 
   final String name;
-  final bool selected, merged;
+  final bool selected, merged, tag;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true, // the tooltip's own node (see CLAUDE.md, tooltip semantics)
     child: Tooltip(
-      message: merged ? '$name: already merged into base' : 'Show $name as head',
+      message: merged ? '$name: already merged into base' : (tag ? 'Pick the tag $name' : 'Show $name as head'),
       waitDuration: const Duration(milliseconds: 600),
       child: HoverRow(
         selected: selected,
@@ -1088,7 +1110,7 @@ class _BranchOption extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Row(
           children: [
-            const Icon(Icons.call_split, size: 13, color: C.muted),
+            Icon(tag ? Icons.sell_outlined : Icons.call_split, size: 13, color: C.muted),
             const SizedBox(width: 6),
             Expanded(child: Text(name, style: merged ? _mergedStyle : T.body, overflow: TextOverflow.ellipsis)),
           ],

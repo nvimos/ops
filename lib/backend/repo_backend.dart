@@ -79,6 +79,11 @@ abstract interface class RepoBackend {
   // Git ---------------------------------------------------------------------------------------
 
   Future<Branches> branches();
+
+  /// The tag names, newest first (a tag named like a branch comes as `tags/<name>`). Throws on a
+  /// relay without it; the caller does without.
+  Future<List<String>> tags();
+
   Future<List<Commit>> log(String base, String head);
 
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.

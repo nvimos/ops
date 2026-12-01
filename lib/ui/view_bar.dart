@@ -7,9 +7,20 @@ import 'theme.dart';
 /// Unified, Split (side by side) and Merge. Z steps through them; v toggles Unified and Split. Merge
 /// is for a merge with conflicts: without one its button is dimmed and does nothing.
 class ViewBar extends StatelessWidget {
-  const ViewBar({super.key, required this.layout, required this.mergeOpen, required this.onLayout});
+  const ViewBar({
+    super.key,
+    required this.layout,
+    required this.mergeOpen,
+    required this.onLayout,
+    this.showTags = false,
+    this.onTags,
+  });
 
   final DiffLayout layout;
+
+  /// Pull request only: whether its pickers list tags, and the Tags button's tap; null: no button.
+  final bool showTags;
+  final VoidCallback? onTags;
 
   /// A merge with conflicts is open, so the Merge view has something to show.
   final bool mergeOpen;
@@ -57,9 +68,26 @@ class ViewBar extends StatelessWidget {
             onTap: () => onLayout(DiffLayout.conflict),
           ),
         ),
+        if (onTags != null) ..._tagsToggle(onTags!),
       ],
     ),
   );
+
+  /// Apart from the views: it is a switch of its own, not a fourth way to show the diff.
+  List<Widget> _tagsToggle(VoidCallback onTap) => [
+    const SizedBox(width: 8),
+    const SizedBox(height: 18, child: VerticalDivider(width: 1)),
+    const SizedBox(width: 8),
+    Flexible(
+      child: _ViewButton(
+        icon: Icons.sell_outlined,
+        label: 'Tags',
+        tip: showTags ? 'Leave the tags out of the base and head lists' : 'List the tags in the base and head pickers too',
+        selected: showTags,
+        onTap: onTap,
+      ),
+    ),
+  ];
 }
 
 class _ViewButton extends StatelessWidget {
@@ -85,6 +113,7 @@ class _ViewButton extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
         onTap: enabled ? onTap : null,
+        mouseCursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
         child: Container(
           height: 26,
           padding: const EdgeInsets.symmetric(horizontal: 8),

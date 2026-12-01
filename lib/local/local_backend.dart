@@ -236,6 +236,12 @@ class LocalBackend implements RepoBackend {
   }
 
   @override
+  Future<List<String>> tags() async {
+    final result = await _git(['for-each-ref', '--sort=-creatordate', '--format=%(refname:short)', 'refs/tags']);
+    return [for (final line in result.stdout.split('\n')) if (line.trim().isNotEmpty) line.trim()];
+  }
+
+  @override
   Future<Set<String>> merged(String base) async {
     final tip = (await _git(['rev-parse', base])).stdout.trim();
     final result = await _git(['for-each-ref', '--merged=$base', '--format=%(refname:short)%1f%(objectname)', 'refs/heads']);

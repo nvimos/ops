@@ -298,6 +298,9 @@ class _Gate implements RepoBackend {
   _Gate(this.inner);
 
   final RepoBackend inner;
+
+  @override
+  Future<List<String>> tags() => inner.tags();
   var versionOk = false;
   int? failWriteAt;
   var failMove = false;

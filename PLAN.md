@@ -1163,6 +1163,12 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   - commit/branch list that is used by git to show the diffs, the  `base..head` parameter
   - lists the local branches; any revision git accepts can also be typed:
     a sha, a tag, `HEAD~3`
+  - a Tags button on the view bar, after Unified, Split and Merge and set apart from them (Pull
+    request only), adds the tags to both lists; off at the start, not saved
+    - tags follow the branches, newest first, with a tag icon
+    - the default base and head stay branches
+    - switching it off keeps a picked tag
+    - a relay without `git.tags` lists none
   - the list is filterable. when only one item is left by filter, it is automatically selected and the focus moves to the next picker
   - the list of all branches drops down when the field is clicked (a click again closes it), and
     when the user starts typing, where it shows the matches; it does not open when the keys land

@@ -85,9 +85,39 @@ class PrState extends ChangeNotifier {
   DiffFile? get selectedFile => diff?.files.where((f) => f.path == selected).firstOrNull;
   List<String> get branchNames => branches?.list.map((x) => x.name).toList() ?? [];
 
-  /// What the base picker lists: the branches but the one picked as head (the same on both sides
-  /// is an empty diff).
-  List<String> get baseNames => branchNames.where((n) => n != head).toList();
+  /// The pickers list the tags too; off at the start.
+  bool showTags = false;
+
+  /// The tag names while [showTags] is on, newest first; else empty.
+  List<String> tags = const [];
+
+  /// The view bar's Tags button: the button changes at once, the tags follow from the backend.
+  Future<void> toggleTags() async {
+    showTags = !showTags;
+    if (!showTags) tags = const [];
+    notifyListeners();
+    final b = session.backend;
+    if (!showTags || b == null) return;
+    final found = await _tagsOf(b);
+    if (!showTags) return;
+    tags = found;
+    notifyListeners();
+  }
+
+  /// A hint, like [merged]: a backend without the call (an older relay) gives none.
+  static Future<List<String>> _tagsOf(RepoBackend b) async {
+    try {
+      return await b.tags();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// What a picker lists: the branches, then the tags, but what is picked on the other side.
+  List<String> _namesWithout(String? other) => [...branchNames, ...tags].where((n) => n != other).toList();
+
+  /// What the base picker lists: all but the pick for head (the same on both sides is an empty diff).
+  List<String> get baseNames => _namesWithout(head);
 
   /// The branches already merged into base; the head picker strikes them through. A hint: a backend
   /// without the call (an older relay) gives none.
@@ -101,8 +131,8 @@ class PrState extends ChangeNotifier {
     }
   }
 
-  /// What the head picker lists: the branches but the one picked as base.
-  List<String> get headNames => branchNames.where((n) => n != base).toList();
+  /// What the head picker lists: all but the pick for base.
+  List<String> get headNames => _namesWithout(base);
 
   /// Reload branches, then commits and diff for the picked pair (keeps the selection).
   /// [base] and [head] may be any revision git accepts; only unknown branch names are replaced.
@@ -126,6 +156,11 @@ class PrState extends ChangeNotifier {
       final br = await b.branches();
       if (gen != _gen) return;
       branches = br;
+      if (showTags) {
+        final found = await _tagsOf(b);
+        if (gen != _gen) return;
+        if (showTags) tags = found;
+      }
       final names = br.list.map((x) => x.name).toList();
       // Base: the checked-out branch; main or master only when HEAD is detached.
       if (base == null || base!.isEmpty) {
