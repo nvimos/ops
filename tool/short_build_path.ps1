@@ -22,7 +22,7 @@ function Get-ShortBuildPath {
   foreach ($p in ($prefer + ($env:PATH -split ';'))) {
     if (-not $p) { continue }
     # Wrong SDK on PATH rewrites package_config on a stray pub get (CLAUDE.md).
-    if ($p -match '(?i)(?:^|\\)H:\\flutter\\bin$') { continue }
+    if ($p -match '(?i)(?:^|\\)C:\\flutter\\bin$') { continue }
     if ($p -match '(?i)\\Microsoft\\WinGet\\Packages\\') { continue }
     $k = $p.ToLowerInvariant()
     if ($seen.ContainsKey($k)) { continue }

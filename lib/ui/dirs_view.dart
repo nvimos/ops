@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../state/prefs.dart' show BackendKind;
 import '../state/repos.dart';
+import 'connect.dart';
 import 'error_view.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
@@ -38,6 +40,7 @@ class DirsViewState extends State<DirsView> {
   final focus = FocusNode(debugLabel: 'dirs');
   final _filterFocus = FocusNode(debugLabel: 'dirs filter');
   final _filter = TextEditingController();
+  final _start = GlobalKey<ConnectScreenState>();
   Timer? _auto;
   static const _far = 1 << 20;
   late final _keys = KeySequence({
@@ -46,7 +49,7 @@ class DirsViewState extends State<DirsView> {
     'gg': () => st.move(-_far),
     'G': () => st.move(_far),
     'gi': focusFilter, // go input: the filter field, as in the other modes
-    'n': () => st.session.hasEditor ? st.toggleNewNeovim() : null,
+    'n': () => st.session.kind == BackendKind.nvim ? st.toggleNewNeovim() : null,
     'r': st.load,
   });
 
@@ -54,12 +57,32 @@ class DirsViewState extends State<DirsView> {
 
   void _toRail() => widget.onRail?.call();
 
-  /// Tab from the rail: the filter; Shift+Tab from the rail: the list.
-  void enterFromRail({required bool forward}) => forward ? focusFilter() : focus.requestFocus();
+  /// Tab from the rail: the filter; Shift+Tab from the rail: the list. On the start screen: its
+  /// first or last stop.
+  void enterFromRail({required bool forward}) {
+    if (st.startShown) return _start.currentState?.enter(forward: forward);
+    forward ? focusFilter() : focus.requestFocus();
+  }
 
   /// The shell calls this on a switch to Directories: the filter takes the keyboard, so typing
-  /// filters at once; Esc, Tab or arrow down go to the list.
-  void focusFilter() => _filterFocus.requestFocus();
+  /// filters at once; Esc, Tab or arrow down go to the list. While the start screen shows, it
+  /// takes the keyboard.
+  void focusFilter() => st.startShown ? _start.currentState?.takeFocus() : _filterFocus.requestFocus();
+
+  /// Esc on the list: the start screen takes its place, once it is built.
+  void _showStart() {
+    _auto?.cancel();
+    Tooltip.dismissAllToolTips();
+    st.showStart(true);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start.currentState?.takeFocus());
+  }
+
+  /// Esc on the start screen: back to the list, with the cursor where it was.
+  void _showList() {
+    Tooltip.dismissAllToolTips();
+    focus.requestFocus();
+    st.showStart(false);
+  }
 
   @override
   void dispose() {
@@ -155,11 +178,14 @@ class DirsViewState extends State<DirsView> {
     st.setFilter('');
   }
 
-  // Keys: j/k, gg/G, Ctrl+D/U move, Enter picks, / or Tab filters, n toggles, Esc clears the filter.
+  // Keys: j/k, gg/G, Ctrl+D/U move, Enter picks, / or Tab filters, n toggles, Esc clears the
+  // filter, then shows the start screen.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
     final k = e.logicalKey;
+    // The start screen has its own keys; what it leaves goes on to the shell, not to the hidden list.
+    if (st.startShown) return _startKey(e);
     if (_filterFocus.hasFocus) return _filterKey(k);
     final action = switch (k) {
       LogicalKeyboardKey.keyD when hw.isControlPressed => () => st.move(10),
@@ -169,6 +195,7 @@ class DirsViewState extends State<DirsView> {
       _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _toRail,
       LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
+      LogicalKeyboardKey.escape when e is KeyDownEvent => _showStart,
       _ => null,
     };
     if (action != null) {
@@ -183,6 +210,13 @@ class DirsViewState extends State<DirsView> {
       return KeyEventResult.handled;
     }
     return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+  }
+
+  /// Esc with the keyboard on the view itself (a click beside the start screen's controls).
+  KeyEventResult _startKey(KeyEvent e) {
+    if (e is! KeyDownEvent || e.logicalKey != LogicalKeyboardKey.escape) return KeyEventResult.ignored;
+    _showList();
+    return KeyEventResult.handled;
   }
 
   /// In the filter: Esc, Tab or arrow down go back to the list.
@@ -208,17 +242,38 @@ class DirsViewState extends State<DirsView> {
   Widget build(BuildContext context) => Focus(
     focusNode: focus,
     onKeyEvent: _onKey,
-    child: ListenableBuilder(
-      listenable: st,
-      builder: (context, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _ReposHeader(state: st, showNeovimSwitch: st.session.hasEditor),
-          _DirsFilter(controller: _filter, focus: _filterFocus, onChanged: _filtered, onSubmitted: _submitFilter),
-          Expanded(child: _body()),
-        ],
+    child: ListenableBuilder(listenable: st, builder: (context, _) => _panes()),
+  );
+
+  /// Title, crawl line and the filter row stay above both screens. Below: the repo list (kept
+  /// built while hidden so its scroll survives) or the start / connect / recent screen.
+  Widget _panes() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _ReposHeader(state: st, showNeovimSwitch: st.session.kind == BackendKind.nvim),
+      _DirsFilter(
+        controller: _filter,
+        focus: _filterFocus,
+        onChanged: _filtered,
+        onSubmitted: _submitFilter,
+        onScanUp: st.scanUp,
+        onRefresh: st.load,
+        startShown: st.startShown,
+        onToggleStart: () => st.startShown ? _showList() : _showStart(),
       ),
-    ),
+      Expanded(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Offstage(
+              offstage: st.startShown,
+              child: ExcludeFocus(excluding: st.startShown, child: _body()),
+            ),
+            if (st.startShown) ConnectScreen(key: _start, onBack: _showList, onRail: _toRail),
+          ],
+        ),
+      ),
+    ],
   );
 
   Widget _body() {
@@ -273,34 +328,117 @@ List<PopupMenuEntry<RepoMenu>> repoMenuItems({required bool stale}) => stale
       ];
 
 class _DirsFilter extends StatelessWidget {
-  const _DirsFilter({required this.controller, required this.focus, required this.onChanged, required this.onSubmitted});
+  const _DirsFilter({
+    required this.controller,
+    required this.focus,
+    required this.onChanged,
+    required this.onSubmitted,
+    required this.onScanUp,
+    required this.onRefresh,
+    required this.startShown,
+    required this.onToggleStart,
+  });
 
   final TextEditingController controller;
   final FocusNode focus;
   final ValueChanged<String> onChanged;
   final VoidCallback onSubmitted;
+  final VoidCallback onScanUp;
+  final VoidCallback onRefresh;
+  final bool startShown;
+  final VoidCallback onToggleStart;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: SearchFieldScope(
-      controller: controller,
-      child: ClearOnAltX(
-        controller: controller,
-        onCleared: onChanged,
-        child: TextField(
-          controller: controller,
-          focusNode: focus,
-          style: T.body,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-            prefixIconConstraints: const BoxConstraints(minWidth: 30),
-            suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
-            suffixIconConstraints: ClearButton.constraints,
-            hintText: 'Filter (/)',
+    child: Row(
+      children: [
+        _LabeledIconAction(
+          icon: Icons.arrow_upward,
+          label: 'Up',
+          tooltip: 'Crawl from the parent folder',
+          onPressed: onScanUp,
+        ),
+        _LabeledIconAction(
+          icon: Icons.refresh,
+          label: 'Refresh',
+          tooltip: 'Look again: the hints and the crawl (r)',
+          onPressed: onRefresh,
+        ),
+        _LabeledIconAction(
+          icon: startShown ? Icons.folder_outlined : Icons.home_outlined,
+          label: startShown ? 'Repos' : 'Start',
+          tooltip: startShown
+              ? 'Back to the repository list (Esc)'
+              : 'Start screen: recent, open folder, connect (Esc)',
+          onPressed: onToggleStart,
+        ),
+        const SizedBox(width: 4),
+        Expanded(
+          child: ExcludeFocus(
+            excluding: startShown,
+            child: SearchFieldScope(
+              controller: controller,
+              child: ClearOnAltX(
+                controller: controller,
+                onCleared: onChanged,
+                child: TextField(
+                  controller: controller,
+                  focusNode: focus,
+                  style: T.body,
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 30),
+                    suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
+                    suffixIconConstraints: ClearButton.constraints,
+                    hintText: 'Filter (/)',
+                  ),
+                  onChanged: onChanged,
+                  onSubmitted: (_) => onSubmitted(),
+                ),
+              ),
+            ),
           ),
-          onChanged: onChanged,
-          onSubmitted: (_) => onSubmitted(),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Icon + visible label; the whole chip is the tap target (label included).
+class _LabeledIconAction extends StatelessWidget {
+  const _LabeledIconAction({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: tooltip,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          child: SelectionContainer.disabled(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: C.muted),
+                const SizedBox(width: 4),
+                Text(label, style: T.small),
+              ],
+            ),
+          ),
         ),
       ),
     ),
@@ -310,7 +448,8 @@ class _DirsFilter extends StatelessWidget {
 
 // Organisms ---------------------------------------------------------------------------------------
 
-/// The title, what the crawl is doing, and the crawl's controls: up a folder, drives, look again.
+/// The title, the Neovim-only switch, and the crawl line (folder, status, drives).
+/// Up, Refresh and Start/Repos sit on the filter row below.
 class _ReposHeader extends StatelessWidget {
   const _ReposHeader({required this.state, required this.showNeovimSwitch});
 
@@ -325,8 +464,6 @@ class _ReposHeader extends StatelessWidget {
         title: Row(children: [const Text('Repos'), const SizedBox(width: 8), if (state.browser.scanning) const Spinner()]),
         trailing: [
           if (showNeovimSwitch) _NewNeovimSwitch(on: state.newNeovim, onToggle: state.toggleNewNeovim),
-          IconAction(icon: Icons.arrow_upward, tooltip: 'Crawl from the parent folder', onPressed: state.scanUp),
-          IconAction(icon: Icons.refresh, tooltip: 'Look again: the hints and the crawl (r)', onPressed: state.load),
         ],
       ),
       _CrawlLine(state: state),
@@ -381,21 +518,26 @@ class _DrivesState extends State<_Drives> {
   @override
   Widget build(BuildContext context) => FutureBuilder<List<String>>(
     future: _drives,
-    builder: (context, snap) => Row(
-      children: [
-        for (final d in snap.data ?? const <String>[])
-          Padding(
-            padding: const EdgeInsets.only(left: 4),
-            child: Semantics(
-              container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
-              child: Tooltip(
-                message: 'Crawl the whole drive $d',
-                child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
+    builder: (context, snap) {
+      final drives = snap.data ?? const <String>[];
+      if (drives.isEmpty) return const SizedBox.shrink();
+      return Row(
+        children: [
+          const Text('scan from:', style: T.tiny),
+          for (final d in drives)
+            Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Semantics(
+                container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
+                child: Tooltip(
+                  message: 'Crawl the whole drive $d',
+                  child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
+                ),
               ),
             ),
-          ),
-      ],
-    ),
+        ],
+      );
+    },
   );
 }
 

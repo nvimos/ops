@@ -47,6 +47,9 @@ app.*.map.json
 .widget_preview/
 /dist/
 
+# This machine's make settings
+/mk/local.mk
+
 # Logs of make live
 /out/
 .claude/worktrees/

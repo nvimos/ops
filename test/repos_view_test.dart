@@ -96,7 +96,8 @@ void main() {
     expect(prefs.recentProjects(), isEmpty);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('no Neovim switch without an editor', (t) async {
+  testWidgets('no Neovim switch in a local session', (t) async {
+    session.kind = BackendKind.local;
     await mount(t);
     expect(find.text('New Neovim per directory'), findsNothing);
   });

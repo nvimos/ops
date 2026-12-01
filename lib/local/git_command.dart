@@ -80,12 +80,30 @@ class GitCommand {
   /// command that [writes] is first checked against the repository's configuration and throws a
   /// [GitException] naming the keys when one of them names a program (see [refusedEntries]).
   Future<ProcessOutput> run(List<String> args, {String? cwd, String? stdin}) async {
-    if (writes(args)) {
-      final command = args[subcommandIndex(args)];
-      await preflight(command == 'merge-tree' ? 'merge' : command, cwd);
+    if (!writes(args)) return _start(args, cwd: cwd, stdin: stdin);
+    final command = args[subcommandIndex(args)];
+    await preflight(command == 'merge-tree' ? 'merge' : command, cwd);
+    var result = await _start(args, cwd: cwd, stdin: stdin);
+    // Another git holds the index for a moment (a `git diff` refreshing it, an editor's plugin):
+    // this one gave up before changing anything, so it is run again. A lock that stays is reported.
+    for (final wait in lockWaits) {
+      if (result.ok || !_indexLocked.hasMatch(result.stderr)) break;
+      await Future<void>.delayed(wait);
+      result = await _start(args, cwd: cwd, stdin: stdin);
     }
-    return _start(args, cwd: cwd, stdin: stdin);
+    return result;
   }
+
+  /// The pauses before a write that found the index locked is tried again: 1.5 s in all.
+  static const lockWaits = [
+    Duration(milliseconds: 50),
+    Duration(milliseconds: 100),
+    Duration(milliseconds: 200),
+    Duration(milliseconds: 400),
+    Duration(milliseconds: 800),
+  ];
+
+  static final _indexLocked = RegExp(r"Unable to create '[^\n]*index\.lock': File exists");
 
   Future<ProcessOutput> _start(List<String> args, {String? cwd, String? stdin}) =>
       runner.run('git', build(args), cwd: cwd, stdin: stdin, encoding: utf8, environment: environment);

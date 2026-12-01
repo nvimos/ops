@@ -1,6 +1,13 @@
 # Weekly release: when the latest release is due, run test, PDF check and the Windows release
 # build in parallel, then publish the zip and single-file exe as a dated prerelease (vYYYY-MM-DD).
 # Publish waits for all three; a failure in any of them blocks the release.
+#
+#   check
+#     ├─ test  ──┐
+#     ├─ pdf ──┬─┼─► publish  (all three must succeed)
+#     ├─ html ─┘ │
+#     └─ build ──┘
+#
 name: release
 
 on:
@@ -17,7 +24,7 @@ permissions:
   contents: write # create the release and its tag
 
 jobs:
-  # 1. Gate: is the newest release older than a week, and is today not already released?
+  # Gate: is the newest release older than a day, and «ymd» not already out?
   check:
     runs-on: ubuntu-latest
     outputs:

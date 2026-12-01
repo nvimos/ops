@@ -106,6 +106,27 @@ void main() {
     expect(description(tester).maxLines, isNull, reason: 'the table reflowed with wrapping at rest');
   });
 
+  testWidgets('a wide pane keeps two columns of a capped width, centred', (tester) async {
+    tester.view.physicalSize = const Size(2400, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: HelpView())));
+    List<Rect> tables() => [for (var i = 0; i < keyTable.length; i++) tester.getRect(find.byType(Table).at(i))];
+    final wide = tables();
+    final lefts = {for (final r in wide) r.left}.toList()..sort();
+    expect(lefts.length, 2);
+    expect(wide.first.width, 576, reason: 'a 600 px column less its 24 px right gap');
+    expect(lefts.first, 2400 - lefts.last - wide.first.width - 24, reason: 'the same room on both sides');
+
+    // Wider still: the same table, moved, with no freeze.
+    for (final width in [2500.0, 2600.0]) {
+      tester.view.physicalSize = Size(width, 900);
+      await tester.pump();
+      expect(description(tester).maxLines, isNull);
+      expect(tables().first.width, 576);
+    }
+  });
+
   testWidgets('a column stops at 250 px and the right edge clips', (tester) async {
     tester.view.physicalSize = const Size(200, 900);
     tester.view.devicePixelRatio = 1;

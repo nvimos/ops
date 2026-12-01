@@ -200,6 +200,12 @@ class SmallButton extends StatelessWidget {
           side: BorderSide(color: primary ? C.accent : C.border),
         ),
         textStyle: const TextStyle(fontSize: 12.5),
+      ).copyWith(
+        // the button with the keyboard has a bright edge
+        side: WidgetStateProperty.resolveWith(
+          (states) =>
+              BorderSide(color: states.contains(WidgetState.focused) ? C.text : (primary ? C.accent : C.border)),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/debug_bar.dart';
 import 'package:nvimos_poc/ui/shell.dart';
@@ -11,7 +12,8 @@ void main() {
   _roles();
   _clicks();
   testWidgets('the bug button in the status bar shows the debug bar: focus, mode and last key', (t) async {
-    final s = Session(port: 1); // never connected: no sockets on the fake clock
+    // never connected: no sockets on the fake clock; no Recent of the user's, which would take the keys
+    final s = Session(port: 1, prefs: Prefs.memory());
     await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
     await t.pump();
     expect(find.byType(DebugBar), findsNothing);
