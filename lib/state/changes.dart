@@ -489,7 +489,7 @@ class ChangesState extends ChangeNotifier {
     return hunk >= 0 && hunk < hs.length ? hs[hunk] : null;
   }
 
-  /// `-`: stage or unstage the current hunk, or the whole file when no hunk is current.
+  /// Stage or unstage the current hunk, or the whole file when no hunk is current.
   Future<String?> toggleCurrent() {
     final h = currentHunk, path = selected;
     if (path == null || isConflicted(path)) return Future.value(null);

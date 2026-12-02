@@ -55,8 +55,8 @@ class ChangesViewState extends State<ChangesView> {
     ']c': () => st.moveHunk(1),
     '[c': () => st.moveHunk(-1),
     'gi': _branchFocus.requestFocus, // go input: the branch switcher, as in Pull request
-    '-': _toggleCurrent,
-    ' ': _stageCurrent,
+    't': _stageCurrent, // track (stage), as `t` adds in Add and Ignore
+    ' ': _toggleCurrent, // CHANGES: stage; STAGED: unstage
     'u': _unstageCurrent,
     'X': _discardCurrent,
     'cc': _messageFocus.requestFocus,

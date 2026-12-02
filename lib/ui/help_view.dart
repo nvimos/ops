@@ -63,8 +63,8 @@ const keyTable = [
       ('C', 'go to the branch switcher and open its list (any mode)'),
       ('gi', 'go to the branch input, without opening its list'),
       ('[c  ]c', 'previous or next hunk'),
-      ('-', 'stage or unstage the hunk, or the file'),
-      ('Space  u', 'stage or unstage the hunk, or the file'),
+      ('Space', 'stage in CHANGES, unstage in STAGED: the hunk, or the file'),
+      ('t  u', 'stage (track) or unstage the hunk, or the file'),
       ('X', 'discard (asks first)'),
       ('cc', 'write the commit message'),
       ('Ctrl+Enter', 'commit (in the message)'),
@@ -121,11 +121,12 @@ const keyTable = [
   (
     'Add and Ignore',
     [
+      ('Space', 'add the highlighted; staged ones are untracked'),
       ('t  u', 'add or untrack the highlighted'),
-      ('i  I', 'ignore: dialog, or at once (a tracked row is untracked too)'),
+      ('i  I, Shift+Space', 'ignore: dialog, or at once (a tracked row is untracked too)'),
       ('x  p  v  r', 'delete; the side pane: ignore panes or preview; reload'),
       ('T', 'all files: every tracked file too, to browse and preview'),
-      ('Space  Ctrl+A', 'highlight the row, every row'),
+      ('e  Ctrl+A', 'mark (highlight) the row, every row'),
     ],
   ),
   (

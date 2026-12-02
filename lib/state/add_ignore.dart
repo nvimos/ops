@@ -374,6 +374,14 @@ class AddIgnoreState extends ChangeNotifier {
     };
   }
 
+  /// Space: add the highlighted rows, or untrack them when they are all staged rows (a toggle, as
+  /// Space stages or unstages in Changes).
+  Future<ActionResult> addOrUntrackSelected() {
+    final rows = actionRows;
+    final staged = rows.isNotEmpty && rows.every((row) => row.section == AddIgnoreSection.staged);
+    return staged ? untrackSelected() : trackSelected();
+  }
+
   Future<ActionResult> trackSelected() {
     final paths = {for (final row in actionRows) if (!row.conflicted && !row.clean) row.path}.toList();
     if (paths.isEmpty) return Future.value(const ActionResult('track', 'nothing to add'));

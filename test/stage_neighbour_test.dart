@@ -78,5 +78,13 @@ void main() {
     final ignoring = state.ignoreSelected(const IgnoreFileRef.gitignore('.gitignore'));
     expect(at(), 'untracked:b.txt', reason: 'the last row: the one above');
     await ignoring;
+
+    // Space: adds an untracked row, untracks a staged one
+    state.click(state.visible.indexWhere((r) => r.section == AddIgnoreSection.staged));
+    await state.addOrUntrackSelected();
+    await until(() => !state.visible.any((r) => r.section == AddIgnoreSection.staged));
+    state.click(state.visible.indexWhere((r) => r.path == 'b.txt'));
+    await state.addOrUntrackSelected();
+    await until(() => state.visible.any((r) => r.path == 'b.txt' && r.section == AddIgnoreSection.staged));
   });
 }

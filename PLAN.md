@@ -211,8 +211,9 @@ Changes
 |                    | open (any mode, Help too; not while typing in a field)  |
 | `gi`               | focus the branch input, list closed (go input), in Changes |
 | `]c` / `[c`        | next / previous hunk; the keys below then act on it     |
-| `-`                | stage or unstage the current hunk, or the file          |
-| `Space` / `u`      | stage / unstage the current hunk, or the file           |
+| `Space`            | stage or unstage the current hunk, or the file: in      |
+|                    | CHANGES it stages, in STAGED it unstages                |
+| `t` / `u`          | stage (track) / unstage the current hunk, or the file   |
 | `X`                | discard (asks first)                                    |
 | `cc`               | focus the commit message                                |
 | `Ctrl+Enter`       | commit (in the message field); `Esc` back to the files  |
@@ -232,13 +233,14 @@ Add and Ignore
 
 | Key                | Action                                                  |
 |--------------------|---------------------------------------------------------|
+| `Space`            | add the highlighted files; staged ones are untracked (a toggle, as in Changes) |
 | `t` / `u`          | add (stage) / untrack the highlighted files             |
 | `i`                | ignore: choose the scope, the rule and the ignore file  |
-| `I`                | ignore at once: a plain rule in the project `.gitignore` |
+| `I`, `Shift+Space` | ignore at once: a plain rule in the project `.gitignore` |
 | `x`, `Delete`      | delete the highlighted files: the trash or for good, as Settings says (a question only if Settings asks) |
 | `p` / `v`          | the one side pane: the ignore rules / the preview of the files (the same key again hides it; the view is remembered) |
 | `T`                | Add and Ignore: all files, every tracked file too in a Tracked section (again: only the changed and untracked; remembered) |
-| `Space`            | highlight / un-highlight the cursor row                 |
+| `e`                | mark: highlight / un-highlight the cursor row ("use", as in a game) |
 | `Shift+Up/Down`    | extend the highlight                                    |
 | `Ctrl+A`           | highlight every row                                     |
 | `r`                | reload the list                                         |
@@ -1334,8 +1336,8 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     on Android and iOS); the checked box always shows; the space stays, so rows line up
   - each folder row has the same button ("Stage folder" / "Unstage folder"): a click stages
     (unstages) the files directly in that folder; files of subfolders have their own folder rows
-  - when the selected file moves (its button, its folder's, Stage / Unstage all, `-` on a whole
-    file), the selection stays in the list it left: the next file in the order shown, or the one
+  - when the selected file moves (its button, its folder's, Stage / Unstage all, `t`, Space or
+    `u` on a whole file), the selection stays in the list it left: the next file in the order shown, or the one
     above when it was the last; the diff shows that file and the keyboard stays on that list
     (TASK-246)
     - the list is empty after the move: the selection follows the file to the other list
@@ -1407,7 +1409,7 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - one special case for the user's layout: the key where D is on QWERTY is Right whatever letter
     it types (found by its scan code); no other key is matched by position
   - the arrow keys, h j k l and W A S D do the same (Tasks and Repos have no panes: only
-    w / s there); the commands that had `s` and `a` moved: stage is Space in Changes, status is `t`
+    w / s there); the commands that had `s` and `a` moved: stage is Space or `t` in Changes, status is `t`
     and the project scope Shift+A in Tasks
   - the file and commit lists scroll to keep the selected row in view
   - Tab / Shift+Tab: branch switcher, STAGED, CHANGES, commit message, diff, wrapping round
@@ -1701,7 +1703,9 @@ keyboard J/K/Enter/Esc/C and /.
   - neither view reads while the switch hides it: they mark themselves stale and load when shown
 - both modes sit on one status store and one action queue (`Session.store`, `Session.actions`), so
   an action in one shows in the other; each keeps only its cursor, selection and filter
-- plain, Ctrl and Shift selection with the mouse; Shift+arrows, Space and Ctrl+A with the keys
+- plain, Ctrl and Shift selection with the mouse; Shift+arrows, `e` (mark) and Ctrl+A with the keys
+- Space adds the highlighted rows (untracks them when all are staged), Shift+Space ignores them at
+  once, as Space stages or unstages in Changes
 - the list steps with Shift + the wheel by Settings' wheel step (`wheelStep`, 5 rows by default),
   and with the wheel after a middle click by one row, like every other list; the wheel scrolls it
   otherwise

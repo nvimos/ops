@@ -68,6 +68,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     'gi': focusFilter,
     't': _add,
     'u': _untrack,
+    'e': st.toggleCursor, // mark the row, like "use" in a game; t, u, i, x then act on the marked rows
     'i': _ignoreDialog,
     'I': _hide,
     'p': () => _toggleSide(SideView.ignore),
@@ -160,6 +161,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   Future<void> _add() async => _report(await st.trackSelected());
 
   Future<void> _untrack() async => _report(await st.untrackSelected());
+
+  Future<void> _addOrUntrack() async => _report(await st.addOrUntrackSelected());
 
   /// i: ask what to ignore (the file, its kind, its folder) and where to write the rule.
   Future<void> _ignoreDialog() => showIgnoreDialog(context, st);
@@ -477,7 +480,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     LogicalKeyboardKey.keyD when hw.isControlPressed => () => st.move(10),
     LogicalKeyboardKey.keyU when hw.isControlPressed => () => st.move(-10),
     _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
-    LogicalKeyboardKey.space => st.toggleCursor,
+    LogicalKeyboardKey.space when hw.isShiftPressed => _hide,
+    LogicalKeyboardKey.space => _addOrUntrack,
     LogicalKeyboardKey.delete => _delete,
     _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
     LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _tabForward,
