@@ -996,6 +996,9 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   window, right of the rail, the whole width of the mode area
   - the Active Directory (folder icon in the folder amber) and the current branch, each with a
     tooltip; it follows a branch switch or a new directory at once
+  - a checkout from the branch switcher shows the new branch at the click, with an ellipsis
+    (`feature…`) until the repository reports it as the head; a failed checkout shows the old branch
+    again (`Session.switchingTo`, cleared after 15 s at the latest)
   - one widget for the modes about the repository: Pull request, Changes, Add and Ignore, History,
     Log; Tasks, Repos, Settings and Help have none, nor does the start screen
   - it is not a control: no click, the plain cursor

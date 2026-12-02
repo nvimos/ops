@@ -609,10 +609,17 @@ class ChangesState extends ChangeNotifier {
 
   /// Switch to [branch]; [how] says what to do with uncommitted changes (null: git refuses when
   /// they are in the way). Returns the error text, or null.
-  Future<String?> switchBranch(String branch, {CheckoutHow? how}) => act(
-    'checkout',
-    (b) => b.checkout(branch, how: how),
-  );
+  /// The header shows [branch] with "…" from the call until the repository reports it as the head.
+  Future<String?> switchBranch(String branch, {CheckoutHow? how}) async {
+    session.switchingTo.value = branch;
+    final err = await act('checkout', (b) => b.checkout(branch, how: how));
+    if (err != null) {
+      if (session.switchingTo.value == branch) session.switchingTo.value = null; // the old head is right
+    } else {
+      session.switchDone(branch);
+    }
+    return err;
+  }
 
   /// The actions below leave a file of the CONFLICTS group alone (null: nothing happened).
   Future<String?> discardFile(String path) async => isConflicted(path) ? null : act('discard', (b) => b.discard(path));

@@ -71,6 +71,19 @@ void main() {
     t.widget<ModeRail>(find.byType(ModeRail)).onSelect(Mode.changes);
     await t.pump();
     await expectTooltipsInSemantics(t);
+
+    // a checkout: the new branch with "…" at the click, the plain name once the repository says so
+    s.switchingTo.value = 'feature';
+    await t.pump();
+    expect(find.text('feature…'), findsOneWidget);
+    s.switchDone('feature');
+    await t.pump();
+    expect(find.text('feature…'), findsOneWidget, reason: 'the repository still says main');
+    s.repo = RepoInfo({'cwd': '/repo', 'root': '/repo', 'head': 'feature'});
+    s.notifyListeners();
+    await t.pump();
+    expect(find.text('feature'), findsOneWidget);
+    expect(s.switchingTo.value, isNull);
     await t.pumpWidget(const SizedBox());
     s.dispose();
     await t.pump(const Duration(seconds: 2));

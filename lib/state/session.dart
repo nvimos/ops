@@ -69,6 +69,37 @@ class Session extends ChangeNotifier {
   Cursor? cursor;
   RepoInfo? repo;
 
+  /// The branch a checkout started in the app is going to, from the click until the repository
+  /// reports it as the head (or the checkout failed): the header shows it at once, with "…".
+  final switchingTo = ValueNotifier<String?>(null);
+
+  /// The checkout to [branch] is done: [switchingTo] clears once [repo] says [branch] is the head,
+  /// which comes with the next repository refresh, or after [wait] at the latest.
+  void switchDone(String branch, {Duration wait = const Duration(seconds: 15)}) {
+    if (switchingTo.value != branch) return;
+    if (repo?.head == branch) {
+      switchingTo.value = null;
+      return;
+    }
+    late final void Function() check;
+    final timer = Timer(wait, () {
+      if (_disposed) return;
+      removeListener(check);
+      if (switchingTo.value == branch) switchingTo.value = null;
+    });
+    check = () {
+      if (switchingTo.value != branch) {
+        removeListener(check);
+        timer.cancel();
+      } else if (repo?.head == branch) {
+        removeListener(check);
+        timer.cancel();
+        switchingTo.value = null;
+      }
+    };
+    addListener(check);
+  }
+
   /// Rows one Shift + wheel notch (or one step of a list's wheel mode) moves a list.
   int get wheelStep =>
       (_prefs.number(Settings.wheelStepKey) ?? Settings.wheelStepDefault)
@@ -454,6 +485,7 @@ class Session extends ChangeNotifier {
     _store?.dispose();
     gitChanged.dispose();
     notices.dispose();
+    switchingTo.dispose();
     diffPrefs.dispose();
     changedPaths.dispose();
     jobs.dispose();
