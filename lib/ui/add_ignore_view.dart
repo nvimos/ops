@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ops_asciidoc/ops_asciidoc.dart' show asciidocBuiltIn;
@@ -102,7 +104,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   @override
   void initState() {
     super.initState();
-    st.addListener(_onState);
+    st.selection.addListener(_onState); // data changes come through it too
     // The view and the width the user left behind, as in Purrage.
     final prefs = st.session.prefs;
     _sideView = prefs.text(Settings.sideViewKey) == 'preview' ? SideView.preview : SideView.ignore;
@@ -124,7 +126,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   @override
   void dispose() {
-    st.removeListener(_onState);
+    st.selection.removeListener(_onState);
+    _previewQuiet?.cancel();
     _preview?.dispose();
     _ignorePane?.dispose();
     _keys.dispose();
@@ -227,6 +230,34 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   void _onState() {
     _reveal();
+    _askPreview();
+  }
+
+  /// While the cursor keeps moving (a key held, the wheel), the preview waits for it to rest.
+  static const previewRest = Duration(milliseconds: 120);
+  Timer? _previewQuiet;
+  bool _previewWanted = false;
+
+  /// The preview follows the cursor without holding it up: the first step's file loads after its
+  /// frame is drawn; while steps come quicker than [previewRest], only the one the cursor rests on
+  /// loads (TASK-251).
+  void _askPreview() {
+    if (!_sideOpen || _sideView != SideView.preview) return;
+    final moving = _previewQuiet?.isActive ?? false;
+    _previewQuiet?.cancel();
+    _previewQuiet = Timer(previewRest, _previewRested);
+    if (moving) {
+      _previewWanted = true;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadPreview();
+    });
+  }
+
+  void _previewRested() {
+    if (!_previewWanted || !mounted) return;
+    _previewWanted = false;
     _loadPreview();
   }
 
@@ -571,7 +602,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       children: [
         _Header(
           count: st.rows.length,
-          selected: st.selectionCount,
+          selection: st.selection,
+          selected: () => st.selectionCount,
           lit: focus.hasFocus,
           view: _sideOpen ? _sideView : null,
           allFiles: st.showTracked,
@@ -596,7 +628,10 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       step: st.session.wheelStep,
       builder: (context, steps) => _List(
         rows: st.visible,
-        cursor: st.cursor,
+        items: st.items,
+        sectionCount: st.sectionCount,
+        selection: st.selection,
+        cursor: () => st.cursor,
         controller: _scroll,
         scrolls: !steps,
         isSelected: st.isSelected,
@@ -680,6 +715,7 @@ List<PopupMenuEntry<RowMenu>> rowMenuItems({required bool permanent}) => [
 class _Header extends StatelessWidget {
   const _Header({
     required this.count,
+    required this.selection,
     required this.selected,
     required this.lit,
     required this.view,
@@ -690,7 +726,11 @@ class _Header extends StatelessWidget {
     required this.onPreviewView,
   });
 
-  final int count, selected;
+  final int count;
+
+  /// The highlight's notice and its size: only the count text listens, not the header.
+  final Listenable selection;
+  final int Function() selected;
 
   /// The list has the keyboard: its title is lit.
   final bool lit;
@@ -710,7 +750,10 @@ class _Header extends StatelessWidget {
           child: Text('Add and Ignore', overflow: TextOverflow.ellipsis, style: lit ? T.title : T.title.copyWith(color: C.muted)),
         ),
         const SizedBox(width: 8),
-        Text(selected > 1 ? '$selected of $count selected' : '$count', style: T.tiny),
+        ListenableBuilder(
+          listenable: selection,
+          builder: (context, _) => Text(selected() > 1 ? '${selected()} of $count selected' : '$count', style: T.tiny),
+        ),
       ],
     ),
     trailing: [
@@ -856,10 +899,15 @@ class _Filter extends StatelessWidget {
   );
 }
 
-/// The rows with a header above the first row of each section.
+/// The rows with a header above the first row of each section. The list is built when the rows
+/// change; a cursor move reaches each row through [selection], and only a row whose highlight
+/// changed rebuilds ([_RowHighlight]).
 class _List extends StatelessWidget {
   const _List({
     required this.rows,
+    required this.items,
+    required this.sectionCount,
+    required this.selection,
     required this.cursor,
     required this.controller,
     required this.isSelected,
@@ -872,7 +920,12 @@ class _List extends StatelessWidget {
   });
 
   final List<AddIgnoreRow> rows;
-  final int cursor;
+
+  /// A header (section) before the first row of each section, else a row index; built by the state.
+  final List<({AddIgnoreSection? header, int row})> items;
+  final int Function(AddIgnoreSection) sectionCount;
+  final Listenable selection;
+  final int Function() cursor;
   final ScrollController controller;
   final bool Function(AddIgnoreRow) isSelected;
   final ValueChanged<int> onTap, onAdd, onUntrack, onIgnore;
@@ -883,21 +936,8 @@ class _List extends StatelessWidget {
   /// A right click on a row, with where it happened.
   final void Function(int index, Offset at) onMenu;
 
-  /// The list items: a header (section) before the first row of each section, else a row index.
-  List<({AddIgnoreSection? header, int row})> get _items {
-    final out = <({AddIgnoreSection? header, int row})>[];
-    AddIgnoreSection? last;
-    for (var i = 0; i < rows.length; i++) {
-      if (rows[i].section != last) out.add((header: rows[i].section, row: -1));
-      last = rows[i].section;
-      out.add((header: null, row: i));
-    }
-    return out;
-  }
-
   @override
   Widget build(BuildContext context) {
-    final items = _items;
     return ListView.builder(
       controller: controller,
       physics: scrolls ? null : const NeverScrollableScrollPhysics(),
@@ -905,17 +945,22 @@ class _List extends StatelessWidget {
       itemExtentBuilder: (at, _) => items[at].header == null ? addIgnoreRowHeight : addIgnoreHeaderHeight,
       itemBuilder: (context, at) {
         final item = items[at];
-        if (item.header != null) return SectionHeader(item.header!, rows.where((r) => r.section == item.header).length);
+        if (item.header != null) return SectionHeader(item.header!, sectionCount(item.header!));
         final i = item.row;
-        return AddIgnoreRowTile(
-          row: rows[i],
-          cursor: i == cursor,
-          selected: isSelected(rows[i]),
-          onTap: () => onTap(i),
-          onAdd: () => onAdd(i),
-          onUntrack: () => onUntrack(i),
-          onIgnore: () => onIgnore(i),
-          onMenu: (at) => onMenu(i, at),
+        final row = rows[i];
+        return _RowHighlight(
+          selection: selection,
+          lit: () => (cursor: cursor() == i, selected: isSelected(row)),
+          builder: (lit) => AddIgnoreRowTile(
+            row: row,
+            cursor: lit.cursor,
+            selected: lit.selected,
+            onTap: () => onTap(i),
+            onAdd: () => onAdd(i),
+            onUntrack: () => onUntrack(i),
+            onIgnore: () => onIgnore(i),
+            onMenu: (at) => onMenu(i, at),
+          ),
         );
       },
     );
@@ -932,6 +977,56 @@ String _sectionTitle(AddIgnoreSection s) => switch (s) {
 
 /// The section heading above its rows, as in Purrage: `Staged (3)` in the section style, at the bottom
 /// of its strip, close to its rows.
+typedef _Lit = ({bool cursor, bool selected});
+
+/// One row's highlight: it listens to the selection notice and rebuilds its row only when the
+/// cursor or the highlight came to it or left it. A move then rebuilds two rows, not every row on
+/// screen with its buttons and tooltips (TASK-251).
+class _RowHighlight extends StatefulWidget {
+  const _RowHighlight({required this.selection, required this.lit, required this.builder});
+
+  final Listenable selection;
+  final _Lit Function() lit;
+  final Widget Function(_Lit lit) builder;
+
+  @override
+  State<_RowHighlight> createState() => _RowHighlightState();
+}
+
+class _RowHighlightState extends State<_RowHighlight> {
+  late _Lit _lit = widget.lit();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selection.addListener(_check);
+  }
+
+  @override
+  void didUpdateWidget(_RowHighlight old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.selection, widget.selection)) {
+      old.selection.removeListener(_check);
+      widget.selection.addListener(_check);
+    }
+    _lit = widget.lit();
+  }
+
+  @override
+  void dispose() {
+    widget.selection.removeListener(_check);
+    super.dispose();
+  }
+
+  void _check() {
+    final now = widget.lit();
+    if (now != _lit) setState(() => _lit = now);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_lit);
+}
+
 class SectionHeader extends StatelessWidget {
   const SectionHeader(this.section, this.count, {super.key});
 

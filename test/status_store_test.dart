@@ -83,23 +83,31 @@ void main() {
 
     List<String> shown() => [for (final f in store.status?.files ?? const <StatusFile>[]) f.path];
 
-    test('a reload that a later one overtakes still shows its answer when it ends', () async {
-      final first = store.refresh(), second = store.refresh();
+    // TASK-251: on a large folder each `git status` takes seconds; overlapping ones stacked up.
+    test('reloads don\'t overlap: a burst during one gives one more run, after it', () async {
+      final first = store.refresh();
+      final burst = [store.refresh(), store.refresh(), store.refresh()];
+      await Future<void>.delayed(Duration.zero);
+      expect(git._asked, hasLength(1), reason: 'the burst waits for the running reload');
       git.answer(0, 'first.txt');
-      await first;
-      expect(shown(), ['first.txt'], reason: 'whoever awaits a reload sees git\'s answer, not the rows from before');
+      await until(() => git._asked.length == 2);
+      expect(shown(), ['first.txt'], reason: 'the first answer shows when it comes');
       git.answer(1, 'second.txt');
-      await second;
-      expect(shown(), ['second.txt']);
+      await first;
+      await Future.wait(burst);
+      expect(shown(), ['second.txt'], reason: 'every caller ends with an answer given after its call');
+      expect(git._asked, hasLength(2), reason: 'a burst of three is one more run, not three');
     });
 
-    test('an older answer never replaces a newer one', () async {
-      final first = store.refresh(), second = store.refresh();
-      git.answer(1, 'second.txt');
-      await second;
+    test('a reload asked after the runs ended starts a new one', () async {
+      final first = store.refresh();
       git.answer(0, 'first.txt');
       await first;
+      final second = store.refresh();
+      git.answer(1, 'second.txt');
+      await second;
       expect(shown(), ['second.txt']);
+      expect(git._asked, hasLength(2));
     });
 
     test('a reload that began before an action shows nothing', () async {

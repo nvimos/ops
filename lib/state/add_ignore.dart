@@ -126,6 +126,17 @@ class AddIgnoreState extends ChangeNotifier {
   int? _anchor;
   bool _disposed = false;
 
+  /// Fires on every change of the cursor or the highlight, and on every data change too. The state
+  /// itself ([addListener]) fires only when the rows change, so a cursor move rebuilds the two rows
+  /// whose highlight changed, not the header, the filter and the list (TASK-251).
+  Listenable get selection => _selectionNotice;
+  final _selectionNotice = _Notice();
+
+  /// The cursor or the highlight moved; the rows are the same.
+  void _moved() {
+    if (!_disposed) _selectionNotice.notify();
+  }
+
   /// The last Ignore dialog write, for the panes: select that file, centre its new rule.
   final ignoreWrites = ValueNotifier<IgnoreWrite?>(null);
 
@@ -242,6 +253,38 @@ class AddIgnoreState extends ChangeNotifier {
   List<AddIgnoreRow>? _visible, _visibleOf;
   String? _visibleFilter;
 
+  /// The list's items: a section header before the first row of each section, else a row index into
+  /// [visible]. Cached for the same [visible], like the section counts beside it.
+  List<({AddIgnoreSection? header, int row})> get items {
+    final rows = visible;
+    if (_items == null || !identical(rows, _itemsOf)) {
+      _itemsOf = rows;
+      final out = <({AddIgnoreSection? header, int row})>[];
+      final counts = <AddIgnoreSection, int>{};
+      AddIgnoreSection? last;
+      for (var i = 0; i < rows.length; i++) {
+        final s = rows[i].section;
+        if (s != last) out.add((header: s, row: -1));
+        last = s;
+        out.add((header: null, row: i));
+        counts[s] = (counts[s] ?? 0) + 1;
+      }
+      _items = out;
+      _sectionCounts = counts;
+    }
+    return _items!;
+  }
+
+  List<({AddIgnoreSection? header, int row})>? _items;
+  List<AddIgnoreRow>? _itemsOf;
+  Map<AddIgnoreSection, int> _sectionCounts = const {};
+
+  /// How many shown rows [section] has.
+  int sectionCount(AddIgnoreSection section) {
+    items;
+    return _sectionCounts[section] ?? 0;
+  }
+
   AddIgnoreRow? get selected => visible.isEmpty ? null : visible[cursor.clamp(0, visible.length - 1)];
 
   bool isSelected(AddIgnoreRow row) => _selection.contains(row.key);
@@ -275,7 +318,7 @@ class AddIgnoreState extends ChangeNotifier {
       ..clear()
       ..add(visible[cursor].key);
     _anchor = cursor;
-    notifyListeners();
+    _moved();
   }
 
   /// Shift + arrow: move the cursor and highlight every row from the anchor to it.
@@ -323,7 +366,7 @@ class AddIgnoreState extends ChangeNotifier {
     }
     cursor = next;
     _selectCursor();
-    notifyListeners();
+    _moved();
   }
 
   void selectAll() {
@@ -331,7 +374,7 @@ class AddIgnoreState extends ChangeNotifier {
       ..clear()
       ..addAll(visible.map((row) => row.key));
     _anchor = 0;
-    notifyListeners();
+    _moved();
   }
 
   void collapseSelection() {
@@ -341,7 +384,7 @@ class AddIgnoreState extends ChangeNotifier {
       ..clear()
       ..add(row.key);
     _anchor = cursor;
-    notifyListeners();
+    _moved();
   }
 
   /// Taken just before an action changes the rows; the step it returns runs once the predicted rows
@@ -525,9 +568,12 @@ class AddIgnoreState extends ChangeNotifier {
     _selection.add(visible[cursor.clamp(0, visible.length - 1)].key);
   }
 
+  /// A data change: the rows may be others, so the highlight's listeners hear it too.
   @override
   void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+    if (_disposed) return;
+    super.notifyListeners();
+    _selectionNotice.notify();
   }
 
   @override
@@ -536,6 +582,12 @@ class AddIgnoreState extends ChangeNotifier {
     store.removeListener(notifyListeners);
     store.refreshed.removeListener(_onRefreshed);
     ignoreWrites.dispose();
+    _selectionNotice.dispose();
     super.dispose();
   }
+}
+
+/// A notice with no value: the selection moved.
+class _Notice extends ChangeNotifier {
+  void notify() => notifyListeners();
 }

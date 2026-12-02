@@ -210,6 +210,17 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
   - Changes and Tasks: the same per read (`staged` / `unstaged`, `rows()`), several times per key
   - Add and Ignore pane edge: each drag event was a `setState` on the whole view, rebuilding the
     list and the preview; now only `SidePane` listens to the width (`ValueNotifier`)
+- Add and Ignore in a home folder, 2026-12-02 (TASK-251; about 1,500 rows, `git status` 3 s): a
+  cursor step was 115 ms p50 in `make live`
+  - a move notified the whole state: about 1,690 rebuilds per step (every row on screen with its
+    buttons and tooltips, the header, the filter); now `AddIgnoreState.selection` carries cursor and
+    highlight, each row listens and rebuilds only when its own highlight changes (`_RowHighlight`),
+    about 100 rebuilds per step (`test/add_ignore_move_cost_test.dart` gates it)
+  - the list items and section counts were rebuilt per build (`rows.where` per header); now cached
+    on the identity of `visible`
+  - the preview loaded on every step; now after the frame, and only where the cursor rests
+  - `git status` reloads overlapped (each 3 s, one per hint); the store now runs one at a time and
+    folds a burst into one more run
 - Tasks list moves, 2026-11-28 (150-380 ms per `j` on `nvimos-meta` in a widget test, felt as a
   delay); three causes stacked:
   - per-read parsing: `Task.labels` / `acceptance` / `verify` and `Change.taskId` / `status` /
