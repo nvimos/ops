@@ -32,3 +32,16 @@ jobs:
           gh release create ci-check-c --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title c --notes c --generate-notes --prerelease \
             && echo "RESULT c: ok" || echo "RESULT c: FAILED"
           gh release delete ci-check-c --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: the real tag name and title
+        continue-on-error: true
+        run: |
+          gh release create v2026-12-02-check --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ops v2026-12-02-check" --notes d --generate-notes --prerelease \
+            && echo "RESULT d: ok" || echo "RESULT d: FAILED"
+          gh release delete v2026-12-02-check --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: with a file attached
+        continue-on-error: true
+        run: |
+          mkdir dist && echo x > dist/ops-test.txt
+          gh release create ci-check-e dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title e --notes e --generate-notes --prerelease \
+            && echo "RESULT e: ok" || echo "RESULT e: FAILED"
+          gh release delete ci-check-e --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
