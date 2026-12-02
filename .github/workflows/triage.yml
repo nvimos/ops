@@ -6,14 +6,16 @@
 # Not started by an ordinary push: only by a push to a Git flow `bugfix/*`, `hotfix/*` or
 # `release/*` branch, or by hand (`gh workflow run triage.yml --ref <branch>`).
 #
-# An optional last stage publishes one prerelease with the platforms that passed (a platform whose
-# tests or build failed is left out). It is only ever manual: a run by hand with `release` ticked
-# (`gh workflow run triage.yml --ref <branch> -f release=true`).
+# The last stage publishes one prerelease with the platforms that passed (a platform whose tests or
+# build failed is left out), from the artifacts of this same run, and only after you approve it:
+# the `publish` job uses the `production` environment, which has a required reviewer, so the run
+# pauses there. Review deployments ─► Approve and deploy publishes without running anything again;
+# a run nobody approves publishes nothing.
 #
 #   version
 #     ├─ test-windows ─► build ───────┐
 #     ├─ test-linux ───► build-linux ─┤
-#     ├─ test-macos ───► build-macos ─┼─► publish  (by hand, release ticked; passed platforms only)
+#     ├─ test-macos ───► build-macos ─┼─► publish  (waits for approval; passed platforms only)
 #     └─ pdf ─────────────────────────┘
 #
 name: triage
@@ -25,14 +27,9 @@ on:
       - 'hotfix/**'
       - 'release/**'
   workflow_dispatch:
-    inputs:
-      release:
-        description: publish the builds as a prerelease when everything passed
-        type: boolean
-        default: false
 
 permissions:
-  contents: write # the optional release and its tag
+  contents: write # the release and its tag
 
 # A newer push makes the running one pointless: cancel it.
 concurrency:
@@ -216,16 +213,26 @@ jobs:
             dist/*.AppImage
             dist/*.tar.gz
 
-  # The optional last stage: only by hand, with `release` ticked. One prerelease, with the files of
-  # every platform whose tests and build passed; a platform that failed is left out and the release
-  # says so. The PDF check is on every build, so it must have passed. A cancelled run publishes
-  # nothing. The version is the date and the commit (v2026-12-02-1a2b3c4), a prerelease the promote
-  # workflow can make the latest.
+  # The last stage: one prerelease, with the files of every platform whose tests and build passed;
+  # a platform that failed is left out and the release says so. The PDF check is on every build, so
+  # it must have passed. A cancelled run publishes nothing. `always()` is there because a failed or
+  # skipped build would otherwise skip this job too; the conditions below decide instead. The job
+  # waits for the approval of the `production` environment (required reviewers, set in the
+  # repository settings). The version is the date and the commit (v2026-12-02-1a2b3c4), a
+  # prerelease the promote workflow can make the latest.
   publish:
     needs: [version, pdf, build, build-macos, build-linux]
     if: >-
-      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release && needs.pdf.result == 'success' &&
-      (needs.build.result == 'success' || needs.build-macos.result == 'success' || needs.build-linux.result == 'success')
+      always() &&
+      !cancelled() &&
+      needs.pdf.result == 'success' &&
+      (
+        needs.build.result == 'success' ||
+        needs.build-macos.result == 'success' ||
+        needs.build-linux.result == 'success'
+      )
+    environment:
+      name: production
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
