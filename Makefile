@@ -118,8 +118,8 @@ measure: ## time Tasks checkbox clicks
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/timing_measure_test.dart
 
 # The widget test on the snapshot, a table per view; also part of make test.
-snappy: ## Tasks responsiveness checks
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/snappy_tasks_test.dart
+snappy: ## responsiveness checks (Tasks, file modes)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/snappy_tasks_test.dart test/snappy_files_test.dart
 
 strict ?=
 
@@ -137,6 +137,11 @@ from ?= ../nvimos-meta
 # test/fixtures/tasks_snappy.json from a planning repo (from=<path>, default ../nvimos-meta), read only.
 snapshot: ## refresh the snappy snapshot (from=)
 	$(flutter_root)/bin/dart.bat run tool/snappy_fixture.dart '$(from)'
+
+# test/fixtures/files_snappy.json from any repository's file list (from=<path>, e.g. a home folder):
+# the status letters and the shape, every name made up; read only.
+snapshot-files: ## refresh the file-list fixture, names made up (from=)
+	$(flutter_root)/bin/dart.bat run tool/files_fixture.dart '$(from)'
 
 ##@ other
 

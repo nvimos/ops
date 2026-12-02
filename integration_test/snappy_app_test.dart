@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -7,6 +8,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/workspace.dart';
+import 'package:nvimos_poc/ui/add_ignore_view.dart';
+import 'package:nvimos_poc/ui/changes_view.dart';
+import 'package:nvimos_poc/ui/file_tree.dart';
+import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail;
+import 'package:nvimos_poc/ui/pr_view.dart';
+import 'package:nvimos_poc/ui/shell.dart';
 import 'package:nvimos_poc/ui/tasks/rows.dart';
 import 'package:nvimos_poc/ui/tasks/tasks_nav.dart';
 import 'package:nvimos_poc/ui/tasks/tasks_view.dart';
@@ -14,6 +21,7 @@ import 'package:nvimos_poc/ui/theme.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
 
 import '../test/support/snappy.dart';
+import '../test/support/snappy_files.dart';
 import '../test/support/temp_dirs.dart';
 
 /// Snappy UI checks on the real app (`make snappy-app`, OpenSpec change `ops-snappy-ui-checks`):
@@ -100,6 +108,100 @@ void main() {
 
     await t.pumpWidget(const SizedBox());
   }, timeout: const Timeout(Duration(minutes: 5)));
+
+  // TASK-252: the file modes in the real shell on the file-list fixture (~1,500 rows, names made up),
+  // the same interactions as `test/snappy_files_test.dart`: `<mode> mode/switch`, `/move`, `/wheel`,
+  // `/stage`; Pull request also `/commits`.
+  testWidgets('snappy app: frame timings of Changes, Add and Ignore and Pull request', (t) async {
+    final appData = await Directory.systemTemp.createTemp('nvimos_appdata_');
+    Prefs.baseOverride = appData.path;
+    addTearDown(() {
+      Prefs.baseOverride = null;
+      try {
+        appData.deleteSync(recursive: true);
+      } on FileSystemException {
+        // in use: the OS temp cleanup gets it
+      }
+    });
+    addTearDown(removeTempDirs);
+    final repo = await FilesFixture.load().unpack();
+    final s = Session(prefs: Prefs.memory());
+    addTearDown(s.dispose);
+    await s.openFolder(repo.path);
+    await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
+    await settle(t);
+
+    Future<void> measure(String name, Future<void> Function() input) =>
+        binding.watchPerformance(() async {
+          await input();
+          await settle(t);
+        }, reportKey: name);
+
+    Future<void> until(bool Function() cond) async {
+      for (var i = 0; i < 600 && !cond(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await t.pump();
+      }
+    }
+
+    Future<void> moves(String key, LogicalKeyboardKey k) => measure(key, () async {
+      for (var i = 0; i < 5; i++) {
+        await press(t, k);
+        await t.pump(const Duration(milliseconds: 60)); // key repeat pace
+      }
+    });
+
+    /// A middle click turns the pane's wheel into steps; five notches; a middle click turns it back.
+    Future<void> wheel(String key, Finder pane) async {
+      final at = t.getCenter(pane);
+      Future<void> middle() async {
+        final g = await t.startGesture(at, kind: PointerDeviceKind.mouse, buttons: kMiddleMouseButton);
+        await g.up();
+        await t.pump();
+      }
+
+      await middle();
+      await measure(key, () async {
+        for (var i = 0; i < 5; i++) {
+          t.binding.handlePointerEvent(PointerScrollEvent(position: at, scrollDelta: const Offset(0, 40)));
+          await t.pump(const Duration(milliseconds: 60));
+        }
+      });
+      await middle();
+    }
+
+    Future<void> select(Mode m) async => t.widget<ModeRail>(find.byType(ModeRail)).onSelect(m);
+
+    await measure('Changes mode/switch', () => select(Mode.changes));
+    final changes = t.state<ChangesViewState>(find.byType(ChangesView)).st;
+    await until(() => changes.unstaged.isNotEmpty);
+    await moves('Changes mode/move', LogicalKeyboardKey.keyJ);
+    await wheel('Changes mode/wheel', find.byType(FileTree).last);
+    await measure('Changes mode/stage', () => press(t, LogicalKeyboardKey.space));
+    await until(() => !changes.busy);
+
+    await measure('Add and Ignore mode/switch', () => select(Mode.addIgnore));
+    final add = t.state<AddIgnoreViewState>(find.byType(AddIgnoreView)).st;
+    await until(() => add.visible.isNotEmpty);
+    await moves('Add and Ignore mode/move', LogicalKeyboardKey.keyJ);
+    await wheel('Add and Ignore mode/wheel', find.descendant(of: find.byType(AddIgnoreView), matching: find.byType(ListView)).first);
+    await measure('Add and Ignore mode/stage', () => press(t, LogicalKeyboardKey.space));
+    await until(() => !add.actions.busy);
+
+    await measure('Pull request mode/switch', () => select(Mode.pullRequest));
+    final pr = t.widget<PrView>(find.byType(PrView)).state!;
+    await until(() => !pr.loading && (pr.diff?.files.isNotEmpty ?? false) && pr.commits.isNotEmpty);
+    await moves('Pull request mode/move', LogicalKeyboardKey.keyJ);
+    await wheel('Pull request mode/wheel', find.descendant(of: find.byType(PrView), matching: find.byType(FileTree)).first);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft, physicalKey: PhysicalKeyboardKey.controlLeft);
+    await press(t, LogicalKeyboardKey.arrowDown); // FILES -> COMMITS
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft, physicalKey: PhysicalKeyboardKey.controlLeft);
+    await settle(t);
+    await moves('Pull request mode/commits', LogicalKeyboardKey.keyJ);
+
+    await t.pumpWidget(const SizedBox());
+    await s.disconnect();
+  }, timeout: const Timeout(Duration(minutes: 5)));
 }
 
 /// A key press. The physical key is named: in a profile build keys have no debug names, which is
@@ -110,6 +212,8 @@ final _physical = {
   LogicalKeyboardKey.keyJ: PhysicalKeyboardKey.keyJ,
   LogicalKeyboardKey.arrowRight: PhysicalKeyboardKey.arrowRight,
   LogicalKeyboardKey.arrowLeft: PhysicalKeyboardKey.arrowLeft,
+  LogicalKeyboardKey.arrowDown: PhysicalKeyboardKey.arrowDown,
+  LogicalKeyboardKey.space: PhysicalKeyboardKey.space,
 };
 
 /// Frames until the interaction has drawn and the engine has sent its timings: the engine batches
