@@ -1939,6 +1939,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     (OpenSpec change `ops-pdf-preview`)
   - `make release` and the weekly workflow publish a **prerelease**; `make promote tag=` or the
     Promote workflow turns a tried prerelease into Latest (OpenSpec change `ops-release-promote`)
+    - the weekly run is Wednesday 18:15 UTC; a run releases unless today's UTC version tag already
+      exists, so a manual run the same day as the last release is fine (no minimum age)
+    - a triage run publishes its prerelease after the tests and builds of the same run, once a
+      reviewer approves it in the run (the production environment); it needs the PDF check and at
+      least one passed build, and never publishes a commit the branch has moved past
 - CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 5,
   see Repos); it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the
