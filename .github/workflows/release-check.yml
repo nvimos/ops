@@ -45,3 +45,13 @@ jobs:
           gh release create ci-check-e dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title e --notes e --generate-notes --prerelease \
             && echo "RESULT e: ok" || echo "RESULT e: FAILED"
           gh release delete ci-check-e --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: target is the older commit that changed the workflows (1b66f40714bdf52658bc5075de58ffeffd28a4a1)
+        continue-on-error: true
+        run: |
+          gh release create ci-check-f --repo "$GITHUB_REPOSITORY" --target 1b66f40714bdf52658bc5075de58ffeffd28a4a1 --title f --notes f --prerelease             && echo "RESULT f: ok" || echo "RESULT f: FAILED"
+          gh release delete ci-check-f --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: target is an older commit that changed none (da5511f7e8c083d632b15c2bf5c9cedc0330fbb0)
+        continue-on-error: true
+        run: |
+          gh release create ci-check-g --repo "$GITHUB_REPOSITORY" --target da5511f7e8c083d632b15c2bf5c9cedc0330fbb0 --title g --notes g --prerelease             && echo "RESULT g: ok" || echo "RESULT g: FAILED"
+          gh release delete ci-check-g --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
