@@ -135,11 +135,11 @@ Global
 | Key                | Action                                                  |
 |--------------------|---------------------------------------------------------|
 | `M-]` / `M-[`      | next / previous mode (next is down the rail; the mouse  |
-|                    | wheel over the rail does the same); the rail takes the  |
-|                    | focus on the new mode's item, so the keys that follow   |
-|                    | start there                                             |
-| `M-1` … `M-5`      | mode by its place on the rail; the rail takes the focus |
-|                    | on that mode's item, as `M-]` does                      |
+|                    | wheel over the rail does the same); the keyboard goes   |
+|                    | into the mode, where it was when the mode was left      |
+|                    | (first visit: its first pane), never to the rail        |
+| `M-1` … `M-9`      | mode by its place on the rail; the keyboard goes into   |
+|                    | the mode, as `M-]` does                                 |
 | `Ctrl+B`           | expand / collapse the sidebar                           |
 | `Ctrl+K`           | command palette: every action and record (Tasks)        |
 | `?`                | the Help mode: this key table; it remembers the mode and the element that had the keyboard (the list, pane or field, with the cursor the mode keeps), and `?` again in Help goes back there (Help reached from the rail or Alt+9 has nowhere to go back to: `?` stays). It works from every list and pane, and from a search or filter field that is empty (Repos and Add and Ignore filters, Tasks filter, History search and path, Help search); a field with text, the commit message and the other fields type it |
@@ -973,6 +973,13 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   - nothing opens under a mode, so the rail never moves; the diff views of Pull request and Changes
     are in the view bar above their panes (see Pull request)
 - the mouse wheel over the rail steps to the previous or next mode, like Alt+[ and Alt+], round the ends
+- every mode switch (Alt+[ / Alt+], Alt+1..9, a click on the rail, the wheel) gives the keyboard to the
+  mode shown, not the rail (TASK-247)
+  - each mode keeps the element that had the keyboard when it was left (a list, a pane, a field) and
+    gets it back; the mode's state keeps the item in it, so the row I was on is the row I return to
+  - the first visit, or an element that is gone: the mode's own first pane
+  - the rail is never kept as a mode's place: Tab to the rail, then a switch, and the mode left keeps
+    what it had before
 - the rail is one stop in the Tab cycle, in front of the first pane (not each mode in it)
   - while it has the keyboard, a cursor starts on the current mode; Up / Down move it over the
     expand / collapse button and the modes; Enter, Right or Space presses the button, or switches
@@ -1965,7 +1972,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - without genja-startdirs there is nothing to count
 - the list is filterable;
   when the filter leaves one item, it is selected and becomes the Active Directory.
-  - switching to this mode (keys or the rail) puts the keyboard in the filter;
+  - switching to this mode (keys or the rail) the first time puts the keyboard in the filter; later,
+    where it was when the mode was left;
     Esc, Tab or arrow down move it to the list
 - clicking an item selects it as the Active Directory;
   clicking the Active Directory once more opens the project, in the first mode with something to do

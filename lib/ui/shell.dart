@@ -250,11 +250,34 @@ class _ShellState extends State<Shell> {
     });
   }
 
+  /// The element that had the keyboard in each mode when it was left (a list, a pane, a field; the
+  /// cursor in it is kept by the mode's state). A switch back gives it the keyboard again.
+  final _lastFocus = <Mode, FocusNode>{};
+
+  /// The mode being left keeps the element that has the keyboard, unless that is the rail or
+  /// nothing of the mode.
+  void _rememberFocus() {
+    final f = FocusManager.instance.primaryFocus;
+    if (f == null || f == _railFocus || _railFocus.hasFocus || f.context == null) return;
+    _lastFocus[_mode] = f;
+  }
+
+  /// Every switch (Alt+[ / Alt+], Alt+1..9, a rail click, the wheel) gives the keyboard to the mode:
+  /// the element it had when it was left, else its own first pane; never the rail.
+  void _focusShownMode(Mode m) {
+    final f = _lastFocus[m];
+    if (_startKey.currentState == null && f != null && f.context?.mounted == true && f.canRequestFocus) {
+      f.requestFocus();
+    } else {
+      _focusMode(m);
+    }
+  }
+
   /// Switch modes and give the keyboard to the new one (Tasks and Directories have their own keys).
   /// Shows [m]; [record] puts the mode being left on the back stack (a composite jump records the
-  /// whole place itself, once). The keyboard goes to the mode's own pane, or with [onRail] to its
-  /// item in the mode rail, so the keys that follow start from the mode that is shown.
-  void _setMode(Mode m, {bool onRail = false, bool record = true}) {
+  /// whole place itself, once). The keyboard goes where it was in that mode ([_focusShownMode]), so
+  /// the keys that follow act in the mode that is shown.
+  void _setMode(Mode m, {bool record = true}) {
     if (record && m != _mode) {
       final previous = _mode;
       _history.push(NavPlace('Back to ${previous.label}', () => _setMode(previous, record: false)));
@@ -268,9 +291,10 @@ class _ShellState extends State<Shell> {
     // its mode is hidden the bubble's semantics node has no parent, and the Windows accessibility
     // bridge rejects it on every frame. Dismissing removes the bubble in the same frame.
     if (m != _mode) Tooltip.dismissAllToolTips();
+    if (m != _mode) _rememberFocus();
     if (m != Mode.repos) _dirs?.showStart(false); // coming back to Repos shows its list
     setState(() => _mode = m);
-    WidgetsBinding.instance.addPostFrameCallback((_) => onRail ? _focusRail() : _focusMode(m));
+    WidgetsBinding.instance.addPostFrameCallback((_) => _focusShownMode(m));
   }
 
   /// Started when a mouse button goes down on the rail; [_setMode] marks the tap and the paint.
@@ -315,11 +339,11 @@ class _ShellState extends State<Shell> {
 
   /// The next or previous shown mode, wrapping round; hidden modes are skipped. A step is not a
   /// place to go back to: four steps would take four presses of the back button.
-  void _stepMode(int delta, {bool onRail = false}) {
+  void _stepMode(int delta) {
     final shown = _shownModes;
     if (shown.isEmpty) return;
     final at = shown.indexOf(_mode);
-    _setMode(shown[at < 0 ? 0 : (at + delta) % shown.length], onRail: onRail, record: false);
+    _setMode(shown[at < 0 ? 0 : (at + delta) % shown.length], record: false);
   }
 
   // Keys -----------------------------------------------------------------------------------------
@@ -380,11 +404,11 @@ class _ShellState extends State<Shell> {
   }
 
   bool _altKey(LogicalKeyboardKey k) {
-    if (k == LogicalKeyboardKey.bracketRight) return _run(() => _stepMode(1, onRail: true));
-    if (k == LogicalKeyboardKey.bracketLeft) return _run(() => _stepMode(-1, onRail: true));
+    if (k == LogicalKeyboardKey.bracketRight) return _run(() => _stepMode(1));
+    if (k == LogicalKeyboardKey.bracketLeft) return _run(() => _stepMode(-1));
     final i = _digits.indexOf(k), shown = _shownModes;
     // Alt+1..9 follow the rail, not the enum: a hidden mode is skipped with the rest.
-    return i >= 0 && i < shown.length && _run(() => _setMode(shown[i], onRail: true));
+    return i >= 0 && i < shown.length && _run(() => _setMode(shown[i]));
   }
 
   bool get _inPr => _mode == Mode.pullRequest && _pr != null;

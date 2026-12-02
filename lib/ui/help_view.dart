@@ -15,7 +15,7 @@ const keyTable = [
   (
     'Everywhere',
     [
-      ('Alt+[]', 'previous or next mode (also the mouse wheel on the rail)'),
+      ('Alt+[]', 'previous or next mode (also the mouse wheel on the rail); the keys go back where they were in it'),
       ('Alt+1…9', 'mode by its place on the rail'),
       ('Ctrl+B', 'expand or collapse the sidebar'),
       ('?', 'this list (the Help mode), also from an empty search field; again: back to where you were'),
