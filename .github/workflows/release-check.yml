@@ -55,3 +55,15 @@ jobs:
         run: |
           gh release create ci-check-g --repo "$GITHUB_REPOSITORY" --target da5511f7e8c083d632b15c2bf5c9cedc0330fbb0 --title g --notes g --prerelease             && echo "RESULT g: ok" || echo "RESULT g: FAILED"
           gh release delete ci-check-g --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: target is the branch name
+        continue-on-error: true
+        run: |
+          gh release create ci-check-h --repo "$GITHUB_REPOSITORY" --target main --title h --notes h --prerelease             && echo "RESULT h: ok" || echo "RESULT h: FAILED"
+          gh release delete ci-check-h --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: the tag made first through the refs API at an older commit, then the release on it
+        continue-on-error: true
+        run: |
+          gh api -X POST repos/$GITHUB_REPOSITORY/git/refs -f ref=refs/tags/ci-check-j -f sha=da5511f7e8c083d632b15c2bf5c9cedc0330fbb0 >/dev/null             && echo "RESULT j-tag: ok" || echo "RESULT j-tag: FAILED"
+          gh release create ci-check-j --repo "$GITHUB_REPOSITORY" --title j --notes j --prerelease             && echo "RESULT j-release: ok" || echo "RESULT j-release: FAILED"
+          gh release delete ci-check-j --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+          gh api -X DELETE repos/$GITHUB_REPOSITORY/git/refs/tags/ci-check-j >/dev/null 2>&1 || true
