@@ -1334,6 +1334,12 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     on Android and iOS); the checked box always shows; the space stays, so rows line up
   - each folder row has the same button ("Stage folder" / "Unstage folder"): a click stages
     (unstages) the files directly in that folder; files of subfolders have their own folder rows
+  - when the selected file moves (its button, its folder's, Stage / Unstage all, `-` on a whole
+    file), the selection stays in the list it left: the next file in the order shown, or the one
+    above when it was the last; the diff shows that file and the keyboard stays on that list
+    (TASK-246)
+    - the list is empty after the move: the selection follows the file to the other list
+    - moving a file that is not selected leaves the selection where it is
 - when STAGED has nothing left (Unstage all, the last file unstaged, a commit) and had the most-room
   flag, the flag goes to CHANGES, which unfolds
 - selecting a file shows it at once, but its diff is fetched after the selection has rested 120 ms,
@@ -1618,6 +1624,9 @@ keyboard J/K/Enter/Esc/C and /.
   - a directory's base name is amber (`C.folder`) and keeps its trailing slash, so it reads as a
     folder
   - a section heading reads `Staged (3)` in `T.section`, at the bottom of its 28 px strip
+- when an action takes the cursor row out of its place (add, untrack, ignore, delete), the cursor and
+  the highlight go to the next row still there, else the nearest one above, and the preview shows
+  it; with no other row left the cursor follows the file to its new section (TASK-246, as in Changes)
 - a right click opens the row's menu, after targeting that row (or the highlight, when the row is in
   it), as in Purrage: `Open` (the file in the editor Settings names), `Ignore…` (the dialog), `Delete`
   (`x`; to the trash or for good, as Settings says); every row button and menu item has a tooltip and

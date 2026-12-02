@@ -541,6 +541,7 @@ class ChangesState extends ChangeNotifier {
 
   Future<String?> _moveSet(Iterable<StatusFile> files, {required bool staged, required String name}) {
     final paths = {for (final f in files) f.path};
+    final next = _neighbour(paths, staged: staged);
     return act(
       staged ? 'unstage$name' : 'stage$name',
       (b) async {
@@ -549,26 +550,53 @@ class ChangesState extends ChangeNotifier {
         }
       },
       predict: (files) => _moved(files, paths, toStaged: !staged),
-      optimistic: () => _followMove(paths, toStaged: !staged),
+      optimistic: () => _followMove(paths, toStaged: !staged, next: next),
     );
   }
 
   /// Stage an unstaged file, or unstage a staged one. The file moves to the other list at once.
-  Future<String?> moveFile(String path, {required bool staged}) async => isConflicted(path) ? null : act(
-    staged ? 'unstage' : 'stage',
-    (b) => staged ? b.unstage(path) : b.stage(path),
-    predict: (files) => _moved(files, {path}, toStaged: !staged),
-    optimistic: () => _followMove({path}, toStaged: !staged),
-  );
+  Future<String?> moveFile(String path, {required bool staged}) async {
+    if (isConflicted(path)) return null;
+    final next = _neighbour({path}, staged: staged);
+    return act(
+      staged ? 'unstage' : 'stage',
+      (b) => staged ? b.unstage(path) : b.stage(path),
+      predict: (files) => _moved(files, {path}, toStaged: !staged),
+      optimistic: () => _followMove({path}, toStaged: !staged, next: next),
+    );
+  }
+
+  /// Before [paths] leave the list on side [staged]: the file the selection goes to when it is one
+  /// of them — the next file that stays, in the order shown, else the nearest one above. Null: the
+  /// selection is not among them, or nothing stays in that list.
+  String? _neighbour(Set<String> paths, {required bool staged}) {
+    if (selected == null || selectedStaged != staged || !paths.contains(selected)) return null;
+    final files = staged ? this.staged : unstaged;
+    final i = files.indexWhere((f) => f.path == selected);
+    if (i < 0) return null;
+    for (final f in files.skip(i + 1)) {
+      if (!paths.contains(f.path)) return f.path;
+    }
+    for (final f in files.take(i).toList().reversed) {
+      if (!paths.contains(f.path)) return f.path;
+    }
+    return null;
+  }
 
   /// What git status will most likely say after staging or unstaging [paths] as whole files.
   static List<StatusFile> _moved(List<StatusFile> files, Set<String> paths, {required bool toStaged}) => [
     for (final f in files) paths.contains(f.path) ? f.moved(toStaged: toStaged) : f,
   ];
 
-  /// The selection follows its file to the other list.
-  void _followMove(Set<String> paths, {required bool toStaged}) {
-    if (selected != null && paths.contains(selected)) selectedStaged = toStaged;
+  /// The selected file moved: the selection stays in its list on [next] (from [_neighbour]) and
+  /// loads that file's diff; with no [next] (the list is empty now) it follows its file to the
+  /// other list.
+  void _followMove(Set<String> paths, {required bool toStaged, String? next}) {
+    if (next != null) {
+      select(next, staged: !toStaged);
+    } else if (selected != null && paths.contains(selected)) {
+      selectedStaged = toStaged;
+    }
     _handOverRoom();
   }
 

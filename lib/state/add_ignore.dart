@@ -344,6 +344,36 @@ class AddIgnoreState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Taken just before an action changes the rows; the step it returns runs once the predicted rows
+  /// are in. The cursor row left (staged, untracked, ignored, deleted): the cursor and the highlight
+  /// go to the next row that is still there, else the nearest one above, else the cursor row's file
+  /// wherever it went. A row that stayed keeps the cursor, at its new index.
+  void Function() _keepPlace() {
+    final before = visible, row = selected;
+    return () {
+      if (row == null) return;
+      final now = {for (final (i, r) in visible.indexed) r.key: i};
+      var at = now[row.key];
+      if (at == null) {
+        final i = before.indexWhere((r) => r.key == row.key);
+        final after = before.skip(i + 1).map((r) => now[r.key]).nonNulls;
+        final above = before.take(i).toList().reversed.map((r) => now[r.key]).nonNulls;
+        at = after.firstOrNull ?? above.firstOrNull;
+        if (at == null) {
+          final same = visible.indexWhere((r) => r.path == row.path);
+          if (same >= 0) at = same;
+        }
+        if (at == null) return;
+        _selection
+          ..clear()
+          ..add(visible[at].key);
+        _anchor = at;
+      }
+      cursor = at;
+      notifyListeners();
+    };
+  }
+
   Future<ActionResult> trackSelected() {
     final paths = {for (final row in actionRows) if (!row.conflicted && !row.clean) row.path}.toList();
     if (paths.isEmpty) return Future.value(const ActionResult('track', 'nothing to add'));
@@ -355,6 +385,7 @@ class AddIgnoreState extends ChangeNotifier {
         }
       },
       predict: (files) => [for (final file in files) paths.contains(file.path) ? file.moved(toStaged: true) : file],
+      optimistic: _keepPlace(),
       origin: 'Add and Ignore.track -> LocalBackend.stage',
       command: 'git add -- ${paths.take(8).join(' ')}',
       changed: paths.length,
@@ -375,6 +406,7 @@ class AddIgnoreState extends ChangeNotifier {
         }
       },
       predict: (files) => [for (final file in files) paths.contains(file.path) ? file.moved(toStaged: false) : file],
+      optimistic: _keepPlace(),
       origin: 'Add and Ignore.untrack -> LocalBackend.unstage',
       command: 'git restore --staged -- ${paths.take(8).join(' ')}',
       changed: paths.length,
@@ -391,6 +423,7 @@ class AddIgnoreState extends ChangeNotifier {
       'delete',
       (b) async => _remove(paths),
       predict: (files) => [for (final file in files) if (!rows.any((row) => row.path == file.path)) file],
+      optimistic: _keepPlace(),
       origin: 'Add and Ignore.delete -> Trash',
       command: 'trash ${paths.length} item(s)',
       changed: paths.length,
@@ -426,6 +459,7 @@ class AddIgnoreState extends ChangeNotifier {
         if (tracked.isNotEmpty) await r!.untrack(tracked);
       },
       predict: (files) => [for (final file in files) if (!paths.contains(file.path)) file],
+      optimistic: _keepPlace(),
       settled: () async => _noteWrite(target, paths, appends),
       origin: 'Add and Ignore.ignore -> RepoBackend.appendIgnoreLines, Repo.untrack',
       command: tracked.isEmpty
@@ -448,6 +482,7 @@ class AddIgnoreState extends ChangeNotifier {
       'ignore',
       (b) async => appends = await b.appendIgnoreLines(target, patterns),
       predict: (files) => [for (final file in files) if (!covered.contains(file.path)) file],
+      optimistic: _keepPlace(),
       settled: () async => _noteWrite(target, patterns, appends),
       origin: 'Add and Ignore.ignore -> RepoBackend.appendIgnoreLines',
       command: '${_targetName(target)} += ${patterns.join(' ')}',
