@@ -991,7 +991,14 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   - `<M-]>` and `<M-[>` go to previous / next mode. next is down
 - visible at all times, also while not connected; a mode picked then shows once the app connects
 - modes stay alive in the background, so switching back keeps their selection and scroll position
-- no repo name and no current branch here; the current branch is in the status bar.
+- no repo name and no current branch here; they are in the Active Directory header.
+- Active Directory header (TASK-248, `lib/ui/active_dir_header.dart`): a strip at the top of the
+  window, right of the rail, the whole width of the mode area
+  - the Active Directory (folder icon in the folder amber) and the current branch, each with a
+    tooltip; it follows a branch switch or a new directory at once
+  - one widget for the modes about the repository: Pull request, Changes, Add and Ignore, History,
+    Log; Tasks, Repos, Settings and Help have none, nor does the start screen
+  - it is not a control: no click, the plain cursor
 - Repos mode, a folder icon
   - its icon comes after all other mode icons, not anchored to the bottom of the rail
   - see "Repos mode" below
@@ -1051,7 +1058,8 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
 
 <!-- {{{ status bar -->
 - appears at the bottom of the app
-- Active Directory, current branch, Neovim's current file and cursor (live), connection state
+- Neovim's current file and cursor (live), the backend, connection state; the Active Directory and the
+  current branch moved to the Active Directory header (TASK-248)
 - at the right end, a bug button shows and hides the debug bar (see "Debug bar")
 - in a debug build, an Inspect button sits beside the bug button: it toggles Flutter's widget
   select mode (`debugShowWidgetInspectorOverrideNotifier`); a click then outlines the element under

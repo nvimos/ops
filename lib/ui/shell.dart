@@ -26,6 +26,7 @@ import 'debug_bar.dart';
 import 'history_view.dart';
 import 'notice_bar.dart';
 import 'nav_history.dart';
+import 'active_dir_header.dart';
 import 'mode_rail.dart';
 import 'pr_view.dart';
 import 'search_field_scope.dart';
@@ -751,7 +752,15 @@ class _ShellState extends State<Shell> {
           ),
         ),
         const VerticalDivider(width: 1),
-        Expanded(child: _content(connected)),
+        Expanded(
+          child: Column(
+            children: [
+              if (connected && ActiveDirHeader.modes.contains(_mode)) const ActiveDirHeader(),
+              // keyed: the header coming and going must not remount the modes below it
+              Expanded(key: const ValueKey('modes'), child: _content(connected)),
+            ],
+          ),
+        ),
       ],
     );
   }

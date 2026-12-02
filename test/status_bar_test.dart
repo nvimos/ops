@@ -6,12 +6,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/active_dir_header.dart';
+import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail;
 import 'package:nvimos_poc/ui/nvim_logo.dart';
 import 'package:nvimos_poc/ui/shell.dart';
 import 'package:nvimos_poc/ui/status_bar.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 import 'support/temp_dirs.dart';
 import 'support/tooltip_semantics.dart';
+import 'support/view_backend.dart';
 
 Widget _app(Widget child) => MaterialApp(theme: buildTheme(), home: Scaffold(body: Center(child: child)));
 
@@ -38,9 +41,39 @@ void main() {
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
     await t.pump();
-    expect(find.byTooltip('Active Directory'), findsOneWidget);
-    expect(find.byTooltip('Current branch'), findsOneWidget);
+    expect(find.byTooltip('Backend is nvim'), findsOneWidget);
+    expect(find.byTooltip('Active Directory'), findsNothing, reason: 'moved to the header (TASK-248)');
     await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('the Active Directory header: in the repository modes only, with directory and branch', (t) async {
+    Prefs.baseOverride = keepForCleanup(Directory.systemTemp.createTempSync('nvimos_header_')).path;
+    addTearDown(() => Prefs.baseOverride = null);
+    final s = Session(port: 1)
+      ..backend = ViewBackend()
+      ..conn = Conn.connected
+      ..repo = RepoInfo({'cwd': '/repo', 'root': '/repo', 'head': 'main'});
+    await t.binding.setSurfaceSize(const Size(1400, 800));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
+    await t.pump();
+    for (final m in Mode.values) {
+      t.widget<ModeRail>(find.byType(ModeRail)).onSelect(m);
+      await t.pump();
+      await t.pump();
+      final shows = ActiveDirHeader.modes.contains(m);
+      expect(find.byType(ActiveDirHeader), shows ? findsOneWidget : findsNothing, reason: '$m');
+      if (!shows) continue;
+      expect(find.text('/repo'), findsOneWidget, reason: '$m');
+      expect(find.byTooltip('Active Directory'), findsOneWidget);
+      expect(find.byTooltip('Current branch'), findsOneWidget);
+    }
+    t.widget<ModeRail>(find.byType(ModeRail)).onSelect(Mode.changes);
+    await t.pump();
+    await expectTooltipsInSemantics(t);
+    await t.pumpWidget(const SizedBox());
+    s.dispose();
+    await t.pump(const Duration(seconds: 2));
   });
 
   // flutter test always runs with kDebugMode; release absence is the `if (kDebugMode)` gate.

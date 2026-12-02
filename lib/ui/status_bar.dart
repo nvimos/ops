@@ -11,7 +11,8 @@ import 'nvim_logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// Active Directory, current branch, Neovim's current file and cursor (live), connection state.
+/// Neovim's current file and cursor (live), the backend and the connection state. The Active
+/// Directory and the branch are in `ActiveDirHeader` at the top.
 class StatusBar extends StatelessWidget {
   const StatusBar({super.key});
 
@@ -19,8 +20,6 @@ class StatusBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     final cur = s.cursor;
-    final dir = s.repo?.cwd ?? '';
-    final head = s.repo?.head;
     return Container(
       height: 24,
       padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -30,8 +29,6 @@ class StatusBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          if (dir.isNotEmpty) _Item(icon: Icons.folder_outlined, text: dir, tip: 'Active Directory'),
-          if (head != null) _Item(icon: Icons.call_split, text: head, tip: 'Current branch'),
           Expanded(child: cur == null ? const SizedBox() : _Cursor(cursor: cur, root: s.repo?.root)),
           BackendIndicator(kind: s.kind, connected: s.conn == Conn.connected),
           const SizedBox(width: 8),
@@ -85,31 +82,6 @@ class HotButtons extends StatelessWidget {
   );
 }
 
-class _Item extends StatelessWidget {
-  const _Item({required this.icon, required this.text, required this.tip});
-
-  final IconData icon;
-  final String text, tip;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(right: 14),
-    child: Semantics(
-      container: true, // its own node: the bar's items merge in the shell, and a tooltip's bubble is lost
-      child: Tooltip(
-        message: tip,
-        child: Row(
-          children: [
-            Icon(icon, size: 12, color: C.muted),
-            const SizedBox(width: 4),
-            Text(text, style: T.tiny),
-          ],
-        ),
-      ),
-    ),
-  );
-}
-
 /// Neovim's current file (relative to the repo) and cursor.
 class _Cursor extends StatelessWidget {
   const _Cursor({required this.cursor, required this.root});
@@ -141,7 +113,7 @@ class BackendIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    container: true, // its own node, as _Item
+    container: true, // its own node: the bar's items merge in the shell, and a tooltip's bubble is lost
     child: Tooltip(
       message: kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
       child: kind == BackendKind.local
