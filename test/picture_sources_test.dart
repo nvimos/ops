@@ -1,4 +1,8 @@
 // Which pictures a document may load. Pure: the links of the "disk" are a map.
+// Windows paths and shares only; whether macOS and Linux need it too is TASK-245.
+@TestOn('windows')
+library;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/state/picture_sources.dart';
 

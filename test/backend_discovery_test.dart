@@ -17,11 +17,12 @@ void main() {
     root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_find_')).absolute.path.replaceAll(r'\', '/');
     repo = '$root/sample';
     real = '$root/home/ws/nvimos-relay';
-    for (final file in ['$repo/relay/plugin/nvimos.lua', '$real/plugin/nvimos.lua', '$root/bin/nvim.exe']) {
+    for (final file in ['$repo/relay/plugin/nvimos.lua', '$real/plugin/nvimos.lua', '$root/bin/${exeName('nvim')}']) {
       await File(file).create(recursive: true);
     }
     await Directory('$repo/.git').create();
-    env = Env({'PATH': '$root/bin', 'USERPROFILE': '$root/home'});
+    env = Env({'PATH': '$root/bin', 'USERPROFILE': '$root/home', 'HOME': '$root/home'},
+        isWindows: Platform.isWindows, isMacOS: Platform.isMacOS);
   });
 
   /// Start (a fake) Neovim; returns the Log, the notices and the arguments it got.
@@ -64,7 +65,7 @@ void main() {
   });
 
   test("NVIMOS_BACKEND pointing into the opened repository is refused with a notice", () async {
-    final named = Env({...env.values, 'NVIMOS_BACKEND': '$repo/relay'});
+    final named = Env({...env.values, 'NVIMOS_BACKEND': '$repo/relay'}, isWindows: env.isWindows, isMacOS: env.isMacOS);
     final (log, notices, args) = await launch(dir: repo, machine: named);
     expect(notices.single, allOf(contains('$repo/relay'), contains('inside the repository being opened')));
     expect(log, contains('! ${notices.single}'));

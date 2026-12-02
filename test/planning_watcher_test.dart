@@ -11,7 +11,9 @@ import 'support/temp_dirs.dart';
 
 /// A watcher on [dir] that closes with the test. A short debounce keeps the tests quick.
 PlanningWatcher watch(Directory dir) {
-  final w = PlanningWatcher(dir.path, debounce: const Duration(milliseconds: 60), maxWait: const Duration(milliseconds: 600));
+  // maxWait is far above what a burst of 30 writes takes: on a loaded macOS runner it took longer
+  // than 600 ms, the cap flushed in the middle and "one change" came as two.
+  final w = PlanningWatcher(dir.path, debounce: fsMs(60), maxWait: const Duration(seconds: 5));
   addTearDown(w.close);
   return w;
 }
@@ -22,10 +24,11 @@ Future<Directory> planning() async {
   for (final d in ['backlog/tasks', 'openspec/changes/a', 'legacy']) {
     await Directory('${dir.path}/$d').create(recursive: true);
   }
+  await fsEventsQuiet();
   return dir;
 }
 
-Future<void> settle([int ms = 400]) => Future<void>.delayed(Duration(milliseconds: ms));
+Future<void> settle([int ms = 400]) => Future<void>.delayed(fsMs(ms));
 
 void main() {
   test('a burst of task writes is one change, with paths relative to the planning folder', () async {
@@ -60,7 +63,9 @@ void main() {
 
     await File('${dir.path}/index.tsv').writeAsString('id\ttitle');
     await settle();
-    expect(seen.single.paths, {'index.tsv'});
+    // One file can be reported in two signals (a create, then a write, a moment apart on macOS).
+    expect(seen.expand((c) => c.paths).toSet(), {'index.tsv'});
+    expect(seen.any((c) => c.all), isFalse);
   });
 
   test('a change folder moved as a whole names the folder', () async {
@@ -73,8 +78,9 @@ void main() {
 
     await Directory('${dir.path}/openspec/changes/a').rename('${dir.path}/openspec/changes/archive/2026-11-28-a');
     await settle();
+    // Where a moved folder can't be followed (its own watch ends, as on Linux) the change is `all`.
     final paths = seen.expand((c) => c.paths).toSet();
-    expect(paths, contains('openspec/changes/a'));
+    expect(paths.contains('openspec/changes/a') || seen.any((c) => c.all), isTrue, reason: '$seen');
   });
 
   test('the local backend watches the planning folder .nvimos names, outside the repo', () async {

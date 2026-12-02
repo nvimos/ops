@@ -10,8 +10,8 @@ import 'support/nvim.dart';
 import 'support/temp_dirs.dart';
 
 /// A watcher on [dir] that closes with the test. A short debounce keeps the tests quick.
-RepoWatcher watch(Directory dir, {Duration debounce = const Duration(milliseconds: 60)}) {
-  final w = RepoWatcher(dir.path, debounce: debounce, maxWait: const Duration(milliseconds: 600));
+RepoWatcher watch(Directory dir, {Duration? debounce}) {
+  final w = RepoWatcher(dir.path, debounce: debounce ?? fsMs(60), maxWait: const Duration(seconds: 3));
   addTearDown(w.close);
   return w;
 }
@@ -29,7 +29,7 @@ void main() {
     for (var i = 0; i < 5; i++) {
       await File('${dir.path}/f$i.txt').writeAsString('x$i');
     }
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await Future<void>.delayed(fsMs(500));
 
     expect(seen, hasLength(1), reason: 'a burst of writes is one signal');
     expect(seen.single.paths, containsAll(['f0.txt', 'f4.txt']));
@@ -41,6 +41,7 @@ void main() {
     for (final d in ['.git/objects/ab', '.git/refs/heads', 'build', 'node_modules/x']) {
       await Directory('${dir.path}/$d').create(recursive: true);
     }
+    await fsEventsQuiet();
     final w = watch(dir);
     final seen = <RepoChange>[];
     w.changes.listen(seen.add);
@@ -50,12 +51,12 @@ void main() {
     await File('${dir.path}/.git/index.lock').writeAsString('');
     await File('${dir.path}/build/out.bin').writeAsString('b');
     await File('${dir.path}/node_modules/x/y.js').writeAsString('j');
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await Future<void>.delayed(fsMs(400));
     expect(seen, isEmpty);
 
     await File('${dir.path}/.git/refs/heads/main').writeAsString('abc');
     await File('${dir.path}/.git/index').writeAsString('i');
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await Future<void>.delayed(fsMs(400));
     expect(seen, hasLength(1));
     expect(seen.single.refs, isTrue);
     expect(seen.single.index, isTrue);
@@ -66,7 +67,7 @@ void main() {
     final dir = await scratch();
     final w = RepoWatcher(
       dir.path,
-      debounce: const Duration(milliseconds: 60),
+      debounce: fsMs(60),
       ignored: (rel) => rel.endsWith('.log'),
     );
     addTearDown(w.close);
@@ -75,13 +76,33 @@ void main() {
     await Future<void>.delayed(const Duration(milliseconds: 100));
 
     await File('${dir.path}/debug.log').writeAsString('l');
-    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await Future<void>.delayed(fsMs(400));
     expect(seen, isEmpty);
+  });
+
+  test('a rename counts as a change of its new name: index.lock moved to index (one move event on Linux)', () async {
+    final dir = await scratch();
+    await Directory('${dir.path}/.git').create();
+    await fsEventsQuiet();
+    final w = watch(dir);
+    final seen = <RepoChange>[];
+    w.changes.listen(seen.add);
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+
+    // git's way of writing the index: a lock file, renamed over the real name
+    await File('${dir.path}/.git/index.lock').writeAsString('i');
+    await File('${dir.path}/.git/index.lock').rename('${dir.path}/.git/index');
+    await File('${dir.path}/new.txt.tmp').writeAsString('n');
+    await File('${dir.path}/new.txt.tmp').rename('${dir.path}/new.txt');
+    await Future<void>.delayed(fsMs(500));
+    expect(seen, hasLength(1));
+    expect(seen.single.index, isTrue);
+    expect(seen.single.paths, containsAll(['new.txt']));
   });
 
   test('closing stops it: nothing arrives afterwards', () async {
     final dir = await scratch();
-    final w = RepoWatcher(dir.path, debounce: const Duration(milliseconds: 60));
+    final w = RepoWatcher(dir.path, debounce: fsMs(60));
     final seen = <RepoChange>[];
     final done = Completer<void>();
     w.changes.listen(seen.add, onDone: done.complete);
@@ -96,16 +117,17 @@ void main() {
 
   test('a local backend turns the change into the git event, once, and stops with close', () async {
     final repo = await makeRepo();
+    await fsEventsQuiet(); // the commit that made the repository is still being reported on macOS
     final backend = await LocalBackend.open(repo.path);
     addTearDown(backend.close);
-    backend.watch(watcher: RepoWatcher(repo.path, debounce: const Duration(milliseconds: 60)));
+    backend.watch(watcher: RepoWatcher(repo.path, debounce: fsMs(60)));
     final seen = <NvimEvent>[];
     backend.events.listen(seen.add);
     await Future<void>.delayed(const Duration(milliseconds: 100));
 
     await File('${repo.path}/a.txt').writeAsString('changed\n');
     await File('${repo.path}/new.txt').writeAsString('new\n');
-    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await Future<void>.delayed(fsMs(500));
 
     expect(seen.map((e) => e.domain), ['git']);
     expect(seen.single.data['head'], 'main');

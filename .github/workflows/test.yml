@@ -1,15 +1,69 @@
-# Analyze and test the app on Windows, with a real Neovim and the backend plugin (nvimos/relay),
-# and build it.
+# Analyze and test the app with a real Neovim and the backend plugin (nvimos/relay), on the runner
+# `os` names. Started by every push (on Windows, Linux and macOS), except to the Git flow
+# `bugfix/*`, `hotfix/*` and `release/*` branches: triage.yml starts there and calls this once per
+# platform (so a build can wait for the tests of its own platform), and a second run beside it would
+# test everything twice. Also by hand for one platform.
+#
+#   checkout ─► relay plugin ─► Flutter ─► Neovim ─► git identity ─► pub get ─┬─► analyze ─► all tests
+#                                                                             └─► (files given) the named files, `repeat` times
+#
+# By hand, for one failing platform: `gh workflow run test.yml --ref <branch> -f os=macos-latest
+# -f files="test/a_test.dart test/b_test.dart" -f repeat=3` runs just those files, three times.
+#
 name: test
 
 on:
   push:
-  pull_request:
+    branches-ignore:
+      - 'bugfix/**'
+      - 'hotfix/**'
+      - 'release/**'
+  workflow_call:
+    inputs:
+      os:
+        description: the runner to test on
+        required: true
+        type: string
+      files:
+        description: only these test files, separated by spaces (empty is the whole suite)
+        type: string
+        default: ''
+      repeat:
+        description: how many times the named files run (to catch a flaky test)
+        type: number
+        default: 1
   workflow_dispatch:
+    inputs:
+      os:
+        description: the runner to test on
+        type: choice
+        options: [windows-latest, ubuntu-latest, macos-latest]
+        default: windows-latest
+      files:
+        description: only these test files, e.g. "test/planning_watcher_test.dart test/repo_watcher_test.dart" (empty is the whole suite)
+        type: string
+        default: ''
+      repeat:
+        description: how many times the named files run (to catch a flaky test)
+        type: number
+        default: 1
+
+# One developer, so two runs of the same thing in parallel are never wanted: a newer run for the
+# same runner and branch cancels the one still going. The group has its own name, not the caller's
+# (a called workflow in its caller's group would cancel itself).
+concurrency:
+  group: test-${{ inputs.os || 'all' }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
-    runs-on: windows-latest
+    name: test (${{ matrix.os }})
+    # A push has no `os` input: it tests on all three platforms. A call or a manual run names one.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os && format('["{0}"]', inputs.os) || '["windows-latest","ubuntu-latest","macos-latest"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -31,6 +85,7 @@ jobs:
       # the tests' path comparisons fail. The runner's own temp dir has no short parts. After the
       # setup steps: they move downloads from TEMP to C:, which fails across drives.
       - name: TEMP without short names
+        if: runner.os == 'Windows'
         run: |
           "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
           "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
@@ -41,21 +96,28 @@ jobs:
           git config --global init.defaultBranch main
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
+        if: inputs.files == ''
       - run: pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s
+        if: inputs.files == ''
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
-
-  # The app must build, not only analyze and test: otherwise a broken native or release build shows
-  # on release day. A job of its own, beside test, so the test result doesn't wait for it. The
-  # build options are the everyday ones (PDF off); the release workflow checks the PDF build.
-  build:
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.0
-          cache: true
-      - run: flutter build windows --release
+      # A run by hand that names test files: only those, `repeat` times, no analyze. For trying a
+      # fix on one failing platform without waiting for the whole suite.
+      - name: only the named test files
+        if: inputs.files != ''
+        shell: pwsh
+        env:
+          FILES: ${{ inputs.files }}
+          REPEAT: ${{ inputs.repeat }}
+          NVIMOS_BACKEND: ${{ github.workspace }}/relay
+        run: |
+          $files = @($env:FILES -split '\s+' | Where-Object { $_ })
+          $times = [Math]::Max(1, [int]$env:REPEAT)
+          $failed = 0
+          foreach ($i in 1..$times) {
+            "--- run $i of $times"
+            pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s @files
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          "$failed of $times runs failed"
+          if ($failed -gt 0) { exit 1 }

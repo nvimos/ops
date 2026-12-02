@@ -1,6 +1,10 @@
 // Pictures of a rendered document are read without a click, so a picture on a network share would sign
 // the user in to that machine just by previewing the file (finding S4). No share is touched here: every
 // File of a share path is a trap that only records it, and the host is in the reserved .invalid domain.
+// Windows paths and shares only; whether macOS and Linux need it too is TASK-245.
+@TestOn('windows')
+library;
+
 import 'dart:convert';
 import 'dart:io';
 

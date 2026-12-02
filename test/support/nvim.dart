@@ -87,7 +87,26 @@ class TestNvim {
     // Stopped when the test ends, also when it fails before its own stop(): a live Neovim locks
     // its folder, so the folder could not be deleted and the process would outlive the run.
     addTearDown(nvim.stop);
+    await nvim._ready();
     return nvim;
+  }
+
+  /// Wait until Neovim listens and has loaded its plugins (`VimEnter` done): a test that connects
+  /// at once found a closed port on a fast machine, or a plugin that was not there yet.
+  Future<void> _ready() async {
+    final until = DateTime.now().add(const Duration(seconds: 20));
+    while (DateTime.now().isBefore(until)) {
+      try {
+        final rpc = await NvimRpc.connect('127.0.0.1', port, timeout: const Duration(seconds: 2));
+        final entered = await rpc.request('nvim_eval', ['v:vim_did_enter']);
+        await rpc.close();
+        if (entered == 1) return;
+      } on Exception {
+        // not listening yet
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    fail('Neovim did not become ready on port $port');
   }
 
   /// Connect, retrying while Neovim starts.

@@ -14,6 +14,7 @@ import 'package:nvimos_poc/ui/link_dialog.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/fake_system.dart';
+import 'support/temp_dirs.dart';
 import 'support/tooltip_semantics.dart';
 
 /// Hrefs that never reach a shell: shown as text.
@@ -111,6 +112,7 @@ void main() {
   });
 
   test('a followed link gives its file a button, Run for one Windows would execute', () async {
+    if (skipOffWindows()) return;
     final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => Uint8List.fromList(utf8.encode('x')));
     addTearDown(state.dispose);
     List<(String, bool)> buttons() => [for (final i in state.items.whereType<PreviewLaunch>()) (i.path, i.program)];

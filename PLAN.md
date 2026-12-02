@@ -77,6 +77,35 @@ An agent may follow it or implement something better.
   - the command palette is the exception (a list of actions, no prose)
   - a new modal uses the shared question modal, or follows this rule
 
+- The app runs on Windows, macOS and Linux (2026-12-01); each release has a build for all three
+  - paths are handled the platform's own way, in a platform agnostic manner: no Windows path is
+    hardcoded anywhere in the app
+    - build, split and compare paths with Dart's `package:path` (`hostPaths`, `lib/local/paths.dart`),
+      `Platform.pathSeparator` and `Uri.toFilePath`, never by writing `C:\...`, a drive letter or a
+      backslash into a string
+    - per-user folders come from the platform's convention (the user's profile or `HOME`, the app-data
+      folder of the system), not from a Windows variable alone
+    - plain paths need no abstraction of their own: Dart has it
+  - programs are found the platform's own way
+    - one small helper decides the file name and the search (Windows: `.exe`, then `.com`, `.bat`,
+      `.cmd`; Linux: the bare name; macOS: the bare name, plus the folders a Mac keeps programs in);
+      callers ask it for `nvim`, never for `nvim.exe`
+    - a Windows-only thing (a network share path, a batch file run by `cmd.exe`, a shortcut) is
+      guarded by the platform and says so
+  - watching a folder tree goes through `TreeWatch` (`lib/local/tree_watch.dart`): Windows and macOS
+    use one recursive watch, Linux has none, so it gives every folder its own watch and arms a new
+    folder when it appears. The repo and planning watchers only hand it a handler and a skip rule;
+    nothing else asks which system it is on
+  - tests follow the same rule: the same paths and program names as the app, from the host's own
+    conventions; a test of something that only exists on Windows is skipped elsewhere with a
+    reason that names TASK-245
+  - CI runs the tests on Windows, Linux and macOS (Apple silicon, M1 and newer; older Intel Macs are not supported, so
+    not tested), and each platform's build starts after its own tests pass; it builds all
+    three platforms (`triage.yml`, for Git flow `bugfix/*`, `hotfix/*` and `release/*` branches)
+  - release files carry the platform and the architecture in the name, then the version:
+    `ops-windows-x64-<version>.zip` (and `-single.exe`), `ops-macos-arm64-<version>.dmg`,
+    `ops-linux-x64-<version>.AppImage` and `.tar.gz`
+
 - The Mouse is the main input device. All actions are mousable.
   - an interactive item shows the pointer cursor (the pointing hand) and has a tooltip saying what it
     does, including a hidden button like the sign of a diff block
@@ -361,7 +390,7 @@ _not strictly normative_ — what the port settled, so it is not decided again b
   hover-only controls, until the pointer moves or a button goes down; a row scrolled under a resting
   mouse must not light up
 - the side pane is one view at a time, remembered, with a remembered width — two independent toggles
-  (rules *and* preview open at once) were tried and dropped
+  (rules _and_ preview open at once) were tried and dropped
 - Add and Ignore's list steps with the wheel like every list, as in Purrage: Shift + wheel moves
   Settings' `wheelStep` (5 rows), the plain wheel the small move (a scroll, or one row in the wheel
   mode)
@@ -369,7 +398,7 @@ _not strictly normative_ — what the port settled, so it is not decided again b
   one inside it, whose rule is `*`), the project `.gitignore`, and `.git/info/exclude`
   - the global ignore file is real git (`core.excludesFile`) but is not offered: on this machine it
     is a `.txt` outside the repository, and the user does not want the dialog writing it
-  - "root" means the repository root everywhere in the code and paths, but the dialog says *project*
+  - "root" means the repository root everywhere in the code and paths, but the dialog says _project_
     for the rule file at that root (`IgnoreTargetKind.projectGitignore`)
 - Settings: Purrage's eight settings all exist here, and the delete pair (trash or for good, and
   whether to ask) is Purrage's default: the trash, and no question
@@ -1383,7 +1412,7 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - the active list has its title lit
 
 
-#### Tasks mode ("Folio")
+#### Tasks mode ("Project manager")
 
 A Linear-style workspace for the repo's OpenSpec and Backlog.md files:
 sidebar, issue list, detail panel from the right, inbox with
@@ -1670,7 +1699,7 @@ keyboard J/K/Enter/Esc/C and /.
 - the Ignore dialog (`i`, the row menu's `Ignore…`) is Purrage's dialog
   - it opens for every highlighted row, tracked ones too: ignoring a tracked file writes the rule
     and nothing else (untracking it is `u`)
-  - Scope: chips *this file*, *this extension*, *this folder* (`1 2 3` or `f x d`)
+  - Scope: chips _this file_, _this extension_, _this folder_ (`1 2 3` or `f x d`)
   - Where: the folder's `.gitignore` (for a folder row, one inside it, whose rule `*` ignores what is
     below it), the project `.gitignore`, or `.git/info/exclude`, each with its path and a check while
     chosen (`j` / `k`); a target whose file is not there yet says so and is created by the write; the
@@ -2025,7 +2054,7 @@ _not strictly normative_
   backend, presses the real keys, clicks with the real mouse, checks what the screen says and saves
   a PNG of every step in `out/visual`, with `shots.md` naming the Phase 1 item each one stands for
   - a widget test, not a golden test: the checks are ordinary expectations, so a font or a colour
-    cannot turn it red; the PNGs are evidence, not a pixel contract
+    cannot turn it red; the ONGs are evidence, not a pixel contract
   - about 45 seconds, nothing built, no window on the desktop, no user, no Neovim (a file written
     outside the app is the same watcher event a Neovim write is)
   - what a screen cannot show stays with the user: the window's own chrome and the exe's icon (the

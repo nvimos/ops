@@ -1,0 +1,257 @@
+# Triage: find out what is wrong on a branch that is about to ship. The same jobs as release.yml
+# (tests on Windows, Linux and macOS, the PDF check, the three builds), with no gate and no
+# publish. Each platform's build starts only after that platform's tests pass, so nothing is built
+# twice for nothing; the PDF check runs beside them. The artifacts stay on the run.
+#
+# Not started by an ordinary push: only by a push to a Git flow `bugfix/*`, `hotfix/*` or
+# `release/*` branch, or by hand (`gh workflow run triage.yml --ref <branch>`).
+#
+# An optional last stage publishes one prerelease with the platforms that passed (a platform whose
+# tests or build failed is left out). It is only ever manual: a run by hand with `release` ticked
+# (`gh workflow run triage.yml --ref <branch> -f release=true`).
+#
+#   version
+#     ├─ test-windows ─► build ───────┐
+#     ├─ test-linux ───► build-linux ─┤
+#     ├─ test-macos ───► build-macos ─┼─► publish  (by hand, release ticked; passed platforms only)
+#     └─ pdf ─────────────────────────┘
+#
+name: triage
+
+on:
+  push:
+    branches:
+      - 'bugfix/**'
+      - 'hotfix/**'
+      - 'release/**'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: publish the builds as a prerelease when everything passed
+        type: boolean
+        default: false
+
+permissions:
+  contents: write # the optional release and its tag
+
+# A newer push makes the running one pointless: cancel it.
+concurrency:
+  group: triage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - id: v
+        run: echo "version=v$(date -u +%F)-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+  # The tests of each platform (test.yml), one job per runner so a build can wait for the tests of
+  # its own platform. Intel Macs are not supported, so they are not tested.
+  test-windows:
+    uses: ./.github/workflows/test.yml
+    with:
+      os: windows-latest
+  test-linux:
+    uses: ./.github/workflows/test.yml
+    with:
+      os: ubuntu-latest
+  test-macos:
+    uses: ./.github/workflows/test.yml
+    with:
+      os: macos-latest
+
+  # The PDF build draws pages (integration test in the Linux app, on a virtual display), beside the
+  # builds.
+  pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version-file: pubspec.yaml
+          cache: true
+      - name: build dependencies and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
+      - name: PDF on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on
+      - name: the sample's pages drawn
+        run: xvfb-run -a flutter test integration_test/pdf_preview_test.dart -d linux
+
+  build:
+    needs: [version, test-windows]
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: every build option on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      # The native build folder, with the PDFium that pdfrx downloads into it, so a rebuild
+      # compiles only what changed. A new lock file starts a new cache from the newest older one.
+      - uses: actions/cache@v4
+        with:
+          path: build/windows
+          key: build-windows-${{ hashFiles('pubspec.lock', 'windows/**') }}-${{ github.sha }}
+          restore-keys: build-windows-
+      - run: flutter build windows --release
+      - name: Enigma Virtual Box
+        shell: pwsh
+        run: |
+          winget install --id Enigma.VirtualBox -e --silent `
+            --accept-package-agreements --accept-source-agreements
+      - name: zip and single exe
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        shell: pwsh
+        run: |
+          $console = Get-ChildItem -Recurse -Filter enigmavbconsole.exe @(
+            "$env:LOCALAPPDATA\Programs",
+            "${env:ProgramFiles(x86)}",
+            $env:ProgramFiles
+          ) -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $console) { throw 'enigmavbconsole.exe not found after winget install' }
+          pwsh -NoProfile -File tool/dist.ps1 -Zip -Single -Evb "$console" -Version "$env:VERSION"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-windows
+          path: |
+            dist/*.zip
+            dist/*-single.exe
+
+  build-macos:
+    needs: [version, test-macos]
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: every build option on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/macos
+            macos/Pods
+          key: build-macos-${{ hashFiles('pubspec.lock', 'macos/Runner.xcodeproj/**', 'macos/Runner/**') }}-${{ github.sha }}
+          restore-keys: build-macos-
+      - run: flutter build macos --release
+      - name: dmg
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist stage
+          cp -R build/macos/Build/Products/Release/ops.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "ops $VERSION" -srcfolder stage -ov -format UDZO "dist/ops-macos-arm64-$VERSION.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          path: dist/*.dmg
+
+  build-linux:
+    needs: [version, test-linux]
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libfuse2 desktop-file-utils
+      - name: every build option on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/linux
+            appimagetool
+          key: build-linux-${{ hashFiles('pubspec.lock', 'linux/**') }}-${{ github.sha }}
+          restore-keys: build-linux-
+      - run: flutter build linux --release
+      - name: tarball and AppImage
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          bundle=build/linux/x64/release/bundle
+          tar -C "$bundle" -czf "dist/ops-linux-x64-$VERSION.tar.gz" .
+          appdir=AppDir
+          mkdir -p "$appdir/usr/bin"
+          cp -R "$bundle"/. "$appdir/usr/bin/"
+          printf '[Desktop Entry]\nType=Application\nName=ops\nExec=ops\nIcon=ops\nCategories=Development;\n' > "$appdir/ops.desktop"
+          cp assets/icon/ops.svg "$appdir/ops.svg"
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/ops" "$@"\n' > "$appdir/AppRun"
+          chmod +x "$appdir/AppRun"
+          [ -x appimagetool ] || curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run "$appdir" "dist/ops-linux-x64-$VERSION.AppImage"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+
+  # The optional last stage: only by hand, with `release` ticked. One prerelease, with the files of
+  # every platform whose tests and build passed; a platform that failed is left out and the release
+  # says so. The PDF check is on every build, so it must have passed. A cancelled run publishes
+  # nothing. The version is the date and the commit (v2026-12-02-1a2b3c4), a prerelease the promote
+  # workflow can make the latest.
+  publish:
+    needs: [version, pdf, build, build-macos, build-linux]
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' && inputs.release && needs.pdf.result == 'success' &&
+      (needs.build.result == 'success' || needs.build-macos.result == 'success' || needs.build-linux.result == 'success')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        if: needs.build.result == 'success'
+        with:
+          name: release-windows
+          path: dist
+      - uses: actions/download-artifact@v8
+        if: needs.build-macos.result == 'success'
+        with:
+          name: release-macos
+          path: dist
+      - uses: actions/download-artifact@v8
+        if: needs.build-linux.result == 'success'
+        with:
+          name: release-linux
+          path: dist
+      - name: create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          WINDOWS: ${{ needs.build.result }}
+          MACOS: ${{ needs.build-macos.result }}
+          LINUX: ${{ needs.build-linux.result }}
+        run: |
+          note="Platforms: windows $WINDOWS, macos $MACOS, linux $LINUX. Only the ones that passed are attached."
+          gh release create "$VERSION" dist/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ops $VERSION" \
+            --notes "$note" --generate-notes --prerelease

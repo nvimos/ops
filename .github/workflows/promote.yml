@@ -1,3 +1,9 @@
+# Make a prerelease (the weekly build, or a triage one) the latest release. By hand only: the tag
+# comes in as the input, and a release that is not a prerelease is refused.
+#
+#   tag ─► is it a prerelease? ──yes─► gh release edit --prerelease=false --latest
+#                              └─no──► refuse
+#
 name: Promote prerelease
 
 on:

@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import '../local/paths.dart';
+
 /// Small per-user settings in %APPDATA%/nvimos/state.json (last seen times per repo, branch links,
 /// view choices such as line wrapping).
 class Prefs {
@@ -20,7 +22,7 @@ class Prefs {
   /// Read the state file. A missing file is a fresh start. A file that cannot be read, or is not a
   /// JSON object, is renamed to `state.json.bad-<yyyy-mm-dd-HHmmss>` first; [recoveryNotice] names it.
   static Prefs load() {
-    final base = baseOverride ?? Platform.environment['APPDATA'] ?? Platform.environment['HOME'];
+    final base = baseOverride ?? appDataBase();
     if (base == null) return Prefs._(null, {});
     final f = File('$base/nvimos/state.json');
     if (!f.existsSync()) return Prefs._(f, {});

@@ -1,12 +1,14 @@
-# Weekly release: when the latest release is due, run test, PDF check and the Windows release
-# build in parallel, then publish the zip and single-file exe as a dated prerelease (vYYYY-MM-DD).
-# Publish waits for all three; a failure in any of them blocks the release.
+# Weekly release (on the schedule, or by hand): when the latest release is due, run the tests on
+# Windows, Linux and macOS, the PDF check (on Linux) and the release builds (Windows zip and single
+# exe, macOS dmg, Linux AppImage and tarball), all in parallel, then publish them as a dated
+# prerelease (vYYYY-MM-DD). Publish waits for all of them; a failure in any blocks the release.
 #
 #   check
-#     ├─ test  ──┐
-#     ├─ pdf ──┬─┼─► publish  (all three must succeed)
-#     ├─ html ─┘ │
-#     └─ build ──┘
+#     ├─ test (windows, linux, macos) ─┐
+#     ├─ pdf ──────────────────────────┤
+#     ├─ build ────────────────────────┼─► publish  (all must succeed)
+#     ├─ build-macos ──────────────────┤
+#     └─ build-linux ──────────────────┘
 #
 name: release
 
@@ -22,6 +24,12 @@ on:
 
 permissions:
   contents: write # create the release and its tag
+
+# One developer, so two releases running in parallel are never wanted: a newer run on the same
+# branch cancels the one still going (a cancelled run publishes nothing).
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Gate: is the newest release older than a day, and «ymd» not already out?
@@ -69,51 +77,28 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  # 2. Tests, PDF check and the release build run together after the gate. Publish needs all three.
+  # 2. The tests, once per platform (test.yml), in parallel with the PDF check and the builds.
+  # Publish needs all of them.
   test:
     needs: check
     if: needs.check.outputs.build == 'true'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      - name: backend plugin
-        uses: actions/checkout@v7
-        with:
-          repository: nvimos/relay
-          path: relay
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: 3.50.0
-          cache: true
-      - uses: rhysd/action-setup-vim@v1
-        with:
-          neovim: true
-          version: stable
-      - name: TEMP without short names
-        run: |
-          "TEMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
-          "TMP=$env:RUNNER_TEMP" >> $env:GITHUB_ENV
-      - name: git identity for the test repos
-        run: |
-          git config --global user.name ci
-          git config --global user.email ci@example.com
-          git config --global init.defaultBranch main
-      - run: flutter pub get
-      - run: pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s
-        env:
-          NVIMOS_BACKEND: ${{ github.workspace }}/relay
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    uses: ./.github/workflows/test.yml
+    with:
+      os: ${{ matrix.os }}
 
   # The PDF build must draw pages before a release ships with it (OpenSpec change ops-pdf-preview):
-  # PDF on (pdfrx builds PDFium), then integration_test/pdf_preview_test.dart in the Windows app
-  # renders the three pages of test/fixtures/sample.pdf. Only when a release is due: everyday test
-  # runs keep PDF off. A failure means no release. A manual run with pdf_only runs only this job
-  # (gh workflow run release.yml -f pdf_only=true).
+  # PDF on (pdfrx builds PDFium), then integration_test/pdf_preview_test.dart in the Linux app (on a
+  # virtual display) renders the three pages of test/fixtures/sample.pdf. Only when a release is
+  # due: everyday test runs keep PDF off. A failure means no release. A manual run with pdf_only
+  # runs only this job (gh workflow run release.yml -f pdf_only=true).
   pdf:
     needs: check
     if: needs.check.outputs.build == 'true' || inputs.pdf_only
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -122,11 +107,15 @@ jobs:
           channel: stable
           flutter-version-file: pubspec.yaml
           cache: true
+      - name: build dependencies and a virtual display
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev xvfb
       - name: PDF on
         shell: pwsh
         run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on
       - name: the sample's pages drawn
-        run: flutter test integration_test/pdf_preview_test.dart -d windows
+        run: xvfb-run -a flutter test integration_test/pdf_preview_test.dart -d linux
 
   # 3. Build the ordinary zip and the single-file exe (parallel with test and pdf).
   build:
@@ -146,6 +135,13 @@ jobs:
       - name: every build option on
         shell: pwsh
         run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      # The native build folder, with the PDFium that pdfrx downloads into it, so a rebuild
+      # compiles only what changed. A new lock file starts a new cache from the newest older one.
+      - uses: actions/cache@v4
+        with:
+          path: build/windows
+          key: build-windows-${{ hashFiles('pubspec.lock', 'windows/**') }}-${{ github.sha }}
+          restore-keys: build-windows-
       - run: flutter build windows --release
       # Enigma Virtual Box packs the single-file exe through enigmavbconsole.exe, which dist.ps1's
       # -Single drives. It is not on chocolatey; install it with winget and pass the exe's path
@@ -169,21 +165,112 @@ jobs:
           pwsh -NoProfile -File tool/dist.ps1 -Zip -Single -Evb "$console" -Version "$env:VERSION"
       - uses: actions/upload-artifact@v7
         with:
-          name: release
+          name: release-windows
           path: |
             dist/*.zip
             dist/*-single.exe
 
-  # 4. Publish only when the gate said go and test, pdf and build all succeeded.
+  # 3b. macOS: one arm64 .app (Apple silicon only, M1 and newer; no Intel support), packed into a dmg.
+  # Not signed or notarized: Gatekeeper asks on first open (right-click, Open).
+  build-macos:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: every build option on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/macos
+            macos/Pods
+          key: build-macos-${{ hashFiles('pubspec.lock', 'macos/Runner.xcodeproj/**', 'macos/Runner/**') }}-${{ github.sha }}
+          restore-keys: build-macos-
+      - run: flutter build macos --release
+      - name: dmg
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p dist stage
+          cp -R build/macos/Build/Products/Release/ops.app stage/
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "ops $VERSION" -srcfolder stage -ov -format UDZO "dist/ops-macos-arm64-$VERSION.dmg"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-macos
+          path: dist/*.dmg
+
+  # 3c. Linux: the bundle packed as a single-file AppImage, plus the plain tarball.
+  build-linux:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libfuse2 desktop-file-utils
+      - name: every build option on
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/configure.ps1 -Pdf on -Markdown on -Html on -AsciiDoc on
+      - uses: actions/cache@v4
+        with:
+          path: |
+            build/linux
+            appimagetool
+          key: build-linux-${{ hashFiles('pubspec.lock', 'linux/**') }}-${{ github.sha }}
+          restore-keys: build-linux-
+      - run: flutter build linux --release
+      - name: tarball and AppImage
+        env:
+          VERSION: ${{ needs.check.outputs.version }}
+        run: |
+          mkdir -p dist
+          bundle=build/linux/x64/release/bundle
+          tar -C "$bundle" -czf "dist/ops-linux-x64-$VERSION.tar.gz" .
+          appdir=AppDir
+          mkdir -p "$appdir/usr/bin"
+          cp -R "$bundle"/. "$appdir/usr/bin/"
+          printf '[Desktop Entry]\nType=Application\nName=ops\nExec=ops\nIcon=ops\nCategories=Development;\n' > "$appdir/ops.desktop"
+          cp assets/icon/ops.svg "$appdir/ops.svg"
+          printf '#!/bin/sh\nexec "$(dirname "$(readlink -f "$0")")/usr/bin/ops" "$@"\n' > "$appdir/AppRun"
+          chmod +x "$appdir/AppRun"
+          [ -x appimagetool ] || curl -fsSL -o appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x appimagetool
+          ARCH=x86_64 ./appimagetool --appimage-extract-and-run "$appdir" "dist/ops-linux-x64-$VERSION.AppImage"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-linux
+          path: |
+            dist/*.AppImage
+            dist/*.tar.gz
+
+  # 4. Publish only when the gate said go and test, pdf and every build succeeded.
   # check is in needs so VERSION is visible (job outputs only exist for jobs listed in needs).
   publish:
-    needs: [check, test, pdf, build]
+    needs: [check, test, pdf, build, build-macos, build-linux]
     if: needs.check.outputs.build == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: release
+          pattern: release-*
+          merge-multiple: true
           path: dist
       - name: create the release
         env:
@@ -194,6 +281,6 @@ jobs:
             echo "VERSION is empty (check job output missing); refusing to create a release"
             exit 1
           fi
-          gh release create "$VERSION" dist/*.zip dist/*-single.exe \
+          gh release create "$VERSION" dist/*.zip dist/*-single.exe dist/*.dmg dist/*.AppImage dist/*.tar.gz \
             --repo "$GITHUB_REPOSITORY" --title "ops $VERSION" --generate-notes \
             --prerelease

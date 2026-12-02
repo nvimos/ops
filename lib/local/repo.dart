@@ -120,7 +120,11 @@ class Repo implements GitRepo {
       } on Object catch (error) {
         // Match on the text, which is what actually says why.
         final text = '$error'.toLowerCase();
-        final needsForce = text.contains('use -f') || text.contains('force removal');
+        // The "(use -f to force removal)" hint is not always printed (newer git versions leave it
+        // out), so the sentence about the staged content counts too.
+        final needsForce = text.contains('use -f') ||
+            text.contains('force removal') ||
+            text.contains('staged content different from both');
         if (!needsForce) rethrow;
         // A submodule or a nested repository: its staged content matches neither
         // HEAD nor the working tree, so git insists on -f. With --cached that

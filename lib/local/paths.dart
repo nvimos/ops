@@ -6,6 +6,18 @@ import 'package:path/path.dart' as p;
 /// on Windows and on Linux without hardcoded separators or drive letters.
 final p.Context hostPaths = Platform.isWindows ? p.windows : p.posix;
 
+/// The folder the platform keeps a program's per-user settings in: `%APPDATA%` on Windows,
+/// `~/Library/Application Support` on macOS, `$XDG_CONFIG_HOME` or `~/.config` on Linux. Null when
+/// the home folder is unknown too.
+String? appDataBase([Map<String, String>? env, bool? windows, bool? macOS]) {
+  final values = env ?? Platform.environment;
+  final home = values['HOME'] ?? values['USERPROFILE'];
+  if (windows ?? Platform.isWindows) return values['APPDATA'] ?? home;
+  if (home == null) return null;
+  if (macOS ?? Platform.isMacOS) return '$home/Library/Application Support';
+  return values['XDG_CONFIG_HOME'] ?? '$home/.config';
+}
+
 /// A path in the form the app stores and shows: host-canonical, with forward
 /// slashes so rows, the console and the spec read the same on both platforms.
 String canonicalPath(String path) {

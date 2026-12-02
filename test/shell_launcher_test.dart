@@ -191,6 +191,7 @@ void main() {
     });
 
     test('New Neovim per directory starts only nvim, in the folder named a & b', () async {
+      if (skipOffWindows()) return;
       final shell = FakeLauncher();
       await repos.launchNeovim(folder, '127.0.0.1:1', 'C:/relay', shell: shell);
       final (what, exe, args, cwd) = shell.calls.single;
@@ -208,6 +209,7 @@ void main() {
     }
 
     test('Start Neovim in a console asks the launcher for nvim, nvim-qt starts directly', () async {
+      if (skipOffWindows()) return;
       final (env, bin) = await installed();
       final runner = FakeRunner();
       final shell = FakeLauncher();
@@ -226,6 +228,7 @@ void main() {
     });
 
     test('a start the launcher refuses is the answer', () async {
+      if (skipOffWindows()) return;
       final (env, _) = await installed();
       final shell = FakeLauncher(failure: 'no');
       final failed = await launchNeovim('127.0.0.1:1', runner: FakeRunner(), shell: shell, env: env);

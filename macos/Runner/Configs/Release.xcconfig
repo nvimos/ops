@@ -1,0 +1,6 @@
+#include "../../Flutter/Flutter-Release.xcconfig"
+#include "Warnings.xcconfig"
+
+// Apple silicon only (M1 and newer); Intel Macs are not supported.
+ARCHS = arm64
+ONLY_ACTIVE_ARCH = NO

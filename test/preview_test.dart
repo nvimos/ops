@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/state/preview.dart';
 
+import 'support/temp_dirs.dart';
+
 String untracked(String path) => path;
 
 Uint8List text(String value) => Uint8List.fromList(utf8.encode(value));
@@ -96,6 +98,7 @@ void main() {
   });
 
   test('an absolute path loads as it is (a link outside the repo)', () async {
+    if (skipOffWindows()) return;
     final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => text('# $path'));
     await state.load(['D:/notes/x.md']);
     expect(described(state), ['# D:/notes/x.md', '[markdown] # D:/notes/x.md']);

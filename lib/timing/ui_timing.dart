@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../local/paths.dart';
+
 /// UI timing instrumentation: how long user actions take, from the click to the screen and to
 /// the backend's answer, recorded per session and summarized into a state file
 /// (`%APPDATA%/nvimos/ui-timing.json`) when the app quits, and every minute in between.
@@ -27,7 +29,7 @@ class UiTiming {
   }
 
   static File? _defaultFile() {
-    final base = Platform.environment['APPDATA'] ?? Platform.environment['HOME'];
+    final base = appDataBase();
     return base == null ? null : File('$base/nvimos/ui-timing.json');
   }
 

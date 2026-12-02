@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'tree_watch.dart';
+
 /// What changed since the last signal.
 class RepoChange {
   RepoChange({required this.paths, required this.refs, required this.index});
@@ -32,10 +34,27 @@ class RepoWatcher {
     Stream<FileSystemEvent> Function(String dir)? watch,
     this.ignored,
   }) : root = _slashes(root) {
-    final source = watch ?? (dir) => Directory(dir).watch(recursive: true);
-    _subs.add(source(root).listen(_onEvent, onError: (_) {}));
+    // An injected source (tests) watches a whole tree with one call, like Windows does.
+    final WatchSource? source = watch == null ? null : (dir, {required recursive}) => watch(dir);
+    final recursive = watch == null ? null : true;
+    _trees.add(TreeWatch(this.root, onEvent: _onEvent, skip: (p) => _skippedFolder(p, null), source: source, recursive: recursive));
     final gitdir = _linkedGitDir(root);
-    if (gitdir != null) _subs.add(source(gitdir).listen((e) => _onEvent(e, gitDir: gitdir), onError: (_) {}));
+    if (gitdir != null) {
+      _trees.add(TreeWatch(gitdir,
+          onEvent: (e) => _onEvent(e, gitDir: gitdir), skip: (p) => _skippedFolder(p, gitdir), source: source, recursive: recursive));
+    }
+  }
+
+  /// A folder that is never watched on its own: build output, and the git folders that only hold
+  /// objects and logs ([gitDir] is the linked worktree's git folder, when that is what is walked).
+  bool _skippedFolder(String path, String? gitDir) {
+    final base = gitDir == null ? root : _slashes(gitDir);
+    if (!path.startsWith(base)) return false;
+    final parts = path.substring(base.length).split('/').where((part) => part.isNotEmpty).toList();
+    if (parts.any(quietFolders.contains)) return true;
+    final inGit = gitDir == null ? parts.indexOf('.git') + 1 : 0;
+    if (gitDir == null && inGit == 0) return false; // not in .git
+    return inGit < parts.length && (parts[inGit] == 'objects' || parts[inGit] == 'logs');
   }
 
   final String root;
@@ -43,7 +62,7 @@ class RepoWatcher {
   final bool Function(String relative)? ignored;
 
   final _out = StreamController<RepoChange>.broadcast();
-  final _subs = <StreamSubscription<FileSystemEvent>>[];
+  final _trees = <TreeWatch>[];
   final _paths = <String>{};
   bool _refs = false, _index = false;
   Timer? _timer;
@@ -59,7 +78,14 @@ class RepoWatcher {
 
   void _onEvent(FileSystemEvent e, {String? gitDir}) {
     if (_closed) return;
-    final path = _slashes(e.path);
+    _onPath(e.path, gitDir: gitDir);
+    // A rename (git writes `index.lock` and renames it to `index`) is one event on Linux: the old
+    // name is the path, the new one the destination, and the new one is what changed.
+    if (e is FileSystemMoveEvent && e.destination != null) _onPath(e.destination!, gitDir: gitDir);
+  }
+
+  void _onPath(String changed, {String? gitDir}) {
+    final path = _slashes(changed);
     final base = gitDir == null ? root : _slashes(gitDir);
     if (!path.startsWith(base)) return;
     final rel = path.substring(base.length).replaceFirst(RegExp(r'^/'), '');
@@ -131,8 +157,8 @@ class RepoWatcher {
     if (_closed) return;
     _closed = true;
     _timer?.cancel();
-    for (final s in _subs) {
-      await s.cancel();
+    for (final tree in _trees) {
+      await tree.close();
     }
     await _out.close();
   }

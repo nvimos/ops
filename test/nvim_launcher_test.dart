@@ -6,6 +6,7 @@ import 'support/temp_dirs.dart';
 
 void main() {
   test('findBackendDir takes NVIMOS_BACKEND first', () {
+    if (skipOffWindows()) return;
     expect(findBackendDir(env: {'NVIMOS_BACKEND': r'C:\x\backend'}, exeDir: r'C:\none'), 'C:/x/backend');
   });
 

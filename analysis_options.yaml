@@ -6,5 +6,7 @@ analyzer:
     - windows/**
     # Needs pdfrx, which is only resolved after make configure pdf=on.
     - packages/ops_pdf_on/**
+    - macos/**
+    - linux/**
 formatter:
   page_width: 120
