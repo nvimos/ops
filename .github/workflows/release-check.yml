@@ -1,0 +1,34 @@
+# Temporary: which `gh release create` form the workflow token may use. Makes and deletes three
+# throwaway prereleases; remove this file when the answer is in.
+name: release-check
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: no target (what release.yml does)
+        continue-on-error: true
+        run: |
+          gh release create ci-check-a --repo "$GITHUB_REPOSITORY" --title a --notes a --prerelease \
+            && echo "RESULT a: ok" || echo "RESULT a: FAILED"
+          gh release delete ci-check-a --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: target is the commit
+        continue-on-error: true
+        run: |
+          gh release create ci-check-b --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title b --notes b --prerelease \
+            && echo "RESULT b: ok" || echo "RESULT b: FAILED"
+          gh release delete ci-check-b --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
+      - name: target is the commit, generated notes
+        continue-on-error: true
+        run: |
+          gh release create ci-check-c --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title c --notes c --generate-notes --prerelease \
+            && echo "RESULT c: ok" || echo "RESULT c: FAILED"
+          gh release delete ci-check-c --repo "$GITHUB_REPOSITORY" --cleanup-tag --yes || true
