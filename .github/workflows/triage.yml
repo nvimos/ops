@@ -258,6 +258,14 @@ jobs:
           MACOS: ${{ needs.build-macos.result }}
           LINUX: ${{ needs.build-linux.result }}
         run: |
+          # The workflow token may only tag the tip of a branch (an older commit gets a 403 whatever
+          # the permissions say). A branch that moved on since this run started also means the
+          # tests and builds were not of the commit that would be tagged: start triage again.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
+          if [ "$tip" != "$GITHUB_SHA" ]; then
+            echo "$GITHUB_REF_NAME is at ${tip:0:7} now, this run tested ${GITHUB_SHA:0:7}: run triage again on the new tip"
+            exit 1
+          fi
           note="Platforms: windows $WINDOWS, macos $MACOS, linux $LINUX. Only the ones that passed are attached."
           gh release create "$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ops $VERSION" \
