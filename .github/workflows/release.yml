@@ -1,4 +1,4 @@
-# Weekly release (on the schedule, or by hand): when the latest release is due, run the tests on
+# Release, weekly on the schedule or any day by hand, at most one per UTC day: run the tests on
 # Windows, Linux and macOS, the PDF check (on Linux) and the release builds (Windows zip and single
 # exe, macOS dmg, Linux AppImage and tarball), all in parallel, then publish them as a dated
 # prerelease (vYYYY-MM-DD). Publish waits for all of them; a failure in any blocks the release.
@@ -14,7 +14,7 @@ name: release
 
 on:
   schedule:
-    - cron: '17 13 * * 3' # wednesday just before 1337 o'clock
+    - cron: '15 18 * * 3' # wednesday 18:15 UTC
   workflow_dispatch:
     inputs:
       pdf_only:
@@ -32,14 +32,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Gate: is the newest release older than a day, and «ymd» not already out?
+  # Gate: build unless today's release (vYYYY-MM-DD, UTC) already exists. How long ago the last
+  # release was doesn't matter. A pdf_only run never builds; it only starts the pdf job.
   check:
     runs-on: ubuntu-latest
     outputs:
       build: ${{ steps.gate.outputs.build }}
       version: ${{ steps.gate.outputs.version }}
     steps:
-      - name: release is older than a day
+      - name: today's release is not out yet
         id: gate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -57,24 +58,7 @@ jobs:
             echo "build=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          # Counts prereleases too: an unpromoted weekly build ages the gate so the next week
-          # does not stack another prerelease (ops-release-promote 1.3).
-          latest=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName,createdAt \
-            --jq 'sort_by(.createdAt) | reverse | .[0].createdAt' 2>/dev/null || true)
-          if [ -z "$latest" ]; then
-            echo "no release yet: making the first one"
-            echo "build=true" >> "$GITHUB_OUTPUT"
-          else
-            now=$(date -u +%s)
-            rel=$(date -u +%s -d "$latest")
-            age_days=$(( (now-rel) / 86400 ))
-            echo "latest release is $age_days days old"
-            if [ "$age_days" -ge 1 ]; then
-              echo "build=true" >> "$GITHUB_OUTPUT"
-            else
-              echo "build=false" >> "$GITHUB_OUTPUT"
-            fi
-          fi
+          echo "build=true" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
   # 2. The tests, once per platform (test.yml), in parallel with the PDF check and the builds.
@@ -92,8 +76,8 @@ jobs:
 
   # The PDF build must draw pages before a release ships with it (OpenSpec change ops-pdf-preview):
   # PDF on (pdfrx builds PDFium), then integration_test/pdf_preview_test.dart in the Linux app (on a
-  # virtual display) renders the three pages of test/fixtures/sample.pdf. Only when a release is
-  # due: everyday test runs keep PDF off. A failure means no release. A manual run with pdf_only
+  # virtual display) renders the three pages of test/fixtures/sample.pdf. Only when the gate
+  # builds: everyday test runs keep PDF off. A failure means no release. A manual run with pdf_only
   # runs only this job (gh workflow run release.yml -f pdf_only=true).
   pdf:
     needs: check
