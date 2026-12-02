@@ -209,6 +209,10 @@ class SettingsViewState extends State<SettingsView> {
       else
         for (final m in _layout.order.where(_layout.hidden.contains))
           _HiddenMode(mode: m, onShow: () => _layout.show(m)),
+      _TrackRail(
+        value: _layout.tracked,
+        onChanged: _layout.project == null ? null : _layout.setTracked,
+      ),
       _ResetRail(onPressed: _layout.reset),
     ];
   }
@@ -291,7 +295,56 @@ class _TabButton extends StatelessWidget {
   );
 }
 
-/// Puts the rail back as it was at first.
+/// "Track the rail arrangement for this project separately": the box and its text are one tap
+/// target. Disabled ([onChanged] null) without a project.
+class _TrackRail extends StatelessWidget {
+  const _TrackRail({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  static const label = 'Track the rail arrangement for this project separately';
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 6, 14, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          container: true, // its own node, so the tooltip's bubble keeps its parent
+          child: Tooltip(
+            message: enabled
+                ? 'This project keeps its own order and hidden modes; off: the one arrangement of every project'
+                : 'Open a project to give it its own rail',
+            child: InkWell(
+              mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+              borderRadius: BorderRadius.circular(4),
+              onTap: enabled ? () => onChanged!(!value) : null,
+              child: _box(enabled),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _box(bool enabled) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Checkbox(
+        value: value,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onChanged: enabled ? (v) => onChanged!(v ?? false) : null,
+      ),
+      Text(label, style: T.small.copyWith(color: enabled ? C.text : C.faint)),
+      const SizedBox(width: 6),
+    ],
+  );
+}
+
+/// Puts the rail back as it was at first (the project's own arrangement while it is tracked).
 class _ResetRail extends StatelessWidget {
   const _ResetRail({required this.onPressed});
 
@@ -303,7 +356,7 @@ class _ResetRail extends StatelessWidget {
     child: Align(
       alignment: Alignment.centerLeft,
       child: Tooltip(
-        message: 'The default order, with every mode shown',
+        message: 'The default order, with every mode shown (this project\'s own rail while it is tracked)',
         child: SmallButton('Reset the rail', onPressed: onPressed),
       ),
     ),

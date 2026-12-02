@@ -945,6 +945,15 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
   - the saved arrangement is names, not ids: at startup a name that no longer exists (a mode was
     renamed or removed) is dropped, a mode added since the save comes last, duplicates go, and a
     hidden set that would hide every mode is forgotten; the repaired state is written back
+  - the arrangement is app-wide, unless a project tracks its own (TASK-249, OpenSpec change
+    `ops-rail-per-project`): Settings' **Track the rail arrangement for this project separately**
+    - ticked, the project (the repository root of the Active Directory) gets its own order and
+      hidden set in the state file (`projectRails`), starting as a copy of the app-wide one; drags,
+      hides, shows and Reset the rail change only it
+    - another project shows its own arrangement if it has one, else the app-wide one; the rail
+      switches when the Active Directory moves to another repository
+    - unticked, the project's arrangement is dropped and the app-wide one shows
+    - it gets the same repair as the app-wide one; without a project the box is disabled
   - History and Log show a short "not built yet" note until their views arrive
 - Help lists every key the app has; it works without a connection too
   - the key groups stand in at most two columns; the groups keep their order and the columns even
@@ -1934,7 +1943,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   see Repos); it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the
   place it was dragged to. The rail's order itself is changed by dragging its icons (see the rail)
-  - **Reset the rail** restores the default order and shows every mode
+  - **Track the rail arrangement for this project separately**: a checkbox (the text is part of its
+    tap target, the pointer, a tooltip) above Reset the rail; ticked, this project keeps its own
+    order and hidden modes (see the rail); disabled without a project
+  - **Reset the rail** restores the default order and shows every mode, in the arrangement shown (the
+    project's own while ticked)
 <!-- }}} -->
 
 #### Repos mode (was Directories)

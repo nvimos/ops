@@ -79,6 +79,17 @@ class _ShellState extends State<Shell> {
     }
   }
 
+  /// The rail shows the arrangement of the Active Directory's repository (its own, when Settings
+  /// tracks one for it); after the frame, since a switch notifies the shell.
+  void _followProject(Session s) {
+    final root = s.conn == Conn.connected ? s.repo?.root : null;
+    final project = root == null || root.isEmpty ? null : root;
+    if (project == _rail?.project) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _rail?.setProject(project);
+    });
+  }
+
   /// The visible mode closest to [mode] in the full order, so hiding the shown mode does not jump
   /// the user to the top of the rail.
   Mode _nearestVisible(Mode mode, List<Mode> shown) {
@@ -663,6 +674,7 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
     _resetForNewBackend(s);
+    _followProject(s);
     if (s.conn == Conn.connected) {
       if (_pr == null) WidgetsBinding.instance.addPostFrameCallback((_) => _focusConnected());
       _pr ??= PrState(s);

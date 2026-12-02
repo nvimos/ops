@@ -49,15 +49,57 @@ extension ModeText on Mode {
 ///
 /// The order holds every mode, hidden ones included, so a mode that is shown again returns to the
 /// place it was dragged to. A drag reorders the shown entries and leaves the hidden slots alone.
+///
+/// The arrangement is app-wide, unless the current project ([project], the repository root of
+/// the Active Directory) tracks its own ([tracked], a checkbox in Settings): then every read and
+/// write goes to that project's entry, and other projects keep theirs or the app-wide one.
 class RailState extends ChangeNotifier {
-  RailState(this._prefs) {
+  RailState(this._prefs, [this._project]) {
     _repair();
   }
 
   final Prefs _prefs;
+  String? _project;
 
   static const orderKey = 'modeOrder';
   static const hiddenKey = 'hiddenModes';
+
+  /// The repository root the rail is shown for; null without a project.
+  String? get project => _project;
+
+  /// The Active Directory moved to another repository (or none): show its arrangement.
+  void setProject(String? root) {
+    if (root == _project) return;
+    _project = root;
+    _order = _visible = null;
+    _hidden = null;
+    _repair();
+    notifyListeners();
+  }
+
+  /// The current project keeps its own arrangement.
+  bool get tracked => _project != null && _prefs.hasProjectRail(_project!);
+
+  /// Settings' checkbox: on, the project starts its own arrangement as a copy of the one shown;
+  /// off, it is dropped and the app-wide one shows. Nothing without a project.
+  void setTracked(bool on) {
+    final p = _project;
+    if (p == null || on == tracked) return;
+    if (on) {
+      final order = _prefs.strings(orderKey), hidden = _prefs.strings(hiddenKey);
+      _prefs.setProjectStrings(p, orderKey, order);
+      _prefs.setProjectStrings(p, hiddenKey, hidden);
+    } else {
+      _prefs.dropProjectRail(p);
+    }
+    _order = _visible = null;
+    _hidden = null;
+    _repair();
+    notifyListeners();
+  }
+
+  /// The saved list under [key] of the arrangement shown: the project's own, else the app-wide one.
+  List<String> _strings(String key) => tracked ? _prefs.projectStrings(_project!, key) : _prefs.strings(key);
 
   static Mode? _parse(String name) {
     for (final m in Mode.values) {
@@ -79,18 +121,18 @@ class RailState extends ChangeNotifier {
   /// hide every mode is forgotten. Repaired once, only when something changed.
   void _repair() {
     final full = order; // already drops unknown names, dedupes and appends the new modes
-    final savedOrder = _prefs.strings(orderKey);
+    final savedOrder = _strings(orderKey);
     final cleanOrder = [for (final m in full) m.name];
     if (!_same(savedOrder, cleanOrder)) _write(orderKey, cleanOrder);
 
     final known = {for (final m in Mode.values) m.name};
     final seen = <String>[];
-    for (final name in _prefs.strings(hiddenKey)) {
+    for (final name in _strings(hiddenKey)) {
       if (known.contains(name) && !seen.contains(name)) seen.add(name);
     }
     final cleanHidden = [for (final m in full) if (seen.contains(m.name)) m.name];
     final usable = cleanHidden.length >= Mode.values.length ? <String>[] : cleanHidden;
-    if (!_same(_prefs.strings(hiddenKey), usable)) _write(hiddenKey, usable);
+    if (!_same(_strings(hiddenKey), usable)) _write(hiddenKey, usable);
   }
 
   // The parsed order, hidden set and visible list, built once per change of the saved prefs (the
@@ -100,7 +142,7 @@ class RailState extends ChangeNotifier {
   Set<Mode>? _hidden;
 
   void _write(String key, List<String> value) {
-    _prefs.setStrings(key, value);
+    tracked ? _prefs.setProjectStrings(_project!, key, value) : _prefs.setStrings(key, value);
     _order = _visible = null;
     _hidden = null;
   }
@@ -110,7 +152,7 @@ class RailState extends ChangeNotifier {
 
   List<Mode> _parseOrder() {
     final out = <Mode>[];
-    for (final name in _prefs.strings(orderKey)) {
+    for (final name in _strings(orderKey)) {
       final m = _parse(name);
       if (m != null && !out.contains(m)) out.add(m);
     }
@@ -124,7 +166,7 @@ class RailState extends ChangeNotifier {
 
   Set<Mode> _parseHidden() {
     final out = <Mode>{};
-    for (final name in _prefs.strings(hiddenKey)) {
+    for (final name in _strings(hiddenKey)) {
       final m = _parse(name);
       if (m != null) out.add(m);
     }
@@ -175,7 +217,8 @@ class RailState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Settings: the default order, with every mode shown.
+  /// Settings: the default order, with every mode shown, in the arrangement shown (the project's
+  /// own while it is tracked).
   void reset() {
     _write(orderKey, [for (final m in Mode.values) m.name]);
     _write(hiddenKey, const []);

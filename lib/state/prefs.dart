@@ -114,6 +114,34 @@ class Prefs {
     _save();
   }
 
+  /// A project's own rail arrangement (Settings: "Track the rail arrangement for this project
+  /// separately"), by repository root: `{repo: {modeOrder: [...], hiddenModes: [...]}}`. A project
+  /// without an entry follows the app-wide arrangement.
+  bool hasProjectRail(String repo) => (_data['projectRails'] as Map?)?[repo] is Map;
+
+  /// The list under [key] of [repo]'s own arrangement; empty when it has none or not that key.
+  List<String> projectStrings(String repo, String key) {
+    final value = ((_data['projectRails'] as Map?)?[repo] as Map?)?[key];
+    return value is List ? [for (final e in value) '$e'] : const [];
+  }
+
+  void setProjectStrings(String repo, String key, List<String> value) {
+    final all = ((_data['projectRails'] as Map?) ?? {}).cast<String, Object?>();
+    final rail = ((all[repo] as Map?) ?? {}).cast<String, Object?>();
+    rail[key] = value;
+    all[repo] = rail;
+    _data['projectRails'] = all;
+    _save();
+  }
+
+  /// Forget [repo]'s own arrangement: it follows the app-wide one again.
+  void dropProjectRail(String repo) {
+    final all = ((_data['projectRails'] as Map?) ?? {}).cast<String, Object?>();
+    if (all.remove(repo) == null) return;
+    _data['projectRails'] = all;
+    _save();
+  }
+
   /// Put [path] at the front of the recent projects, once.
   void rememberProject(String path) {
     final list = recentProjects()..removeWhere((p) => p.toLowerCase() == path.toLowerCase());
