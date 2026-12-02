@@ -141,6 +141,8 @@ Global
 | `M-1` … `M-9`      | mode by its place on the rail; the keyboard goes into   |
 |                    | the mode, as `M-]` does                                 |
 | `Ctrl+B`           | expand / collapse the sidebar                           |
+| `<` / `>` (rail)   | collapse / expand the sidebar, while the rail has the   |
+|                    | keyboard                                                |
 | `Ctrl+K`           | command palette: every action and record (Tasks)        |
 | `?`                | the Help mode: this key table; it remembers the mode and the element that had the keyboard (the list, pane or field, with the cursor the mode keeps), and `?` again in Help goes back there (Help reached from the rail or Alt+9 has nowhere to go back to: `?` stays). It works from every list and pane, and from a search or filter field that is empty (Repos and Add and Ignore filters, Tasks filter, History search and path, Help search); a field with text, the commit message and the other fields type it |
 | `Shift+P`          | the Pull request mode with the head picker focused and  |
@@ -983,7 +985,8 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
 - the rail is one stop in the Tab cycle, in front of the first pane (not each mode in it)
   - while it has the keyboard, a cursor starts on the current mode; Up / Down move it over the
     expand / collapse button and the modes; Enter, Right or Space presses the button, or switches
-    to the mode and goes into it; Esc goes back
+    to the mode and goes into it; Esc goes back (where the mode had the keyboard); `<` collapses
+    the rail and `>` expands it
 - a click switches the mode
   - `<M-]>` and `<M-[>` go to previous / next mode. next is down
 - visible at all times, also while not connected; a mode picked then shows once the app connects

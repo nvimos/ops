@@ -54,6 +54,15 @@ void main() {
     await t.pump(const Duration(milliseconds: 300));
     expect(find.text('Repos'), findsOneWidget); // the rail expanded: labels show
     expect(focused(), 'rail'); // pressing the button leaves the cursor there
+    await t.sendKeyEvent(LogicalKeyboardKey.comma, character: '<'); // `<`: collapse
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Repos'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.period, character: '>'); // `>`: expand
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Repos'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.period, character: '>'); // already expanded: stays
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('Repos'), findsOneWidget);
     for (var i = 0; i < 9; i++) {
       await t.sendKeyEvent(LogicalKeyboardKey.arrowDown); // button -> Pull request -> ... -> Help
     }

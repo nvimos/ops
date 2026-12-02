@@ -127,7 +127,11 @@ class _ShellState extends State<Shell> {
   int _railCursor = 1;
 
   /// The keys the rail takes for itself: `gi` goes to the first input of the mode shown.
-  late final _railKeys = KeySequence({'gi': _focusFirstInput});
+  late final _railKeys = KeySequence({
+    'gi': _focusFirstInput,
+    '<': () => _setRailExpanded(false), // collapse: icons only
+    '>': () => _setRailExpanded(true), // expand: icons and labels
+  });
   late final _prKeys = KeySequence({
     'v': () => _pr?.toggleLayout(),
     'Z': () => _pr?.cycleLayout(), // the next view: unified, side by side, merge
@@ -222,6 +226,10 @@ class _ShellState extends State<Shell> {
   void _stopReview() => setState(() => _reviewing = null);
 
   void _toggleRail() => setState(() => _expanded = !_expanded);
+
+  void _setRailExpanded(bool expanded) {
+    if (_expanded != expanded) setState(() => _expanded = expanded);
+  }
 
   /// The rail's right-click menu: hide a mode; the listener shows another if it was the current one.
   void _hideMode(Mode mode) => _rail?.hide(mode);
@@ -490,7 +498,7 @@ class _ShellState extends State<Shell> {
         _setMode(shown[(_railCursor - 1).clamp(0, shown.length - 1)]);
       }
     } else if (key == LogicalKeyboardKey.escape) {
-      _focusMode(_mode);
+      _focusShownMode(_mode);
     } else {
       return KeyEventResult.ignored;
     }
