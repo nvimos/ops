@@ -444,6 +444,25 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `make snappy-baseline` takes the slowest of the last 3 runs per key as the baseline; take it on
     purpose (after a speed-up, on a new machine) and commit it by hand
   - in a profile build keys have no debug names: `sendKeyEvent` needs the `physicalKey`
+  - the file modes (TASK-252) have a second fixture beside the Tasks snapshot,
+    `test/fixtures/files_snappy.json`: a repository's file list in the shape of the user's home
+    folder (about 1,500 rows, mostly untracked, a few staged, changed and deleted; 120 tracked)
+    - every folder and file name is made up (random letters of about the length, a leading dot
+      and a common extension kept, the same name under the same parent mapped the same way, fixed
+      seed); only the shape and the status letters are real; the fixture doesn't say where it
+      came from
+    - refresh: `make snapshot-files from=<repo>` (`tool/files_fixture.dart`, reads only `git status`
+      and `git ls-files`); check no real name leaked before committing it
+    - `test/support/snappy_files.dart` unpacks it: the tracked files on `main`, a `feature` branch of
+      30 commits (every third tracked file changed, every second untracked path added) for Pull
+      request, then the working tree as the rows say
+    - `make snappy` runs `test/snappy_files_test.dart` too: the real shell, local backend, Changes,
+      Add and Ignore and Pull request (switch, `j` moves, wheel steps, a stage, Pull request's
+      commits); `make snappy-app` measures the same interactions as `<mode> mode/<interaction>`
+      (the word `mode`: the Tasks mode has a view named Changes, whose keys are `Changes/...`)
+    - a gate the code misses on purpose is `pending` with its task (printed, not failed): a move
+      rebuilds the section headers and folder rows in all three modes (TASK-251)
+    - later: a long-history fixture (thousands of commits) for History and Pull request's commit list
 - new backlog tasks (`nvimos-meta/backlog/tasks`)
   - before taking a number, look at what other worktrees are doing: `git worktree list` in
     `nvimos-meta` and in the frontend, the tasks folder of each, the other branches

@@ -1,4 +1,5 @@
-# make snappy-app: the Tasks mode's frame timings in the profile app on Windows
+# make snappy-app: the frame timings of the Tasks mode and the file modes (Changes, Add and Ignore,
+# Pull request) in the profile app on Windows
 # (integration_test/snappy_app_test.dart, driver test_driver/integration_test.dart).
 # The app runs with APPDATA in a temp folder, so it never touches the user's state.json or
 # ui-timing.json; the folder is removed afterwards. -Strict: drift against the baseline fails too.

@@ -1,0 +1,281 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/state/prefs.dart';
+import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/add_ignore_view.dart';
+import 'package:nvimos_poc/ui/changes_view.dart';
+import 'package:nvimos_poc/ui/file_tree.dart';
+import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail;
+import 'package:nvimos_poc/ui/pr_view.dart';
+import 'package:nvimos_poc/ui/shell.dart';
+import 'package:nvimos_poc/ui/theme.dart';
+
+import 'support/nvim.dart';
+import 'support/snappy_files.dart';
+import 'support/temp_dirs.dart';
+
+/// Snappy UI checks for the file modes (TASK-252): Changes, Add and Ignore and Pull request in the
+/// real shell, local backend, on the file-list fixture (`test/fixtures/files_snappy.json`, about
+/// 1,500 rows in the shape of a home folder, names made up). Like `snappy_tasks_test.dart`:
+/// - structural, the gate: widgets built per interaction ([work]), and a cursor move keeps the
+///   mode's derived lists (`identical`) and rebuilds none of its [lists] widgets
+/// - time, reported: ms per interaction in the debug widget test; only [wild] times the limit fails
+///
+/// A gate the code doesn't meet yet is [pending]: measured and printed with its task, not failed.
+/// Refresh the fixture with `make snapshot-files from=<repo>`.
+
+/// Widgets built (rebuilt or new) per interaction, at most.
+const work = {'switch': 20000, 'move': 3500, 'wheel': 3500, 'stage': 20000, 'pane': 6000};
+
+/// Milliseconds per interaction (p50 for moves and wheel steps), at most.
+const ms = {'switch': 1500.0, 'move': 300.0, 'wheel': 300.0, 'stage': 1500.0, 'pane': 600.0};
+
+/// A time this many times its [ms] limit fails the test.
+const wild = 10;
+
+/// What a cursor move must not rebuild, per mode: the list's own rows and headers (a move is a
+/// highlight, not a new list).
+const lists = <String, Set<Type>>{
+  'Changes': {FileSectionHeader, FolderRow},
+  'Add and Ignore': {SectionHeader},
+  'Pull request': {FolderRow},
+};
+
+/// Gates the current code is known to miss, with the task that fixes them: printed, not failed.
+/// `<mode> rows`: a move or a wheel step rebuilds the [lists] widgets. All three modes did when the
+/// checks were added (2026-12-02): Add and Ignore notifies its whole state per move, Changes and Pull
+/// request rebuild their section headers and folder rows.
+const pending = <String, String>{
+  'Changes rows': 'TASK-251',
+  'Add and Ignore rows': 'TASK-251',
+  'Pull request rows': 'TASK-251',
+};
+
+class Step {
+  Step(this.ms, this.built, this.types);
+  final double ms;
+  final int built;
+  final Map<Type, int> types;
+}
+
+void main() {
+  test('the fixture unpacks into a repository with its rows', () async {
+    final f = FilesFixture.load();
+    expect(f.rows.length, greaterThan(1000));
+    final repo = await f.unpack();
+    final status = await git(repo, ['status', '--porcelain=v1', '-uall']);
+    final lines = status.split('\n').where((l) => l.isNotEmpty).toList();
+    expect(lines.length, f.rows.length);
+    final log = await git(repo, ['rev-list', '--count', 'main..${FilesFixture.prBranch}']);
+    expect(int.parse(log.trim()), FilesFixture.prCommits);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a cursor move or wheel step rebuilds no list rows or headers (Changes, Add and Ignore, Pull request)', () {},
+      skip: 'TASK-251: all three rebuild their headers and folder rows per move; measured and printed below');
+
+  testWidgets('snappy: Changes, Add and Ignore and Pull request on the files fixture', (t) async {
+    final fixture = FilesFixture.load();
+    late Session s;
+    await t.runAsync(() async {
+      Prefs.baseOverride = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_appdata_')).path;
+      final repo = await fixture.unpack();
+      s = Session(prefs: Prefs.load());
+      await s.openFolder(repo.path);
+      await t.binding.setSurfaceSize(const Size(1400, 900));
+      await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
+      await t.pump();
+    });
+    addTearDown(() => Prefs.baseOverride = null);
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    expect(s.conn, Conn.connected, reason: s.error);
+
+    /// Real time for the backend (git runs in real processes), then the same step of the fake clock.
+    Future<void> settle({int ms = 100}) async {
+      await t.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+      await t.pump(Duration(milliseconds: ms));
+    }
+
+    Future<void> waitFor(bool Function() cond, String why, {int seconds = 60}) async {
+      for (var i = 0; i < seconds * 10; i++) {
+        if (cond()) return;
+        await settle();
+      }
+      fail('waited $seconds s: $why');
+    }
+
+    Future<Step> step(Future<void> Function() input) async {
+      final types = <Type, int>{};
+      var built = 0;
+      debugOnRebuildDirtyWidget = (e, _) {
+        built++;
+        types.update(e.widget.runtimeType, (n) => n + 1, ifAbsent: () => 1);
+      };
+      final sw = Stopwatch()..start();
+      await input();
+      await t.pump();
+      final took = sw.elapsedMicroseconds / 1000;
+      debugOnRebuildDirtyWidget = null;
+      await t.pump(const Duration(milliseconds: 300)); // hover and fades settle, not measured
+      return Step(took, built, types);
+    }
+
+    // sets: five steps that miss the same gate say so once
+    final failures = <String>{}, late = <String>{}, slow = <String>[], table = <String>[];
+    String fmt(double v) => v.toStringAsFixed(0).padLeft(5);
+
+    void gate(String mode, String what, String problem, {String? kind}) {
+      final task = kind == null ? null : pending['$mode $kind'];
+      (task == null ? failures : late).add('$mode $what: $problem${task == null ? '' : ' (pending $task)'}');
+    }
+
+    void timed(String mode, String what, double took) {
+      final text = '$mode $what: ${fmt(took)} ms, limit ${ms[what]}';
+      if (took > ms[what]! * wild) {
+        failures.add('$text, more than $wild x');
+      } else if (took > ms[what]!) {
+        slow.add(text);
+      }
+    }
+
+    void check(String mode, String what, Step st) {
+      if (st.built > work[what]!) gate(mode, what, 'built ${st.built} widgets, limit ${work[what]}');
+    }
+
+    /// A move or a wheel step: the derived lists stay, the list widgets aren't rebuilt.
+    void keeps(String mode, String what, Step st, List<Object?> before, List<Object?> after) {
+      for (var i = 0; i < before.length; i++) {
+        if (!identical(before[i], after[i])) gate(mode, what, 'recomputed derived list $i');
+      }
+      final hit = [for (final ty in lists[mode]!) if (st.types[ty] != null) '$ty ${st.types[ty]}'];
+      if (hit.isNotEmpty) gate(mode, what, 'rebuilt ${hit.join(', ')}', kind: 'rows');
+    }
+
+    /// Five steps of [input]; the p50 time and the most widgets one of them built.
+    Future<(double, int)> steps(String mode, String what, Future<void> Function() input, List<Object?> Function() derived) async {
+      final all = <Step>[];
+      for (var i = 0; i < 5; i++) {
+        final before = derived();
+        final st = await step(input);
+        keeps(mode, what, st, before, derived());
+        check(mode, what, st);
+        all.add(st);
+      }
+      final sorted = [...all.map((m) => m.ms)]..sort();
+      final p50 = sorted[sorted.length ~/ 2];
+      timed(mode, what, p50);
+      return (p50, all.map((m) => m.built).reduce((a, c) => a > c ? a : c));
+    }
+
+    Future<Step> switchTo(String mode, Mode m) async {
+      final st = await step(() async => t.widget<ModeRail>(find.byType(ModeRail)).onSelect(m));
+      check(mode, 'switch', st);
+      timed(mode, 'switch', st.ms);
+      return st;
+    }
+
+    /// A middle click on [pane] turns its wheel into steps; then a notch down.
+    Future<void> middleClick(Finder pane) async {
+      final g = await t.startGesture(t.getCenter(pane), kind: PointerDeviceKind.mouse, buttons: kMiddleMouseButton);
+      await g.up();
+      await t.pump();
+    }
+
+    Future<void> notch(Finder pane) async {
+      t.binding.handlePointerEvent(PointerScrollEvent(position: t.getCenter(pane), scrollDelta: const Offset(0, 40)));
+      await t.pump();
+    }
+
+    String row(String mode, int items, Map<String, String> cols) =>
+        '${mode.padRight(15)} ${'$items'.padLeft(5)}  ${[for (final MapEntry(:key, :value) in cols.entries) '$key $value'].join('  ')}';
+
+    // Changes ---------------------------------------------------------------------------------------
+    final switched = await switchTo('Changes', Mode.changes);
+    final changes = t.state<ChangesViewState>(find.byType(ChangesView)).st;
+    await waitFor(() => changes.status != null && changes.unstaged.isNotEmpty, 'the Changes lists');
+    await settle(ms: 300);
+    List<Object?> changesLists() => [changes.staged, changes.unstaged];
+    final cMove = await steps('Changes', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), changesLists);
+    final cList = find.byType(FileTree).last; // CHANGES, under STAGED
+    await middleClick(cList);
+    final cWheel = await steps('Changes', 'wheel', () => notch(cList), changesLists);
+    await middleClick(cList);
+    final cStage = await step(() => t.sendKeyEvent(LogicalKeyboardKey.space));
+    check('Changes', 'stage', cStage);
+    timed('Changes', 'stage', cStage.ms);
+    await waitFor(() => !changes.busy, 'the stage to finish');
+    await settle(ms: 500);
+    table.add(row('Changes', changes.staged.length + changes.unstaged.length, {
+      'switch': '${fmt(switched.ms)} ms ${switched.built}',
+      'move': '${fmt(cMove.$1)} ms ${cMove.$2}',
+      'wheel': '${fmt(cWheel.$1)} ms ${cWheel.$2}',
+      'stage': '${fmt(cStage.ms)} ms ${cStage.built}',
+    }));
+
+    // Add and Ignore --------------------------------------------------------------------------------
+    final aSwitch = await switchTo('Add and Ignore', Mode.addIgnore);
+    final add = t.state<AddIgnoreViewState>(find.byType(AddIgnoreView)).st;
+    await waitFor(() => add.visible.isNotEmpty, 'the Add and Ignore rows');
+    await settle(ms: 300);
+    List<Object?> addLists() => [add.rows, add.visible];
+    final aMove = await steps('Add and Ignore', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), addLists);
+    final aList = find.descendant(of: find.byType(AddIgnoreView), matching: find.byType(ListView)).first;
+    await middleClick(aList);
+    final aWheel = await steps('Add and Ignore', 'wheel', () => notch(aList), addLists);
+    await middleClick(aList);
+    final aStage = await step(() => t.sendKeyEvent(LogicalKeyboardKey.space));
+    check('Add and Ignore', 'stage', aStage);
+    timed('Add and Ignore', 'stage', aStage.ms);
+    await waitFor(() => !add.actions.busy, 'the add to finish');
+    await settle(ms: 500);
+    table.add(row('Add and Ignore', add.visible.length, {
+      'switch': '${fmt(aSwitch.ms)} ms ${aSwitch.built}',
+      'move': '${fmt(aMove.$1)} ms ${aMove.$2}',
+      'wheel': '${fmt(aWheel.$1)} ms ${aWheel.$2}',
+      'stage': '${fmt(aStage.ms)} ms ${aStage.built}',
+    }));
+
+    // Pull request ----------------------------------------------------------------------------------
+    final pSwitch = await switchTo('Pull request', Mode.pullRequest);
+    final pr = t.widget<PrView>(find.byType(PrView)).state!;
+    await waitFor(() => !pr.loading && (pr.diff?.files.isNotEmpty ?? false) && pr.commits.isNotEmpty, 'the PR diff and commits');
+    await settle(ms: 300);
+    List<Object?> prLists() => [pr.diff, pr.commits];
+    final pMove = await steps('Pull request', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), prLists);
+    final pTree = find.descendant(of: find.byType(PrView), matching: find.byType(FileTree)).first;
+    await middleClick(pTree);
+    final pWheel = await steps('Pull request', 'wheel', () => notch(pTree), prLists);
+    await middleClick(pTree);
+    final pPane = await step(() async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown); // FILES -> COMMITS
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    });
+    check('Pull request', 'pane', pPane);
+    timed('Pull request', 'pane', pPane.ms);
+    final pCommits = await steps('Pull request', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), () => [pr.commits]);
+    table.add(row('Pull request', pr.diff?.files.length ?? 0, {
+      'switch': '${fmt(pSwitch.ms)} ms ${pSwitch.built}',
+      'move': '${fmt(pMove.$1)} ms ${pMove.$2}',
+      'wheel': '${fmt(pWheel.$1)} ms ${pWheel.$2}',
+      'commits': '${fmt(pCommits.$1)} ms ${pCommits.$2} (pane ${fmt(pPane.ms)} ms)',
+    }));
+
+    // ignore: avoid_print
+    print('snappy files, ${fixture.rows.length} rows; ms and widgets built per interaction (move, wheel: p50 ms, most widgets)\n'
+        '${table.join('\n')}'
+        '${slow.isEmpty ? '' : '\nslow (over a time limit, reported only):\n${slow.join('\n')}'}'
+        '${late.isEmpty ? '' : '\npending (known, not failed):\n${late.join('\n')}'}');
+
+    await t.runAsync(() async {
+      await t.pumpWidget(const SizedBox());
+      await s.disconnect();
+      s.dispose();
+    });
+    await t.pump(const Duration(seconds: 2));
+    expect(failures, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 4)));
+}
