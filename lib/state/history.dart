@@ -65,7 +65,7 @@ String? defaultBranchOf(Branches br) {
 /// detail, not the list.
 class HistoryState extends ChangeNotifier {
   HistoryState(this.session) {
-    session.gitChanged.addListener(_onGit);
+    session.historyChanged.addListener(_onGit); // not every working-tree write (TASK-250)
   }
 
   final Session session;
@@ -475,7 +475,7 @@ class HistoryState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    session.gitChanged.removeListener(_onGit);
+    session.historyChanged.removeListener(_onGit);
     selection.dispose();
     detail.dispose();
     detailError.dispose();

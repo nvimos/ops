@@ -7,6 +7,7 @@ import '../backend/repo_backend.dart';
 import 'diff_parse.dart';
 import 'files.dart';
 import 'git_repo.dart';
+import 'ignored_paths.dart';
 import 'jobs.dart';
 import 'merge_beside.dart';
 import 'paths.dart';
@@ -71,14 +72,21 @@ class LocalBackend implements RepoBackend {
   /// refs, the same signal the git events come from.
   RepoWatcher? get watcher => _watcher;
 
+  /// What git ignores here: the watcher drops writes there, so a home folder whose `.gitignore`
+  /// leaves out `AppData/` doesn't reload on every app's write (TASK-250).
+  late final ignoredPaths = IgnoredPaths(() async => IgnoredPaths.parse(
+      (await _git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '-z'])).stdout));
+
   /// Start the repository watcher: what changes on disk (an edit, a commit in a terminal) arrives
   /// on [events] as a `git` event, the one the Neovim backend raises, once per burst. Stops with
   /// [close]. [watcher] is for tests.
   void watch({RepoWatcher? watcher}) {
     if (_closed || _watcher != null) return;
-    final w = _watcher = watcher ?? RepoWatcher(root);
+    unawaited(ignoredPaths.reload());
+    final w = _watcher = watcher ?? RepoWatcher(root, ignored: ignoredPaths.contains);
     _watchSub = w.changes.listen((c) {
       if (_closed) return;
+      if (IgnoredPaths.touchesRules(c.paths)) unawaited(ignoredPaths.reload());
       _planningFromRepo(c.paths);
       _events.add(NvimEvent('git', 'changed', ++_gitSeq, {
         'cwd': root,

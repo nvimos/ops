@@ -18,7 +18,7 @@ enum PrPane { files, commits, diff }
 /// commit's diff when narrowed to it.
 class PrState extends ChangeNotifier {
   PrState(this.session) {
-    session.gitChanged.addListener(refresh);
+    session.historyChanged.addListener(refresh); // branches, not working-tree writes (TASK-250)
     session.diffPrefs.addListener(notifyListeners);
     refresh();
   }
@@ -547,7 +547,7 @@ class PrState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gen++;
-    session.gitChanged.removeListener(refresh);
+    session.historyChanged.removeListener(refresh);
     session.diffPrefs.removeListener(notifyListeners);
     baseFocus.dispose();
     headFocus.dispose();

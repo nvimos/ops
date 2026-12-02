@@ -128,6 +128,28 @@ class Session extends ChangeNotifier {
   /// Bumps when git state may have changed (hint from the backend); views re-query.
   final gitChanged = ValueNotifier<int>(0);
 
+  /// Bumps when the history may have moved: a ref or HEAD changed, a new repository, or a hint
+  /// that can't tell ([movesHistory]). A working-tree write doesn't bump it, so the log views
+  /// (History, Pull request) don't reload for every file an editor or app writes (TASK-250).
+  final historyChanged = ValueNotifier<int>(0);
+
+  /// The relay's hint reasons that only mean "a working-tree file was written".
+  static const _treeOnly = {'write', 'gitsigns', 'files'};
+
+  /// Whether a `git` event may have moved the history. The local watcher says so (`refs`); the
+  /// relay gives reasons, and only a hint made of working-tree reasons is left out.
+  static bool movesHistory(String reason, Map<String, Object?> data) {
+    if (reason != 'changed') return true;
+    if (data.containsKey('refs')) return data['refs'] == true;
+    final why = asList(data['why']).map(str).toSet();
+    return why.isEmpty || !why.every(_treeOnly.contains);
+  }
+
+  void _bumpGit() {
+    gitChanged.value++;
+    historyChanged.value++;
+  }
+
   /// What the notice bar shows: the last failure of an action, in any mode.
   final notices = Notices();
 
@@ -186,7 +208,7 @@ class Session extends ChangeNotifier {
       } else {
         notice = 'remote, unencrypted: anyone on the path can read and change this session; not saved in Recent';
       }
-      gitChanged.value++;
+      _bumpGit();
     } catch (e) {
       b?.close();
       if (mine != _attempt) return;
@@ -227,7 +249,7 @@ class Session extends ChangeNotifier {
       epoch++;
       openProjectOnConnect = openProject;
       _prefs.addRecent(Recent(BackendKind.local, b.root));
-      gitChanged.value++;
+      _bumpGit();
     } catch (e) {
       b?.close();
       if (mine != _attempt) return;
@@ -393,6 +415,7 @@ class Session extends ChangeNotifier {
         gitHint = ev.data;
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
+        if (movesHistory(ev.reason, ev.data)) historyChanged.value++;
         _notify();
     }
   }
@@ -484,6 +507,7 @@ class Session extends ChangeNotifier {
     _drop();
     _store?.dispose();
     gitChanged.dispose();
+    historyChanged.dispose();
     notices.dispose();
     switchingTo.dispose();
     diffPrefs.dispose();

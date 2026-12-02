@@ -496,6 +496,15 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `dirs.dart`: Repos state: the hints, the crawl, the filter, the Active Directory
   - `list_pair.dart`: the sizes, folding and dominant list of two lists in one column
   - a git hint from the backend makes each state re-query what it shows
+    - the log views (History, Pull request) re-query only when the history may have moved
+      (`Session.historyChanged`): a ref or HEAD changed, a new repository, or a relay hint that is
+      not only a working-tree write (`write`, `gitsigns`, `files`); a file an editor or another app
+      writes doesn't reload the log (TASK-250)
+    - the local repo watcher drops what git ignores (`IgnoredPaths`, `lib/local/ignored_paths.dart`):
+      the list comes from one `git ls-files --others --ignored --exclude-standard --directory`,
+      asked again when a `.gitignore` changes; a burst of only ignored or build-folder paths raises
+      nothing, so a home folder whose `.gitignore` leaves out `AppData/` stays quiet while apps write
+      there
 
 - `tasks/`: the Tasks mode's data, pure Dart
   - `parse.dart`, `markdown.dart`, `model.dart`: Backlog.md tasks, OpenSpec changes,
