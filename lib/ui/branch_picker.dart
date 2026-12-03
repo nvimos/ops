@@ -55,6 +55,7 @@ class BranchPicker extends StatefulWidget {
     this.fetchRemotes,
     this.onPickRemote,
     this.onTicked,
+    this.ticks = const {},
   });
 
   /// The width of the label column; the swap button and the merge actions line up with it.
@@ -98,6 +99,9 @@ class BranchPicker extends StatefulWidget {
   /// The ticked rows changed ([PickMode.tick]): their names, local ones and full remote ones.
   final ValueChanged<Set<String>>? onTicked;
 
+  /// What is ticked when the picker opens ([PickMode.tick]); refs not in the list stay ticked.
+  final Set<String> ticks;
+
   @override
   State<BranchPicker> createState() => _BranchPickerState();
 }
@@ -129,6 +133,7 @@ class _BranchPickerState extends State<BranchPicker> {
   void initState() {
     super.initState();
     _s = BranchPickerState(mode: widget.mode, fold: widget.fold, names: widget.names);
+    _s.ticked.addAll(widget.ticks);
     _text.text = widget.value ?? '';
     _attach(widget.focus);
     widget.openList?.addListener(_onOpenList);

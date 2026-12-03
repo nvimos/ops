@@ -19,6 +19,7 @@ import 'package:nvimos_poc/ui/history/history_header.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
+import 'package:nvimos_poc/ui/widgets.dart' show HoverRow;
 
 import 'support/semantics_focus.dart';
 import 'support/temp_dirs.dart';
@@ -217,6 +218,37 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('PR-b\non PR-a · 1 commit'), findsNothing);
     await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('b and the header button open the ref filter; a tick draws those refs, the chip clears them', (t) async {
+    await mount(t);
+    expect(find.text('Branches to draw'), findsNothing);
+    await key(t, LogicalKeyboardKey.keyB);
+    await t.pump();
+    expect(find.text('Branches to draw'), findsOneWidget);
+    await t.tap(find.widgetWithText(HoverRow, 'PR-a').last);
+    await t.pump();
+    expect(state.ticks, ['PR-a']);
+    expect(backend.graphCalls.last, contains('revs=refs/heads/PR-a'));
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await t.tapAt(const Offset(5, 5)); // the barrier
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Branches to draw'), findsNothing);
+    expect(find.text('1 ref'), findsOneWidget);
+    await expectTooltipsInSemantics(t);
+
+    await t.tap(find.byTooltip('Choose the branches to draw (b)'));
+    await t.pump();
+    expect(find.text('Branches to draw'), findsOneWidget);
+    await t.tapAt(const Offset(5, 5));
+    await t.pump(const Duration(milliseconds: 400));
+
+    await t.tap(find.text('1 ref'));
+    await t.pump();
+    expect(state.ticks, isEmpty);
+    expect(find.text('1 ref'), findsNothing);
   });
 
   testWidgets('j moves the selection and the detail follows; a deleted branch is named from its merge', (t) async {

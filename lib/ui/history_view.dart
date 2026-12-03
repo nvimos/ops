@@ -11,6 +11,7 @@ import 'history/graph_headings.dart';
 import 'history/graph_list.dart';
 import 'history/history_header.dart';
 import 'history/history_split.dart';
+import 'history/ref_filter.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'page_step.dart';
@@ -51,6 +52,7 @@ class HistoryViewState extends State<HistoryView> {
     't': st.stepRange,
     'c': st.toggleGrouped,
     'f': st.toggleStack,
+    'b': _openRefs,
     'm': st.toggleCombined,
     '/': () => _focusField(queryFocus),
     'p': () => _focusField(pathFocus),
@@ -107,6 +109,8 @@ class HistoryViewState extends State<HistoryView> {
       if (mounted) field.requestFocus();
     });
   }
+
+  void _openRefs() => showRefFilter(context, st).then((_) => mounted ? focus.requestFocus() : null);
 
   void _move(int delta) => st.move(delta);
 
@@ -250,6 +254,8 @@ class HistoryViewState extends State<HistoryView> {
     Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
     const SizedBox(width: 6),
     ColumnsButton(columns: st.columns, onClose: focus.requestFocus),
+    const SizedBox(width: 2),
+    RefFilterButton(state: st, onOpen: _openRefs),
     const SizedBox(width: 2),
     ToggleAction(
       icon: Icons.account_tree_outlined,

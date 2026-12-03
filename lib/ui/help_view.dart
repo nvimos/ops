@@ -118,6 +118,7 @@ const keyTable = [
       ('t', 'the next wider time range'),
       ('c', 'timeline or grouped by stack'),
       ('f', 'only this stack; again: everything'),
+      ('b', 'choose the branches to draw (local and remote)'),
       ('/  p', 'search messages, authors, hashes; filter by path'),
       ('Esc', 'clear the filters'),
       ('m', 'a merge: what it did itself, or all it brought in'),
