@@ -355,4 +355,25 @@ abstract final class Settings {
 
   /// The Add and Ignore side pane's width in pixels, as it was last dragged; unset: 360.
   static const sidePaneWidthKey = 'sidePaneWidth';
+
+  /// Picking a remote branch (a [RemotePick] name), a scoped value: global, or one repository's own.
+  static const remotePickKey = 'remotePick';
+
+  /// Fetch the remotes automatically in History (a scoped flag, on until turned off); the fetch
+  /// itself comes with TASK-263.
+  static const fetchRemotesKey = 'fetchRemotes';
+}
+
+/// What picking a remote branch that no local branch tracks does (Settings: Picking a remote branch).
+enum RemotePick {
+  detach('Detach', 'Check out the commit, detached; nothing is created'),
+  track('Track it', 'Make a local branch of the same name that tracks it'),
+  ask('Ask', 'A question each time: a name for the new branch, or detach');
+
+  const RemotePick(this.label, this.hint);
+
+  final String label, hint;
+
+  /// The pick saved as [name]; Detach for nothing or an unknown name.
+  static RemotePick parse(String? name) => values.asNameMap()[name] ?? RemotePick.detach;
 }

@@ -17,19 +17,25 @@ class ActiveDirHeader extends StatelessWidget {
 
   /// The branch to show: the one a checkout is going to, with "…" until the repository reports it
   /// as the head; else the head.
-  static String? branchLabel(String? head, String? switchingTo) =>
-      switchingTo != null && switchingTo != head ? '$switchingTo…' : head;
+  static String? branchLabel(String? head, String? switchingTo, {String? detachedAt}) => switchingTo != null && switchingTo != head
+      ? '$switchingTo…'
+      : detachedAt != null
+      ? 'detached at $detachedAt'
+      : head;
 
   @override
   Widget build(BuildContext context) {
     final s = SessionScope.of(context);
-    return ListenableBuilder(listenable: s.switchingTo, builder: (context, _) => _strip(s));
+    return ListenableBuilder(
+      listenable: Listenable.merge([s.switchingTo, s.detachedAt]),
+      builder: (context, _) => _strip(s),
+    );
   }
 
   Widget _strip(Session s) {
     final repo = s.repo;
     final dir = repo?.cwd ?? '';
-    final head = branchLabel(repo?.head, s.switchingTo.value);
+    final head = branchLabel(repo?.head, s.switchingTo.value, detachedAt: s.detachedAt.value);
     return Container(
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 12),

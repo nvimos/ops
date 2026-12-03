@@ -139,6 +139,11 @@ abstract interface class RepoBackend {
   /// Switch branches. With changes in the way, [how] says what to do with them (see [CheckoutHow]).
   Future<void> checkout(String branch, {CheckoutHow? how});
 
+  /// Make the local branch [name] at [remoteRef] (`origin/fix-login`), tracking it, and switch to
+  /// it (`git switch --track`); [how] as in [checkout]. Throws on a relay without it
+  /// ([RelayLacks]); the caller says so.
+  Future<void> checkoutTracking(String remoteRef, String name, {CheckoutHow? how});
+
   /// Merge [head] into the local branch [base] with a merge commit. With base checked out here and
   /// changes in the folder, it is merged beside them and the folder brought forward; [how] says
   /// what happens to my changes in the files the merge changes (see [MergeHow]).

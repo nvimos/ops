@@ -805,25 +805,32 @@ class LocalBackend implements RepoBackend {
   /// As the relay does: uncommitted changes to tracked files refuse the switch unless [how] says
   /// what to do with them; `stash` leaves them in a stash (put back only when the checkout
   /// fails), `force` throws them away.
-  Future<void> checkout(String branch, {CheckoutHow? how}) async {
+  Future<void> checkout(String branch, {CheckoutHow? how}) => _switch([branch], branch, how);
+
+  @override
+  Future<void> checkoutTracking(String remoteRef, String name, {CheckoutHow? how}) =>
+      _switch(['--track', '-b', name, remoteRef], name, how);
+
+  /// `git checkout <target>` behind the guard of [checkout]; [label] names the switch in a stash.
+  Future<void> _switch(List<String> target, String label, CheckoutHow? how) async {
     await repo.git.preflight('checkout', root);
     if (how == CheckoutHow.force) {
-      await _git(['checkout', '-q', '-f', branch]);
+      await _git(['checkout', '-q', '-f', ...target]);
       return;
     }
     final dirty = (await _git(['status', '--porcelain', '--untracked-files=no'])).stdout.trim().isNotEmpty;
     if (how == null) {
       if (dirty) throw GitException('nvimos: commit or discard your changes before switching branches');
-      await _git(['checkout', '-q', branch]);
+      await _git(['checkout', '-q', ...target]);
       return;
     }
     if (!dirty) {
-      await _git(['checkout', '-q', branch]);
+      await _git(['checkout', '-q', ...target]);
       return;
     }
-    await _git(['stash', 'push', '-q', '-m', 'nvimos: before switching to $branch']);
+    await _git(['stash', 'push', '-q', '-m', 'nvimos: before switching to $label']);
     try {
-      await _git(['checkout', '-q', branch]);
+      await _git(['checkout', '-q', ...target]);
     } on Object {
       await _git(['stash', 'pop', '-q'], ok: {0, 1});
       rethrow;

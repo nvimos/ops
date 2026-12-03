@@ -10,6 +10,7 @@ import 'session.dart';
 enum SettingsTab {
   opening('Opening', 'Editor, terminal, what a folder opens in, and how far the crawl looks.'),
   files('Files', 'Delete, confirm, and the PDF preview.'),
+  git('Git', 'What picking a remote branch does, and fetching remotes in History.'),
   window('Window', 'The wheel step, tooltip distance, and which modes are on the rail.');
 
   const SettingsTab(this.label, this.holds);
@@ -133,6 +134,49 @@ class SettingsState extends ChangeNotifier {
 
   void setConfirmDelete(bool value) {
     _prefs.setFlag(Settings.confirmDeleteFlag, value);
+    notifyListeners();
+  }
+
+  // Remotes --------------------------------------------------------------------------------------
+
+  /// The open repository's root, the key of "for this repository only"; null without one.
+  String? get _repo => session.repo?.root;
+
+  /// Picking a remote branch, as it applies to the open repository.
+  RemotePick get remotePick => session.remotePick;
+
+  /// Whether the open repository has its own pick.
+  bool get remotePickOwn => _hasOwn(Settings.remotePickKey);
+
+  void setRemotePick(RemotePick value) => _setScoped(Settings.remotePickKey, value.name);
+
+  void setRemotePickOwn(bool own) => _setOwn(Settings.remotePickKey, own, remotePick.name);
+
+  /// Fetch the remotes automatically in History, as it applies to the open repository.
+  bool get fetchRemotes => session.fetchRemotes;
+
+  bool get fetchRemotesOwn => _hasOwn(Settings.fetchRemotesKey);
+
+  void setFetchRemotes(bool value) => _setScoped(Settings.fetchRemotesKey, value);
+
+  void setFetchRemotesOwn(bool own) => _setOwn(Settings.fetchRemotesKey, own, fetchRemotes);
+
+  /// Without a repository there is no "this repository only".
+  bool get hasRepo => _repo != null;
+
+  bool _hasOwn(String key) => _repo != null && _prefs.hasRepoValue(key, _repo!);
+
+  /// A change goes to the repository's own value while it has one, else to the global value.
+  void _setScoped(String key, Object value) {
+    _hasOwn(key) ? _prefs.setRepoValue(key, _repo!, value) : _prefs.setGlobalValue(key, value);
+    notifyListeners();
+  }
+
+  /// Ticking the box gives the repository its own value (what applies now); unticking drops it.
+  void _setOwn(String key, bool own, Object current) {
+    final repo = _repo;
+    if (repo == null || own == _hasOwn(key)) return;
+    own ? _prefs.setRepoValue(key, repo, current) : _prefs.clearRepoValue(key, repo);
     notifyListeners();
   }
 

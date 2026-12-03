@@ -73,6 +73,18 @@ class Session extends ChangeNotifier {
   /// reports it as the head (or the checkout failed): the header shows it at once, with "…".
   final switchingTo = ValueNotifier<String?>(null);
 
+  /// The remote branch a detached checkout started in the app is at (`origin/fix-login`): the
+  /// header says `detached at <it>`. Set at the click, cleared when a branch is the head again.
+  /// Not a switch in flight, so it never waits on [switchDone].
+  final detachedAt = ValueNotifier<String?>(null);
+
+  /// What picking a remote branch does here: the repository's own choice, else the global one,
+  /// else Detach (Settings: Picking a remote branch).
+  RemotePick get remotePick => RemotePick.parse(_prefs.scopedText(Settings.remotePickKey, repo: repo?.root));
+
+  /// Fetch the remotes by itself while History is shown (Settings; on until turned off).
+  bool get fetchRemotes => _prefs.scopedFlag(Settings.fetchRemotesKey, repo: repo?.root, fallback: true);
+
   /// The checkout to [branch] is done: [switchingTo] clears once [repo] says [branch] is the head,
   /// which comes with the next repository refresh, or after [wait] at the latest.
   void switchDone(String branch, {Duration wait = const Duration(seconds: 15)}) {
@@ -412,6 +424,7 @@ class Session extends ChangeNotifier {
         notices.show(str(ev.data['message']), detail: str(ev.data['detail']), failure: false);
       case 'git':
         repo = RepoInfo(ev.data);
+        if (repo?.head != null) detachedAt.value = null;
         gitHint = ev.data;
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
@@ -510,6 +523,7 @@ class Session extends ChangeNotifier {
     historyChanged.dispose();
     notices.dispose();
     switchingTo.dispose();
+    detachedAt.dispose();
     diffPrefs.dispose();
     changedPaths.dispose();
     jobs.dispose();
