@@ -9,13 +9,13 @@ import 'dart:io';
 const runs = 3;
 
 void main() {
-  final dir = Directory('out/snappy-app');
+  final dir = _snappyAppDir();
   final files = dir.existsSync()
       ? (dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
           ..sort((a, b) => a.path.compareTo(b.path)))
       : <File>[];
   if (files.isEmpty) {
-    stderr.writeln('no run in out/snappy-app: make snappy-app first');
+    stderr.writeln('no run in ${dir.path}: make snappy-app first');
     exit(1);
   }
   final used = files.sublist(files.length > runs ? files.length - runs : 0);
@@ -44,4 +44,16 @@ void main() {
   for (final f in used) {
     stdout.writeln('    from ${f.path.replaceAll(r'\', '/')}');
   }
+}
+
+/// Same local dir as test_driver/integration_test.dart records into.
+Directory _snappyAppDir() {
+  final base = Platform.environment['APPDATA'] ??
+      Platform.environment['HOME'] ??
+      Platform.environment['USERPROFILE'];
+  if (base == null || base.isEmpty) {
+    stderr.writeln('snappy-baseline: no APPDATA/HOME to read from');
+    exit(1);
+  }
+  return Directory('$base/nvimos/snappy-app');
 }

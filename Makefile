@@ -124,11 +124,13 @@ snappy: ## responsiveness checks (Tasks, file modes)
 strict ?=
 
 # The profile app on Windows (a window opens for a few minutes): frame timings per view, recorded in
-# out/snappy-app and compared with test/fixtures/snappy_app_baseline.json; strict=1: drift fails too.
+# %APPDATA%/nvimos/snappy-app (local state, not git) and compared with
+# test/fixtures/snappy_app_baseline.json; strict=1: drift fails too.
 snappy-app: ## frame timings in the profile app (strict=1)
 	pwsh -NoProfile -File tool/snappy_app.ps1 -Flutter "$(flutter)" $(if $(strict),-Strict,)
 
-# The slowest of the last 3 snappy-app runs per key; commit the file by hand.
+# The slowest of the last 3 snappy-app runs per key (from %APPDATA%/nvimos/snappy-app); commit the
+# baseline fixture by hand.
 snappy-baseline: ## new snappy-app baseline
 	$(flutter_root)/bin/dart.bat run tool/snappy_baseline.dart
 

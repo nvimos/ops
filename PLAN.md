@@ -2094,6 +2094,15 @@ products and their vision, of how things work, with utmost humility and gratitud
   - `help.resize`: a window width change in Help to the frame at the new column layout
   - per action: count, p50, p95, max in ms
   - written to `%APPDATA%/nvimos/ui-timing.json` every minute and on quit: the last 30 sessions and totals
+- Performance run history stays in **local state**, not in the git repo (2026-12-03)
+  - `out/` is regenerable junk (builds, unpacked fixtures, logs): wipe anytime
+  - snappy-app run JSONs and `history.tsv` live under `%APPDATA%/nvimos/snappy-app/` (same tree as
+    ui-timing and prefs), not under the checkout
+  - ui-timing stays there too; do not commit session dumps or history TSVs into ops
+  - the checked-in `test/fixtures/snappy_app_baseline.json` is only the drift **bar** (taken on purpose
+    with `make snappy-baseline`, committed by hand) — not the trail of every run
+  - later: a separate results store (e.g. AWS) may hold long history across machines; until then,
+    local AppData only, and copy that folder if a machine move must keep the trail
 
 ## App icon
 
@@ -2153,6 +2162,8 @@ _not strictly normative_
     nested repositories, and a branch of 30 commits for Pull request (TASK-252)
   - the gate is what an interaction rebuilds (a cursor step redraws the rows it changes, not the
     list); the profile app holds each interaction to one frame (16.7 ms) against a baseline
+  - each `make snappy-app` run appends key p90s to `%APPDATA%/nvimos/snappy-app/history.tsv` (local
+    trail; not git); full run JSON beside it; baseline in the repo is the bar only
   - what is known to be over: Changes and Pull request still rebuild their file tree per step, and
     a stage in Changes and a move in Pull request take several frames in a profile build (the
     follow-up of TASK-251)

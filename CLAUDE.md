@@ -463,8 +463,10 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `make snappy-app` (2026-11-28): the profile app on Windows (`flutter drive --profile`,
     `integration_test/snappy_app_test.dart`, local mode, APPDATA in a temp folder), the engine's
     frame timings per `<view>/<interaction>`; a window opens for a few minutes
-  - it records every run in `out/snappy-app/<yyyy-mm-dd-HHMM>.json` and one line per key in
-    `out/snappy-app/history.tsv` (the trend), and compares with `test/fixtures/snappy_app_baseline.json`:
+  - it records every run under **local state** `%APPDATA%/nvimos/snappy-app/` (not the repo, not
+    `out/`): `<yyyy-mm-dd-HHMM>.json` plus one line per key in `history.tsv` (the trend). Same
+    home as `ui-timing.json`. A long-term remote results store may come later; do not commit run
+    logs. Compares with `test/fixtures/snappy_app_baseline.json` (the bar only, committed by hand):
     p90 build or raster over 16.7 ms fails, over 1.5x the baseline is drift (`strict=1` fails on it),
     judged only above 4 ms build / 8 ms raster (raster varied up to 2x between two runs with no
     code change, build within about 0.3 ms)

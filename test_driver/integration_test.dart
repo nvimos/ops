@@ -6,10 +6,10 @@ import 'package:integration_test/integration_test_driver.dart';
 /// The host side of `make snappy-app`: receives the frame timings of
 /// `integration_test/snappy_app_test.dart`, records the run and compares it with the baseline.
 ///
-/// Records (`out/` is git-ignored):
-/// - `out/snappy-app/<yyyy-mm-dd-HHMM>.json`: the whole run, the engine's summary per key
-/// - `out/snappy-app/history.tsv`: one line per key and run (date, commit, key, p90 build, p90
-///   raster, missed frames), the trend over runs
+/// Records (machine-local state, not the git repo — same home as ui-timing):
+/// - `%APPDATA%/nvimos/snappy-app/<yyyy-mm-dd-HHMM>.json`: the whole run, engine summary per key
+/// - `%APPDATA%/nvimos/snappy-app/history.tsv`: one line per key and run (date, commit, key,
+///   p90 build, p90 raster, missed frames), the trend over runs
 ///
 /// Checks, per `<view>/<interaction>` key, on the p90 frame build and raster times:
 /// - over [budget] (one 60 Hz frame) fails
@@ -17,6 +17,8 @@ import 'package:integration_test/integration_test_driver.dart';
 ///   few runs) and above the noise floor is drift: printed, and failing with `SNAPPY_STRICT=1`
 ///   (`make snappy-app strict=1`)
 /// - keys without a baseline are listed
+///
+/// A remote results store (e.g. AWS) may hold long history later; until then, local state only.
 Future<void> main() => integrationDriver(responseDataCallback: record);
 
 const budget = 16.7;
@@ -40,7 +42,7 @@ Future<void> record(Map<String, dynamic>? data) async {
       if (value is Map) key: _pick(value.cast<String, dynamic>()),
   };
 
-  final dir = Directory('out/snappy-app')..createSync(recursive: true);
+  final dir = _snappyAppDir()..createSync(recursive: true);
   File('${dir.path}/$stamp.json').writeAsStringSync(
     const JsonEncoder.withIndent(' ').convert({'date': now.toIso8601String(), 'commit': commit, 'keys': keys, 'raw': data}),
   );
@@ -75,8 +77,21 @@ Future<void> record(Map<String, dynamic>? data) async {
   for (final k in base.keys.where((k) => !keys.containsKey(k))) {
     stdout.writeln('gone ${k.padRight(width)}  in the baseline, not measured');
   }
-  stdout.writeln('recorded out/snappy-app/$stamp.json');
+  stdout.writeln('recorded ${dir.path}/$stamp.json');
   if (failed) exit(1);
+}
+
+/// `%APPDATA%/nvimos/snappy-app` (or `$HOME/…` off Windows). Not under the repo: wipeable `out/`
+/// is for regenerable junk; perf trails stay in local state (see PLAN.md Performance).
+Directory _snappyAppDir() {
+  final base = Platform.environment['APPDATA'] ??
+      Platform.environment['HOME'] ??
+      Platform.environment['USERPROFILE'];
+  if (base == null || base.isEmpty) {
+    stderr.writeln('snappy-app: no APPDATA/HOME to record under');
+    exit(1);
+  }
+  return Directory('$base/nvimos/snappy-app');
 }
 
 bool _drifted(double now, num? was, double floor) => was != null && now > floor && now > was * drift;
