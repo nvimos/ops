@@ -6,6 +6,15 @@ import '../timing/ui_timing.dart';
 import 'models.dart';
 import 'repo_backend.dart';
 
+/// The relay is older than the call (`remote_branches`, `fetch_start`, `fast_forward`): the UI shows
+/// no remote sections and turns auto-fetch off.
+class RelayLacks implements Exception {
+  RelayLacks(this.fn);
+  final String fn;
+  @override
+  String toString() => 'the relay has no nvimos.git.$fn; update it';
+}
+
 /// The backend plugin, relay (`~/es/nvimos-poc-backend`), over one RPC connection. It is both the
 /// [RepoBackend] and the [EditorSession]: the editor is the Neovim the plugin runs in.
 class NvimBackend implements RepoBackend, EditorSession {
@@ -155,13 +164,44 @@ class NvimBackend implements RepoBackend, EditorSession {
   Future<Branches> branches() async => Branches(asMap(await _git('branches')));
   @override
   Future<List<String>> tags() async => asList(await _git('tags')).map(str).toList();
-  // ops-remote-branches, TASK-257 (relay side): not wired yet.
+  /// A relay older than the call answers a Lua error ("a nil value"); that becomes [RelayLacks].
+  Future<Object?> _newGit(String fn, [List<Object?> args = const []]) async {
+    try {
+      return await _git(fn, args);
+    } on NvimError catch (e) {
+      if (e.message.contains('a nil value') && e.message.contains(fn)) throw RelayLacks(fn);
+      rethrow;
+    }
+  }
+
   @override
-  Future<RemoteBranches> remoteBranches() => throw UnimplementedError('remoteBranches');
+  Future<RemoteBranches> remoteBranches() async => RemoteBranches(asMap(await _newGit('remote_branches')));
+
+  /// How often a running fetch is asked whether it is done.
+  Duration fetchPoll = const Duration(milliseconds: 150);
+
+  /// The relay runs the fetch processes without blocking Neovim (`fetch_start`), and Ops asks
+  /// `fetch_poll` until it is done: an RPC cannot be answered later from Lua.
   @override
-  Future<FetchResult> fetch({String? remote}) => throw UnimplementedError('fetch');
+  Future<FetchResult> fetch({String? remote}) async {
+    final id = await _newGit('fetch_start', [remote]);
+    while (true) {
+      final r = asMap(await _git('fetch_poll', [id]));
+      if (r['done'] == true) {
+        final res = FetchResult(r);
+        final total = intOr(r['total'], 1);
+        if (res.failed.isNotEmpty && res.failed.length >= total) {
+          throw StateError(res.failed.entries.map((e) => '${e.key}: ${e.value}').join('\n'));
+        }
+        return res;
+      }
+      await Future<void>.delayed(fetchPoll);
+    }
+  }
+
   @override
-  Future<void> fastForward(String branch, {CheckoutHow? how}) => throw UnimplementedError('fastForward');
+  Future<void> fastForward(String branch, {CheckoutHow? how}) =>
+      _newGit('fast_forward', [branch, if (how != null) how.name]);
   @override
   Future<List<Commit>> log(String base, String head) async =>
       asList(await _git('log', [base, head])).map((e) => Commit(asMap(e))).toList();
