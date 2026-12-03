@@ -27,6 +27,90 @@ class PrState extends ChangeNotifier {
   final Session session;
   Branches? branches;
   String? base, head;
+
+  /// Whether base / head is a remote branch (`origin/main`) and not a local one: the names alone
+  /// can't say, a local branch may be called `origin/x`. Merge and rebase need both local.
+  bool baseRemote = false, headRemote = false;
+
+  /// The remotes' branches and each local branch's track, read with every refresh (the backend
+  /// caches it; ops-remote-branches). Empty without remotes, or on a backend that lacks the call.
+  RemoteBranches remotes = RemoteBranches.none();
+
+  /// The ref git gets for [name]: `refs/remotes/<name>`, `refs/heads/<name>` for a local branch, and
+  /// anything else (a tag, a sha, `HEAD~2`) as typed.
+  String refOf(String name, {required bool remote}) {
+    if (remote) return 'refs/remotes/$name';
+    if (!branchNames.contains(name)) return name;
+    // git shortens a local `origin/x` that a remote branch shares its name with to `heads/origin/x`
+    return name.startsWith('heads/') ? 'refs/$name' : 'refs/heads/$name';
+  }
+
+  String? get baseRef => base == null ? null : refOf(base!, remote: baseRemote);
+  String? get headRef => head == null ? null : refOf(head!, remote: headRemote);
+
+  /// Whether [name] picked without saying which kind is a remote branch: not a local one, and listed
+  /// under a remote.
+  bool _looksRemote(String name) => !branchNames.contains(name) && remotes.branches.any((b) => b.full == name);
+
+  /// Both sides are local branches (or revisions): the only case Merge and Rebase run in.
+  bool get bothLocal => !baseRemote && !headRemote;
+
+  /// Why Merge and Rebase are dimmed, naming the side that blocks; null when they may run.
+  String? get integrateBlock {
+    if (bothLocal) return null;
+    String side(String label, String? name) => '$label $name is a remote branch';
+    final why = [
+      if (headRemote) side('head', head),
+      if (baseRemote) side('base', base),
+    ].join(' and ');
+    return "$why: Ops doesn't update it";
+  }
+
+  // Fast-forward bar ---------------------------------------------------------------------------------
+
+  /// The upstream sha a bar was closed at, per local branch: it returns when the upstream moves.
+  final Map<String, String> _closedAt = {};
+  final Set<String> _forwarding = {};
+
+  /// The local sides behind their upstream with nothing of their own, bar closed or not.
+  List<FastForwardOffer> get fastForwards => [
+    for (final (name, remote) in [(base, baseRemote), (head, headRemote)])
+      if (name != null && !remote && !_forwarding.contains(name))
+        if (_offerFor(name) case final o? when _closedAt[name] != o.upstreamSha) o,
+  ];
+
+  FastForwardOffer? _offerFor(String branch) {
+    final track = remotes.track[branch], upstream = remotes.upstream[branch];
+    if (track == null || upstream == null || !track.canFastForward) return null;
+    final sha = remotes.branches.where((b) => b.full == upstream).firstOrNull?.sha ?? '';
+    return FastForwardOffer(branch, upstream, track.behind, sha);
+  }
+
+  /// The bar's close button: gone until the upstream moves.
+  void closeFastForward(FastForwardOffer o) {
+    _closedAt[o.branch] = o.upstreamSha;
+    notifyListeners();
+  }
+
+  /// Move [branch] to its upstream. The bar goes at once; a failure brings it back. Returns the
+  /// error text, or null. [how] is for uncommitted changes when [branch] is checked out (null: the
+  /// backend refuses with a message).
+  Future<String?> fastForward(String branch, {CheckoutHow? how}) async {
+    _forwarding.add(branch);
+    notifyListeners();
+    final err = await session.run((b) => b.fastForward(branch, how: how));
+    _forwarding.remove(branch);
+    await refresh();
+    return err;
+  }
+
+  static Future<RemoteBranches> _remotesOf(RepoBackend b) async {
+    try {
+      return await b.remoteBranches();
+    } catch (_) {
+      return RemoteBranches.none(); // RelayLacks, or a backend without the call
+    }
+  }
   List<Commit> commits = [];
   PrDiff? diff;
   String? selected; // path of the selected file
@@ -148,6 +232,8 @@ class PrState extends ChangeNotifier {
     if (root != _root) {
       _root = root;
       base = head = selected = null;
+      baseRemote = headRemote = false;
+      _closedAt.clear();
       narrowed = null;
       collapsedDirs = {};
     }
@@ -157,6 +243,9 @@ class PrState extends ChangeNotifier {
       final br = await b.branches();
       if (gen != _gen) return;
       branches = br;
+      final rb = await _remotesOf(b);
+      if (gen != _gen) return;
+      remotes = rb;
       if (showTags) {
         final found = await _tagsOf(b);
         if (gen != _gen) return;
@@ -177,15 +266,15 @@ class PrState extends ChangeNotifier {
       if (base != null && head != null && base != head) {
         final n = narrowed;
         final results = await Future.wait([
-          b.log(base!, head!),
-          n == null ? b.diff(base!, head!) : b.diff('${n.sha}~1', n.sha),
+          b.log(baseRef!, headRef!),
+          n == null ? b.diff(baseRef!, headRef!) : b.diff('${n.sha}~1', n.sha),
         ]);
         if (gen != _gen) return;
         commits = results[0] as List<Commit>;
         diff = results[1] as PrDiff;
         if (n != null && !commits.any((c) => c.sha == n.sha)) {
           narrowed = null;
-          diff = await b.diff(base!, head!);
+          diff = await b.diff(baseRef!, headRef!);
           if (gen != _gen) return;
         }
       } else {
@@ -193,12 +282,12 @@ class PrState extends ChangeNotifier {
         diff = null;
         narrowed = null;
       }
-      merged = base == null ? const {} : await _mergedInto(b, base!);
+      merged = base == null ? const {} : await _mergedInto(b, baseRef!);
       if (gen != _gen) return;
       // The files that would conflict if head were merged into base (read only; a failure is shown
-      // in the group, the lists stay).
+      // in the group, the lists stay). Only for two local branches: nothing is merged otherwise.
       conflictError = null;
-      conflictFiles = base != null && head != null && base != head && narrowed == null
+      conflictFiles = base != null && head != null && base != head && narrowed == null && bothLocal
           ? await _conflictsIfMerged(b, base!, head!)
           : const [];
       if (gen != _gen) return;
@@ -217,18 +306,27 @@ class PrState extends ChangeNotifier {
     }
   }
 
-  void pick({String? base, String? head}) {
-    if (base != null) this.base = base.trim();
-    if (head != null) this.head = head.trim();
+  /// Pick a side. [baseRemote] / [headRemote] say a remote branch was meant; left out, a name that is
+  /// no local branch but is listed under a remote counts as remote.
+  void pick({String? base, String? head, bool? baseRemote, bool? headRemote}) {
+    if (base != null) {
+      this.base = base.trim();
+      this.baseRemote = baseRemote ?? _looksRemote(this.base!);
+    }
+    if (head != null) {
+      this.head = head.trim();
+      this.headRemote = headRemote ?? _looksRemote(this.head!);
+    }
     selected = null;
     narrowed = null;
     refresh();
   }
 
-  void swap() => pick(base: head, head: base);
+  void swap() => pick(base: head, head: base, baseRemote: headRemote, headRemote: baseRemote);
 
-  /// Whether there is something to merge: both sides are picked and they differ.
-  bool get canMerge => base != null && head != null && base != head && (diff?.files.isNotEmpty ?? false);
+  /// Whether there is something to merge: both sides are picked, local, and they differ.
+  bool get canMerge =>
+      bothLocal && base != null && head != null && base != head && (diff?.files.isNotEmpty ?? false);
 
   /// The merges with conflicts; the conflict layout shows the open one.
   ConflictController get conflicts => session.conflicts;
@@ -261,7 +359,7 @@ class PrState extends ChangeNotifier {
   }
 
   /// Whether head can be put on top of base: both sides are picked and they differ.
-  bool get canRebase => base != null && head != null && base != head;
+  bool get canRebase => bothLocal && base != null && head != null && base != head;
 
   /// Rebase head onto base (the backend checks head out when it is not the current branch).
   /// [error] is the error text or null; [upToDate] says head already had all of base.
@@ -274,8 +372,8 @@ class PrState extends ChangeNotifier {
     return (error: err, upToDate: result == RepoBackend.upToDate);
   }
 
-  void pickBase(String rev) => pick(base: rev);
-  void pickHead(String rev) => pick(head: rev);
+  void pickBase(String rev, {bool? remote}) => pick(base: rev, baseRemote: remote);
+  void pickHead(String rev, {bool? remote}) => pick(head: rev, headRemote: remote);
   void showAllCommits() => narrow(null);
   void makeFilesDominant() => _lists(() => lists.toggleDominant(0));
   void makeCommitsDominant() => _lists(() => lists.toggleDominant(1));
@@ -482,9 +580,9 @@ class PrState extends ChangeNotifier {
     final f = selectedFile;
     if (f == null || head == null || !session.hasEditor) return Future.value(null);
     final n = narrowed;
-    final rev = isOld ? (n == null ? diff!.mergeBase : '${n.sha}~1') : (n?.sha ?? head!);
+    final rev = isOld ? (n == null ? diff!.mergeBase : '${n.sha}~1') : (n?.sha ?? headRef!);
     final path = isOld ? f.oldPath : f.path;
-    final live = !isOld && n == null && session.repo?.head == head;
+    final live = !isOld && n == null && !headRemote && session.repo?.head == head;
     return session.runEditor((e) => live ? e.open(path, line) : e.show(rev, path, line));
   }
 
@@ -573,6 +671,15 @@ class PrState extends ChangeNotifier {
     selectBottomOfFiles.dispose();
     super.dispose();
   }
+}
+
+/// A local side that can be fast-forwarded: [branch] is [behind] commits behind [upstream] and has
+/// none of its own. [upstreamSha] is the upstream's tip, to know when a closed bar must return.
+class FastForwardOffer {
+  const FastForwardOffer(this.branch, this.upstream, this.behind, this.upstreamSha);
+
+  final String branch, upstream, upstreamSha;
+  final int behind;
 }
 
 /// Paths in the order the file tree shows them: folders sorted, files sorted inside them.

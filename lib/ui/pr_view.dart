@@ -13,6 +13,7 @@ import 'conflict_view.dart';
 import 'dates.dart';
 import 'diff_view.dart';
 import 'error_view.dart';
+import 'fast_forward_bar.dart';
 import 'file_tree.dart';
 import 'list_pair_view.dart';
 import 'mark_chip.dart';
@@ -102,6 +103,10 @@ class _PrViewState extends State<PrView> {
     if (mounted) showActionError(context, err);
   }
 
+  /// The bar's button: the checked-out branch refuses while uncommitted changes are in the way (the
+  /// backend's guard); another branch just moves.
+  Future<void> _fastForward(FastForwardOffer o) async => _report(await _pr.fastForward(o.branch));
+
   Future<void> _jump(int line, bool isOld) async => _report(await _pr.openInNeovim(line, isOld: isOld));
 
   @override
@@ -121,6 +126,15 @@ class _PrViewState extends State<PrView> {
               showTags: _pr.showTags,
               onTags: _pr.toggleTags,
             ),
+            for (final o in _pr.fastForwards)
+              FastForwardBar(
+                key: ValueKey('ff-${o.branch}'),
+                branch: o.branch,
+                upstream: o.upstream,
+                behind: o.behind,
+                onFastForward: () => _fastForward(o),
+                onClose: () => _pr.closeFastForward(o),
+              ),
             MarksHeader(links: _links),
             Expanded(child: _columns(t)),
           ],
@@ -279,13 +293,13 @@ class ActionsLine extends StatelessWidget {
           ),
         ),
       ),
-      Tooltip(
-        message: 'Merge head into base: a merge commit on base, local only',
+      Tip(
+        pr.integrateBlock ?? 'Merge head into base: a merge commit on base, local only',
         child: SmallButton('merge', icon: Icons.merge, onPressed: pr.canMerge ? () => mergeBranches(context, pr) : null),
       ),
       const SizedBox(width: 8),
-      Tooltip(
-        message: 'Rebase head onto base: head\'s commits replayed on top of base, local only',
+      Tip(
+        pr.integrateBlock ?? 'Rebase head onto base: head\'s commits replayed on top of base, local only',
         child: SmallButton('rebase', icon: Icons.low_priority, onPressed: pr.canRebase ? () => rebaseBranch(context, pr) : null),
       ),
     ],
@@ -343,6 +357,8 @@ class PrPickers extends StatelessWidget {
           focus: pr.baseFocus,
           next: pr.headFocus,
           onPick: pr.pickBase,
+          onPickAt: (rev, remote) => pr.pickBase(rev, remote: remote),
+          valueRemote: pr.baseRemote,
           loadRemotes: remoteLoaderOf(pr.session),
           fetchRemotes: remoteFetcherOf(pr.session),
         ),
@@ -355,6 +371,8 @@ class PrPickers extends StatelessWidget {
           tags: pr.tags.toSet(),
           focus: pr.headFocus,
           onPick: pr.pickHead,
+          onPickAt: (rev, remote) => pr.pickHead(rev, remote: remote),
+          valueRemote: pr.headRemote,
           openList: pr.openHead,
           loadRemotes: remoteLoaderOf(pr.session),
           fetchRemotes: remoteFetcherOf(pr.session),
