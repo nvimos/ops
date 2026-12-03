@@ -9,7 +9,9 @@ import 'connect.dart';
 import 'error_view.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'path_cells.dart';
+import 'reveal.dart' show builtRowExtent;
 import 'search_field_scope.dart';
 import 'text_width.dart';
 import 'theme.dart';
@@ -55,6 +57,11 @@ class DirsViewState extends State<DirsView> {
 
   ReposState get st => widget.state;
 
+  final _scroll = ScrollController();
+
+  /// Page Up / Page Down (TASK-254): the list a page less one row, the cursor as many rows.
+  void _page(int dir) => st.move(dir * pageList(_scroll, dir, builtRowExtent(_scroll) ?? 32));
+
   void _toRail() => widget.onRail?.call();
 
   /// Tab from the rail: the filter; Shift+Tab from the rail: the list. On the start screen: its
@@ -88,6 +95,7 @@ class DirsViewState extends State<DirsView> {
   void dispose() {
     _keys.dispose();
     _auto?.cancel();
+    _scroll.dispose();
     focus.dispose();
     _filterFocus.dispose();
     _filter.dispose();
@@ -191,6 +199,7 @@ class DirsViewState extends State<DirsView> {
       LogicalKeyboardKey.keyD when hw.isControlPressed => () => st.move(10),
       LogicalKeyboardKey.keyU when hw.isControlPressed => () => st.move(-10),
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
+      _ when pageKey(e) != null => () => _page(pageKey(e)!),
       LogicalKeyboardKey.enter => _pickCursor,
       _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _toRail,
@@ -281,6 +290,7 @@ class DirsViewState extends State<DirsView> {
     if (st.entries.isEmpty) return Empty(st.loading || st.browser.scanning ? 'Looking for repositories…' : 'No repositories found.');
     if (st.shown.isEmpty) return const Empty('No directory matches.');
     return _RepoList(
+      controller: _scroll,
       entries: st.shownEntries,
       cursor: st.cursor,
       active: st.active,
@@ -542,8 +552,16 @@ class _DrivesState extends State<_Drives> {
 }
 
 class _RepoList extends StatelessWidget {
-  const _RepoList({required this.entries, required this.cursor, required this.active, required this.onTap, required this.onMenu});
+  const _RepoList({
+    required this.controller,
+    required this.entries,
+    required this.cursor,
+    required this.active,
+    required this.onTap,
+    required this.onMenu,
+  });
 
+  final ScrollController controller;
   final List<RepoEntry> entries;
   final int cursor;
   final String? active;
@@ -556,6 +574,7 @@ class _RepoList extends StatelessWidget {
   Widget build(BuildContext context) {
     final a = active?.toLowerCase();
     return ListView.builder(
+      controller: controller,
       itemCount: entries.length,
       itemBuilder: (context, i) => DirRow(
         entry: entries[i],

@@ -20,6 +20,7 @@ import 'list_pair_view.dart';
 import 'mark_chip.dart';
 import 'merge_dialogs.dart';
 import 'resizable_pane.dart';
+import 'page_step.dart';
 import 'reveal.dart';
 import 'tasks/review_panel.dart';
 import 'theme.dart';
@@ -463,6 +464,7 @@ class _Files extends StatelessWidget {
     onStep: pr.stepFile,
     wheelStep: pr.session.wheelStep,
     selectBottom: pr.selectBottomOfFiles,
+    pager: pr.filesPager,
   );
 }
 
@@ -539,9 +541,32 @@ class _CommitListState extends State<_CommitList> {
   int _cursor = 0;
 
   @override
+  void initState() {
+    super.initState();
+    widget.pr.commitsPager.attach(_page);
+  }
+
+  @override
+  void didUpdateWidget(_CommitList old) {
+    super.didUpdateWidget(old);
+    if (widget.pr != old.pr) {
+      old.pr.commitsPager.detach(_page);
+      widget.pr.commitsPager.attach(_page);
+    }
+  }
+
+  @override
   void dispose() {
+    widget.pr.commitsPager.detach(_page);
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// Page Up / Page Down: a page less one commit, the cursor the same number of rows (TASK-254).
+  void _page(int dir) {
+    if (!mounted) return;
+    final n = pageList(_scroll, dir, builtRowExtent(_scroll) ?? 24);
+    widget.pr.stepCommit(dir * n);
   }
 
   @override

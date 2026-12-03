@@ -21,6 +21,7 @@ import 'key_sequence.dart';
 import 'log_view.dart';
 import 'settings_view.dart';
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'help_view.dart';
 import 'debug_bar.dart';
 import 'history_view.dart';
@@ -591,10 +592,12 @@ class _ShellState extends State<Shell> {
   bool _prKey(KeyEvent e) {
     final pr = _pr;
     if (pr == null) return false;
+    final page = pageKey(e);
     final action = switch (e.logicalKey) {
       LogicalKeyboardKey.escape when pr.narrowed != null => pr.showAllCommits,
       LogicalKeyboardKey.enter => pr.enter,
       LogicalKeyboardKey.tab => _prTab,
+      _ when page != null => () => pr.page(page),
       _ => null,
     };
     if (action != null) return _run(action);
@@ -704,7 +707,8 @@ class _ShellState extends State<Shell> {
           autofocus: true,
           onKeyEvent: _onKey,
           child: Scaffold(
-            body: _railAndModes(s.conn == Conn.connected),
+            // Page Up / Page Down in a pane Flutter scrolls (Help, the preview): a view less one line.
+            body: Actions(actions: _pageActions, child: _railAndModes(s.conn == Conn.connected)),
             // The bars are the Scaffold's bottom bar, so a message slides in above them, not over them.
             bottomNavigationBar: Column(
               mainAxisSize: MainAxisSize.min,
@@ -727,6 +731,8 @@ class _ShellState extends State<Shell> {
       ),
     );
   }
+
+  static final Map<Type, Action<Intent>> _pageActions = {ScrollIntent: PageStepScrollAction()};
 
   /// The start screen gave way to the modes, and its focus went with it: the shown mode takes the
   /// keyboard (Repos on its list, so Esc leads straight back).

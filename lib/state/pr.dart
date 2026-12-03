@@ -5,6 +5,7 @@ import '../backend/models.dart';
 import '../timing/ui_timing.dart';
 import 'list_pair.dart';
 import 'merge_conflict.dart';
+import 'page_stepper.dart';
 import 'picker_focus.dart';
 import 'session.dart';
 
@@ -422,6 +423,22 @@ class PrState extends ChangeNotifier {
   /// Bumps when the keyboard comes up into FILES CHANGED from COMMITS: the file tree selects the
   /// lowest visible file then.
   final selectBottomOfFiles = ValueNotifier<int>(0);
+
+  /// Page Up / Page Down of FILES CHANGED and COMMITS, done by their lists (TASK-254).
+  final filesPager = PageStepper(), commitsPager = PageStepper();
+
+  /// Page Up / Page Down ([dir] -1 / 1): the active list a page less one row, its cursor with it;
+  /// the diff a view less one line.
+  void page(int dir) {
+    switch (pane) {
+      case PrPane.files:
+        filesPager.page(dir);
+      case PrPane.commits:
+        commitsPager.page(dir);
+      case PrPane.diff:
+        diffScroll.page(dir);
+    }
+  }
 
   /// Make [p] the active pane when it can be reached (it is not folded or empty).
   FocusNode? _enter(PrPane p) {

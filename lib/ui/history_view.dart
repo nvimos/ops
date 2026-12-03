@@ -13,6 +13,7 @@ import 'history/history_header.dart';
 import 'history/history_split.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'reveal.dart';
 import 'theme.dart';
 import 'view_bar.dart';
@@ -114,10 +115,27 @@ class HistoryViewState extends State<HistoryView> {
     if (sha != null) Clipboard.setData(ClipboardData(text: sha));
   }
 
+  /// A diff line, for scrolling the diff by lines and by pages.
+  static const _diffLine = 18.0;
+
   void _scrollDiff(int lines) {
     if (!_diffScroll.hasClients) return;
     final p = _diffScroll.position;
-    _diffScroll.jumpTo((p.pixels + lines * 18.0).clamp(p.minScrollExtent, p.maxScrollExtent));
+    _diffScroll.jumpTo((p.pixels + lines * _diffLine).clamp(p.minScrollExtent, p.maxScrollExtent));
+  }
+
+  /// Page Up / Page Down (TASK-254): the graph a page less one row with the selection, the diff a
+  /// view less one line. The files of a commit have none (false: Flutter's own scroll takes it).
+  bool _page(int dir) {
+    switch (st.pane.value) {
+      case HistoryPane.list:
+        _move(dir * pageList(_listScroll, dir, graphRowHeight));
+      case HistoryPane.diff:
+        pagePane(_diffScroll, dir, _diffLine);
+      case HistoryPane.files:
+        return false;
+    }
+    return true;
   }
 
   void _tap(int row) {
@@ -171,6 +189,8 @@ class HistoryViewState extends State<HistoryView> {
       st.movePane(1);
       return KeyEventResult.handled;
     }
+    final page = _keys.pending ? null : pageKey(e);
+    if (page != null) return _page(page) ? KeyEventResult.handled : KeyEventResult.ignored;
     final nav = _keys.pending ? null : navKey(e);
     if (nav == null) return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (nav.vertical) {

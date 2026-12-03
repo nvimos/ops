@@ -1,6 +1,9 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/log_state.dart';
+import 'page_step.dart';
+import 'reveal.dart' show builtRowExtent;
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -19,11 +22,27 @@ class LogView extends StatefulWidget {
 class LogViewState extends State<LogView> {
   final Set<int> _open = {};
   int _cursor = 0;
+  final _scroll = ScrollController();
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// Page Up / Page Down (TASK-254): the list a view less one row, so the last row seen stays.
+  KeyEventResult _onKey(FocusNode node, KeyEvent e) {
+    final page = e is KeyUpEvent ? null : pageKey(e);
+    if (page == null) return KeyEventResult.ignored;
+    pagePane(_scroll, page, builtRowExtent(_scroll) ?? 24);
+    return KeyEventResult.handled;
+  }
 
   @override
   Widget build(BuildContext context) {
     return Focus(
       focusNode: widget.focusNode,
+      onKeyEvent: _onKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -38,6 +57,7 @@ class LogViewState extends State<LogView> {
                 }
                 _cursor = _cursor.clamp(0, entries.length - 1);
                 return ListView.builder(
+                  controller: _scroll,
                   itemCount: entries.length,
                   itemBuilder: (context, i) => _row(entries[i], i),
                 );

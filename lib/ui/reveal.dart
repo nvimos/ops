@@ -86,6 +86,17 @@ void revealIndex(ScrollController controller, GlobalKey key, int index) {
   WidgetsBinding.instance.ensureVisualUpdate();
 }
 
+/// The average height of the rows of the lazily built list [controller] scrolls that are built now,
+/// or null before it is laid out. Lists whose rows differ (folders and files) step by it.
+double? builtRowExtent(ScrollController controller) {
+  final list = _sliverList(controller);
+  final first = list?.firstChild, last = list?.lastChild;
+  if (list == null || first == null || last == null) return null;
+  final n = list.indexOf(last) - list.indexOf(first) + 1;
+  final span = (list.childScrollOffset(last) ?? 0) + last.size.height - (list.childScrollOffset(first) ?? 0);
+  return n > 0 && span > 0 ? span / n : null;
+}
+
 /// The index of the last row that is completely inside the visible part of the list, or null when
 /// the list is not built yet.
 int? lastFullyVisibleIndex(ScrollController controller) {

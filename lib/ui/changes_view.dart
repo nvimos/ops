@@ -17,6 +17,7 @@ import 'error_view.dart';
 import 'file_tree.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'pr_view.dart' show RevPicker;
 import 'list_pair_view.dart';
 import 'resizable_pane.dart';
@@ -307,8 +308,10 @@ class ChangesViewState extends State<ChangesView> {
       return KeyEventResult.ignored;
     }
     if (_branchFocus.hasFocus) return _branchKey(e, hw);
+    final page = pageKey(e);
     final action = switch (e.logicalKey) {
       LogicalKeyboardKey.tab => () => _tab(delta: hw.isShiftPressed ? -1 : 1),
+      _ when page != null => () => st.page(page),
       _ => null,
     };
     if (action != null) {
@@ -394,8 +397,8 @@ class ChangesViewState extends State<ChangesView> {
               onSelect: (path) => st.pick(path, staged: false),
             ),
       sections: [
-        FileSectionData('STAGED', st.staged, staged: true, collapsedDirs: st.collapsedDirs[0], active: st.pane == ChangesPane.staged, selectBottom: st.selectBottom[0]),
-        FileSectionData('CHANGES', st.unstaged, staged: false, collapsedDirs: st.collapsedDirs[1], active: st.pane == ChangesPane.unstaged, selectBottom: st.selectBottom[1]),
+        FileSectionData('STAGED', st.staged, staged: true, collapsedDirs: st.collapsedDirs[0], active: st.pane == ChangesPane.staged, selectBottom: st.selectBottom[0], pager: st.pagers[0]),
+        FileSectionData('CHANGES', st.unstaged, staged: false, collapsedDirs: st.collapsedDirs[1], active: st.pane == ChangesPane.unstaged, selectBottom: st.selectBottom[1], pager: st.pagers[1]),
       ],
       pair: st.lists,
       clean: st.status != null && st.status!.files.isEmpty,
@@ -472,10 +475,14 @@ class FileSectionData {
     this.collapsedDirs = const {},
     this.active = false,
     this.selectBottom,
+    this.pager,
   });
 
   final String title;
   final List<StatusFile> files;
+
+  /// Page Up / Page Down on this list (see [FileTree.pager]).
+  final PageStepper? pager;
   final bool staged;
   final Set<String> collapsedDirs;
 
@@ -724,6 +731,7 @@ class FileSection extends StatelessWidget {
         ? null
         : (dir) => StageCheckbox(staged: data.staged, what: 'folder', onTap: () => onMoveDir!(dir)),
     selectBottom: data.selectBottom,
+    pager: data.pager,
   );
 }
 
