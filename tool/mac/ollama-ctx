@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Context variants of Ollama models: the same weights (no download, no extra disk) with num_ctx set,
+# named <model>-<n>k, e.g. gemma4:12b-32k. Ollama's default context is 4k, too small for OpenCode.
+#
+#   ollama-ctx                       every installed base model: 32k 64k 128k
+#   ollama-ctx gemma4:e4b            one model: 32k 64k 128k
+#   ollama-ctx gemma4:e4b 32 64      one model, these sizes (in k)
+#
+# Non-interactive; prints one line per variant it made, nothing for one that exists.
+set -euo pipefail
+export PATH=/opt/homebrew/bin:/usr/local/bin:$PATH
+
+sizes=(32 64 128)
+if [ $# -gt 0 ]; then
+  models=("$1"); shift
+  [ $# -gt 0 ] && sizes=("$@")
+else
+  # base models only: not a variant made here (a name ending in -<n>k)
+  models=($(ollama list </dev/null | awk 'NR > 1 { print $1 }' | grep -v -E -- '-[0-9]+k$'))
+fi
+
+have=$(ollama list </dev/null | awk 'NR > 1 { print $1 }')
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+for m in "${models[@]}"; do
+  for k in "${sizes[@]}"; do
+    name="$m-${k}k"
+    grep -qx -- "$name" <<<"$have" && continue
+    printf 'FROM %s\nPARAMETER num_ctx %d\n' "$m" $((k * 1024)) > "$tmp"
+    ollama create "$name" -f "$tmp" </dev/null >/dev/null 2>&1 || { echo "  failed $name" >&2; continue; }
+    echo "created $name"
+  done
+done

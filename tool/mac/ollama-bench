@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+"""Rough token speed of every installed Ollama model. Not a benchmark: a feel for it.
+
+Each model gets the same prompt; generation stops after --seconds (default 15) or --tokens
+(default 300), whichever comes first. Load time is shown apart and not counted in the speed.
+Non-interactive: reads no input, so `ssh m1 ~/.local/bin/ollama-bench` just runs.
+
+  ollama-bench                    all models: the context variants (ollama-ctx), else the generic one
+  ollama-bench qwen3.5:9b         only these
+  ollama-bench --seconds 10 --tokens 200
+"""
+import argparse, json, sys, time, urllib.request
+
+HOST = "http://127.0.0.1:11434"
+PROMPT = "Explain in plain words how a git rebase differs from a merge, with a short example."
+
+
+def show(name):
+    req = urllib.request.Request(HOST + "/api/show", json.dumps({"model": name}).encode(),
+                                 {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)
+
+
+def weights(s):
+    """What identifies a model's weights: its details and metadata (architecture, size, quantization).
+    A variant made with `ollama create` (another num_ctx) shares them; the modelfile's FROM line only
+    names the model itself, so it can't tell."""
+    return json.dumps([s.get("details"), s.get("model_info")], sort_keys=True)
+
+
+def num_ctx(s):
+    """The context a model sets itself (PARAMETER num_ctx), or None for Ollama's default."""
+    for line in (s.get("parameters") or "").splitlines():
+        parts = line.split()
+        if len(parts) == 2 and parts[0] == "num_ctx":
+            return int(parts[1])
+    return None
+
+
+def models():
+    """Installed models to run: per weights, the variants with a context of their own (gemma4:12b-32k,
+    -64k, ...), smallest first; the generic model only when it has no such variant."""
+    with urllib.request.urlopen(HOST + "/api/tags", timeout=10) as r:
+        names = [m["name"] for m in json.load(r)["models"]]
+    groups = {}
+    for n in names:
+        s = show(n)
+        groups.setdefault(weights(s), []).append((num_ctx(s), n))
+    picked = []
+    for members in groups.values():
+        sized = sorted(m for m in members if m[0])
+        picked += sized or sorted(members, key=lambda m: (len(m[1]), m[1]))[:1]
+    return sorted(picked, key=lambda m: (m[1].rsplit("-", 1)[0] if m[0] else m[1], m[0] or 0))
+
+
+def run(model, seconds, tokens):
+    body = json.dumps({
+        "model": model, "prompt": PROMPT, "stream": True, "think": False,
+        "keep_alive": 0,  # unload afterwards, so the next model has the memory
+        "options": {"num_predict": tokens},
+    }).encode()
+    req = urllib.request.Request(HOST + "/api/generate", body, {"Content-Type": "application/json"})
+    start = time.monotonic()
+    first = None
+    count = 0
+    final = None
+    with urllib.request.urlopen(req, timeout=seconds + 120) as r:
+        for line in r:
+            chunk = json.loads(line)
+            if chunk.get("error"):
+                raise RuntimeError(chunk["error"])
+            if chunk.get("response"):
+                if first is None:
+                    first = time.monotonic()
+                count += 1
+            if chunk.get("done"):
+                final = chunk
+                break
+            if first is not None and time.monotonic() - first >= seconds:
+                break
+    end = time.monotonic()
+    if final and final.get("eval_duration"):
+        gen = final["eval_count"] / (final["eval_duration"] / 1e9)
+        count = final["eval_count"]
+    else:
+        gen = count / (end - first) if first and end > first else 0.0
+    ttft = (first - start) if first else end - start
+    prompt = None
+    if final and final.get("prompt_eval_duration"):
+        prompt = final["prompt_eval_count"] / (final["prompt_eval_duration"] / 1e9)
+    return ttft, gen, prompt, count, final is not None
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("models", nargs="*")
+    p.add_argument("--seconds", type=float, default=15)
+    p.add_argument("--tokens", type=int, default=300)
+    a = p.parse_args()
+    picked = [(num_ctx(show(n)), n) for n in a.models] if a.models else models()
+    w = max(len(n) for _, n in picked)
+    print(f"{'model':<{w}}  {'context':>7}  {'gen tok/s':>9}  {'prompt tok/s':>12}  {'first token':>11}  {'tokens':>6}")
+    for ctx, n in picked:
+        c = f"{ctx // 1024}k" if ctx else "default"
+        try:
+            ttft, gen, prompt, count, done = run(n, a.seconds, a.tokens)
+        except Exception as e:  # one broken model doesn't stop the rest
+            print(f"{n:<{w}}  {c:>7}  failed: {e}", flush=True)
+            continue
+        ps = f"{prompt:.0f}" if prompt else "-"
+        cut = "" if done else " (cut)"
+        print(f"{n:<{w}}  {c:>7}  {gen:>9.1f}  {ps:>12}  {ttft:>10.1f}s  {count:>6}{cut}", flush=True)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
