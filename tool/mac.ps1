@@ -5,7 +5,7 @@
 # uncommitted changes too, as a temporary commit made with a scratch index: the checkout and the
 # index stay as they are. A run's output is printed and saved to out/mac/<yyyy-mm-dd-HHMM>-<what>.txt.
 param(
-  [Parameter(Mandatory)][ValidateSet('bootstrap', 'ollama', 'snappy')][string]$What,
+  [Parameter(Mandatory)][ValidateSet('bootstrap', 'ollama', 'ngrok', 'ngrok-url', 'snappy')][string]$What,
   [switch]$Dirty,
   [string]$OllamaUser = '',
   [string]$MacHost = 'm1',
@@ -69,6 +69,18 @@ if ($What -eq 'bootstrap') {
 if ($What -eq 'ollama') {
   Install-MacTools
   Invoke-MacScript tool/mac/ollama.sh @($OllamaUser)
+  exit $LASTEXITCODE
+}
+
+# The authtoken comes from $env:NGROK_AUTHTOKEN, only needed on the first run (the Mac keeps it).
+if ($What -eq 'ngrok') {
+  Install-MacTools
+  Invoke-MacScript tool/mac/ngrok.sh @($env:NGROK_AUTHTOKEN)
+  exit $LASTEXITCODE
+}
+
+if ($What -eq 'ngrok-url') {
+  ssh -o BatchMode=yes $MacHost '~/.local/bin/ngrok-url'
   exit $LASTEXITCODE
 }
 

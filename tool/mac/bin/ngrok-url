@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# The ssh command for this Mac's current ngrok address (the com.ngrok.ssh service, make mac-ngrok),
+# read from the local agent API. Fails when the agent is down or has no TCP endpoint yet.
+set -euo pipefail
+json=$(curl -sf -m 3 http://127.0.0.1:4040/api/endpoints 2>/dev/null ||
+       curl -sf -m 3 http://127.0.0.1:4040/api/tunnels)
+url=$(printf '%s' "$json" | /usr/bin/python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+for e in d.get("endpoints", []) + d.get("tunnels", []):
+    u = e.get("url") or e.get("public_url") or ""
+    if u.startswith("tcp://"):
+        print(u)
+        break
+')
+[ -n "$url" ] || exit 1
+hostport=${url#tcp://}
+echo "ssh -p ${hostport##*:} $(id -un)@${hostport%:*}"

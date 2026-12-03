@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-snappy
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -171,6 +171,14 @@ ollama_user ?=
 # now), the models, their context variants, the names cli and code, OpenCode on them. Idempotent.
 mac-ollama: ## local models and OpenCode on the Mac (ollama_user=)
 	pwsh -NoProfile -File tool/mac.ps1 -What ollama $(mac_args) $(if $(ollama_user),-OllamaUser '$(ollama_user)',)
+
+# tool/mac/ngrok.sh: an ngrok TCP endpoint to the Mac's sshd as a boot service (com.ngrok.ssh).
+# First run: set $env:NGROK_AUTHTOKEN. Idempotent; prints the ssh command for the current address.
+mac-ngrok: ## ssh into the Mac from anywhere through ngrok (NGROK_AUTHTOKEN once)
+	pwsh -NoProfile -File tool/mac.ps1 -What ngrok $(mac_args)
+
+mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
+	pwsh -NoProfile -File tool/mac.ps1 -What ngrok-url $(mac_args)
 
 # Pushes HEAD to m1 (refs/heads/mac-run/<branch>) and runs the snappy tests there; output in out/mac.
 mac-snappy: ## snappy checks on the Mac (dirty=1: uncommitted too)

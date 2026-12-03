@@ -448,6 +448,14 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `ssh m1 ~/.local/bin/ollama-bench`: a rough tokens per second per model, 15 s or 300 tokens
   - `ollama run` and `opencode run` over ssh with a command read stdin to its end first: give them
     `</dev/null`, or they hang
+- `make mac-ngrok` (2026-12-03, `tool/mac/ngrok.sh`): ssh into the Mac from anywhere, the same
+  kind of side task as `mac-ollama` (not this project's business, to move out with it)
+  - an ngrok TCP endpoint to port 22 as a boot LaunchDaemon (`com.ngrok.ssh`, like sshd), config
+    with the authtoken in `~/.config/ngrok/ssh.yml` (600) on the Mac; the token comes from
+    `$env:NGROK_AUTHTOKEN` on the first run only, never into a repository
+  - the address is temporary (new on every restart of the service): `make mac-ngrok-url`, or
+    `ngrok-url` on the Mac, prints the `ssh -p <port> <user>@<host>` command
+  - a TCP endpoint on ngrok's free plan needs a payment method on the account
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);
   `make measure` prints the timings of Tasks clicks in a 300-task repo
 - snappy checks (OpenSpec change `ops-snappy-ui-checks`), two levels on the same snapshot
