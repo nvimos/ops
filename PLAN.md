@@ -222,6 +222,9 @@ Changes
 | `C` (Shift+C)      | the branch switcher: Changes mode, field focused, list  |
 |                    | open (any mode, Help too; not while typing in a field)  |
 | `gi`               | focus the branch input, list closed (go input), in Changes |
+| `Enter` on a remote| detach, track it or ask, as Settings (Git tab) says;    |
+| branch in the list | Tasks branch marks and stack features are quiet while   |
+|                    | detached                                                |
 | `]c` / `[c`        | next / previous hunk; the keys below then act on it     |
 | `Space`            | stage or unstage the current hunk, or the file: in      |
 |                    | CHANGES it stages, in STAGED it unstages                |

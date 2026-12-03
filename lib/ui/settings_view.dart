@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../local/browser.dart';
 import '../local/editors.dart';
 import '../local/terminals.dart';
-import '../state/prefs.dart' show Settings;
+import '../state/prefs.dart' show RemotePick, Settings;
 import '../state/settings.dart';
 import 'error_view.dart';
 import 'mode_rail.dart' show Mode, ModeText, RailState;
@@ -144,9 +144,21 @@ class SettingsViewState extends State<SettingsView> {
     children: switch (st.tab) {
       SettingsTab.opening => _opening(),
       SettingsTab.files => _files(),
+      SettingsTab.git => _git(),
       SettingsTab.window => _window(),
     },
   );
+
+  List<Widget> _git() => [
+    const _Section('PICKING A REMOTE BRANCH', 'What picking a remote branch that no local branch tracks does (Changes).'),
+    for (final p in RemotePick.values)
+      _Choice(label: p.label, hint: p.hint, on: st.remotePick == p, onTap: () => st.setRemotePick(p)),
+    _RepoOnly(value: st.remotePickOwn, onChanged: st.hasRepo ? st.setRemotePickOwn : null),
+    const _Section('FETCH REMOTES AUTOMATICALLY IN HISTORY', 'Fetch every remote by itself while History is shown.'),
+    _Choice(label: 'On', hint: 'remotes are fetched in the background', on: st.fetchRemotes, onTap: () => st.setFetchRemotes(true)),
+    _Choice(label: 'Off', hint: 'only the fetch button fetches', on: !st.fetchRemotes, onTap: () => st.setFetchRemotes(false)),
+    _RepoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
+  ];
 
   List<Widget> _opening() => [
     const _Section('EDITOR', 'Files open here at their line: Open in Neovim, a diff line, a task file.'),
@@ -318,6 +330,56 @@ class _TrackRail extends StatelessWidget {
             message: enabled
                 ? 'This project keeps its own order and hidden modes; off: the one arrangement of every project'
                 : 'Open a project to give it its own rail',
+            child: InkWell(
+              mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+              borderRadius: BorderRadius.circular(4),
+              onTap: enabled ? () => onChanged!(!value) : null,
+              child: _box(enabled),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _box(bool enabled) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Checkbox(
+        value: value,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        onChanged: enabled ? (v) => onChanged!(v ?? false) : null,
+      ),
+      Text(label, style: T.small.copyWith(color: enabled ? C.text : C.faint)),
+      const SizedBox(width: 6),
+    ],
+  );
+}
+
+/// "for this repository only" under a setting: ticked, the open repository keeps its own value;
+/// unticked, it follows the global one. The box and its text are one tap target. Disabled
+/// ([onChanged] null) without a repository.
+class _RepoOnly extends StatelessWidget {
+  const _RepoOnly({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  static const label = 'for this repository only';
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onChanged != null;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 14, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Semantics(
+          container: true, // its own node, so the tooltip's bubble keeps its parent
+          child: Tooltip(
+            message: enabled
+                ? 'Ticked: this repository keeps its own choice; unticked: it follows the one for every repository'
+                : 'Open a repository to give it its own choice',
             child: InkWell(
               mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
               borderRadius: BorderRadius.circular(4),

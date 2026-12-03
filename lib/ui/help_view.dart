@@ -68,6 +68,7 @@ const keyTable = [
       ('gi', 'go to the branch input, without opening its list'),
       ('{left}{right}', "in the branch list, on a remote's header: close or open the remote"),
       ('F5', 'in the branch list: fetch the remote under the cursor (all on a local branch)'),
+      ('Enter', "on a remote branch in the branch list: detach, track it or ask, as Settings says (Git tab); while detached Tasks' branch marks and stack features stay quiet"),
       ('[c  ]c', 'previous or next hunk'),
       ('Space', 'stage in CHANGES, unstage in STAGED: the hunk, or the file'),
       ('t  u', 'stage (track) or unstage the hunk, or the file'),

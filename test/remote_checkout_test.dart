@@ -1,0 +1,262 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/backend/models.dart';
+import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/state/changes.dart';
+import 'package:nvimos_poc/state/prefs.dart';
+import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/state/settings.dart';
+import 'package:nvimos_poc/ui/active_dir_header.dart';
+import 'package:nvimos_poc/ui/remote_pick_dialog.dart';
+import 'package:nvimos_poc/ui/settings_view.dart';
+import 'package:nvimos_poc/ui/theme.dart';
+
+import 'session_test.dart' show until;
+import 'support/nvim.dart';
+import 'support/remote_repo.dart';
+import 'support/tooltip_semantics.dart';
+
+/// A work repository with a peer's `fix-login` on origin (fetched), opened locally.
+Future<({RemoteRepo repo, Session session, ChangesState st, RemoteBranch fix})> open() async {
+  final repo = await RemoteRepo.make();
+  final peer = await repo.peer();
+  await repo.peerPush(peer, 'fix-login');
+  await git(repo.work, ['fetch', '-q', 'origin']);
+  final s = Session();
+  addTearDown(s.dispose);
+  addTearDown(s.disconnect);
+  await s.openFolder(repo.path);
+  expect(s.conn, Conn.connected, reason: s.error);
+  final st = ChangesState(s);
+  addTearDown(st.dispose);
+  await until(() => st.branches != null && st.remotes.branches.isNotEmpty);
+  final fix = st.remotes.branches.firstWhere((b) => b.full == 'origin/fix-login');
+  return (repo: repo, session: s, st: st, fix: fix);
+}
+
+Future<String> head(Directory d) async => (await git(d, ['rev-parse', 'HEAD'])).trim();
+
+void main() {
+  test('Detach: the commit is checked out, no branch is current, the header says where', () async {
+    final m = await open();
+    expect(m.st.remoteChoice!.track, isFalse, reason: 'Detach is the default');
+
+    final sw = m.st.detachTo(m.fix);
+    expect(m.session.detachedAt.value, 'origin/fix-login', reason: 'at once, before git answers');
+    expect(m.session.switchingTo.value, isNull, reason: 'no switch in flight, no "..." for 15 s');
+    expect(await sw, isNull);
+
+    expect(await head(m.repo.work), m.fix.sha);
+    await until(() => m.st.branches?.current == null);
+    expect(ActiveDirHeader.branchLabel(null, m.session.switchingTo.value, detachedAt: m.session.detachedAt.value),
+        'detached at origin/fix-login');
+
+    // a branch is the head again: the detached mark goes
+    expect(await m.st.switchBranch('main'), isNull);
+    expect(m.session.detachedAt.value, isNull);
+    await until(() => m.session.switchingTo.value == null && m.st.branches?.current == 'main');
+  });
+
+  test('Detach with changes in the way: refused until the guard says how', () async {
+    final m = await open();
+    await File('${m.repo.work.path}/base.txt').writeAsString('edited\n');
+    await git(m.repo.work, ['add', 'base.txt']);
+    await File('${m.repo.work.path}/base.txt').writeAsString('edited again\n');
+    await until(() => m.st.wipedByCheckout.isNotEmpty);
+
+    expect(await m.st.detachTo(m.fix), isNotNull);
+    expect(m.session.detachedAt.value, isNull, reason: 'a refused checkout leaves no mark');
+    expect(await m.st.detachTo(m.fix, how: CheckoutHow.stash), isNull);
+    expect(await head(m.repo.work), m.fix.sha);
+    expect(await git(m.repo.work, ['stash', 'list']), contains('nvimos: before switching'));
+  });
+
+  test('Track it: a local branch of the same name tracks the remote one', () async {
+    final m = await open();
+    m.session.prefs.setGlobalValue(Settings.remotePickKey, 'track');
+    expect(m.st.remoteChoice!.track, isTrue);
+
+    expect(await m.st.trackRemote(m.fix), isNull);
+    expect((await git(m.repo.work, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim(), 'fix-login');
+    expect((await git(m.repo.work, ['config', 'branch.fix-login.remote'])).trim(), 'origin');
+    expect(await head(m.repo.work), m.fix.sha);
+    await until(() => m.session.switchingTo.value == null && m.st.branches?.current == 'fix-login');
+  });
+
+  test('a name that is taken is refused: a local twin, the same name on two remotes', () async {
+    final m = await open();
+    final main = m.st.remotes.branches.firstWhere((b) => b.full == 'origin/main');
+    expect(m.st.trackClash(main), contains('already exists'));
+    expect(await m.st.trackRemote(main), contains('already exists'));
+
+    await git(m.repo.work, ['branch', '-q', 'x-copy', 'main']);
+    await git(m.repo.work, ['push', '-q', 'origin', 'main:both']);
+    await git(m.repo.work, ['push', '-q', 'm1', 'main:both']);
+    await git(m.repo.work, ['fetch', '-q', '--all']);
+    await m.st.loadRemotes();
+    final both = m.st.remotes.branches.firstWhere((b) => b.full == 'origin/both');
+    expect(m.st.trackClash(both), contains('m1/both'));
+    expect(m.st.trackClash(both, name: 'both-origin'), isNull, reason: 'Ask names it');
+    expect(m.st.trackClash(both, name: ' '), isNotNull);
+    expect(await m.st.trackRemote(both, name: 'both-origin'), isNull);
+    expect((await git(m.repo.work, ['rev-parse', '--abbrev-ref', 'HEAD'])).trim(), 'both-origin');
+  });
+
+  test('the fast-forward bar: shown behind the upstream, closed until it moves again, then fast-forwards', () async {
+    final m = await open();
+    final peer = await m.repo.peer();
+    expect(m.st.fastForwardOffer, isNull, reason: 'up to date');
+
+    await m.repo.peerPush(peer, 'main');
+    await git(m.repo.work, ['fetch', '-q', 'origin']);
+    await m.st.loadRemotes();
+    final offer = m.st.fastForwardOffer!;
+    expect((offer.branch, offer.upstream, offer.behind), ('main', 'origin/main', 1));
+
+    m.st.closeFastForward();
+    expect(m.st.fastForwardOffer, isNull);
+    await m.st.loadRemotes();
+    expect(m.st.fastForwardOffer, isNull, reason: 'stays closed while the upstream stands');
+
+    await m.repo.peerPush(peer, 'main', file: 'again.txt');
+    await git(m.repo.work, ['fetch', '-q', 'origin']);
+    await m.st.loadRemotes();
+    expect(m.st.fastForwardOffer?.behind, 2, reason: 'the upstream moved: the bar is back');
+
+    // changes in the way: the same guard as a switch
+    await File('${m.repo.work.path}/base.txt').writeAsString('edited\n');
+    await git(m.repo.work, ['add', 'base.txt']); // a tracked change; untracked files never block
+    await m.st.refresh();
+    expect(m.st.wipedByCheckout, isNotEmpty);
+    expect(await m.st.fastForward(), isNotNull);
+    expect(m.st.fastForwardOffer, isNotNull);
+    expect(await m.st.fastForward(how: CheckoutHow.stash), isNull);
+    expect(m.st.fastForwardOffer, isNull);
+    expect(await head(m.repo.work), (await git(m.repo.work, ['rev-parse', 'origin/main'])).trim());
+  });
+
+  group('settings:', () {
+    ({Session s, SettingsState st}) settings() {
+      final s = Session(prefs: Prefs.memory());
+      addTearDown(s.dispose);
+      final st = SettingsState(s);
+      addTearDown(st.dispose);
+      s.repo = RepoInfo({'cwd': '/a', 'root': '/a'});
+      return (s: s, st: st);
+    }
+
+    test('a global value, an own value per repository, unticking drops it', () {
+      final m = settings();
+      expect((m.st.remotePick, m.st.fetchRemotes, m.st.remotePickOwn), (RemotePick.detach, true, false));
+
+      m.st.setRemotePick(RemotePick.track);
+      expect(m.s.remotePick, RemotePick.track);
+      m.st.setRemotePickOwn(true);
+      m.st.setRemotePick(RemotePick.ask);
+      expect(m.st.remotePickOwn, isTrue);
+
+      m.s.repo = RepoInfo({'cwd': '/b', 'root': '/b'});
+      expect((m.st.remotePick, m.st.remotePickOwn), (RemotePick.track, false), reason: 'another repository: global');
+
+      m.s.repo = RepoInfo({'cwd': '/a', 'root': '/a'});
+      expect(m.st.remotePick, RemotePick.ask);
+      m.st.setRemotePickOwn(false);
+      expect(m.st.remotePick, RemotePick.track);
+
+      m.st.setFetchRemotes(false);
+      expect(m.s.fetchRemotes, isFalse);
+      m.st.setFetchRemotesOwn(true);
+      m.st.setFetchRemotes(true);
+      expect((m.st.fetchRemotes, m.st.fetchRemotesOwn), (true, true));
+      m.s.repo = RepoInfo({'cwd': '/b', 'root': '/b'});
+      expect(m.st.fetchRemotes, isFalse);
+    });
+
+    testWidgets('the Git tab: both entries say remote, the box is one tap target', (t) async {
+      final m = settings();
+      m.st.setTab(SettingsTab.git);
+      await t.pumpWidget(MaterialApp(theme: buildTheme(), home: Scaffold(body: SettingsView(state: m.st))));
+      expect(find.textContaining('REMOTE'), findsNWidgets(2));
+      expect(find.text('for this repository only'), findsNWidgets(2));
+
+      await t.tap(find.text('Track it'));
+      await t.pump();
+      expect(m.st.remotePick, RemotePick.track);
+      await t.tap(find.text('for this repository only').first);
+      await t.pump();
+      expect(m.st.remotePickOwn, isTrue);
+      await t.tap(find.text('Ask'));
+      await t.pump();
+      expect(m.s.prefs.scopedText(Settings.remotePickKey, repo: '/a'), 'ask');
+      expect(m.s.prefs.scopedText(Settings.remotePickKey), 'track');
+      await expectTooltipsInSemantics(t);
+    });
+  });
+
+  group('Ask dialog:', () {
+    final branch = RemoteBranch({'remote': 'origin', 'name': 'fix-login', 'sha': 'abc1234'});
+
+    Future<void> show(WidgetTester t, void Function(RemoteChoice?) done) async {
+      await t.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(),
+          home: Builder(
+            builder: (context) => TextButton(
+              onPressed: () async => done(
+                await askRemoteCheckout(context, branch: branch, clash: (n) => n == 'main' ? 'A local branch main already exists' : null),
+              ),
+              child: const Text('go'),
+            ),
+          ),
+        ),
+      );
+      await t.tap(find.text('go'));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('the name is filled in; a clash shows under the field and blocks Track it', (t) async {
+      RemoteChoice? got;
+      var closed = false;
+      await show(t, (c) {
+        got = c;
+        closed = true;
+      });
+      expect(find.widgetWithText(TextField, 'fix-login'), findsOneWidget);
+
+      await t.enterText(find.byType(TextField), 'main');
+      await t.pump();
+      expect(find.text('A local branch main already exists'), findsOneWidget);
+      expect(t.widget<TextButton>(find.widgetWithText(TextButton, 'Track it')).onPressed, isNull);
+
+      await t.enterText(find.byType(TextField), 'login-fix');
+      await t.pump();
+      await t.tap(find.text('Track it'));
+      await t.pumpAndSettle();
+      expect((closed, got!.track, got!.name), (true, true, 'login-fix'));
+    });
+
+    testWidgets('Detach and Cancel', (t) async {
+      RemoteChoice? got;
+      var closed = false;
+      await show(t, (c) {
+        got = c;
+        closed = true;
+      });
+      await t.tap(find.text('Detach'));
+      await t.pumpAndSettle();
+      expect((closed, got!.track), (true, false));
+
+      closed = false;
+      await show(t, (c) {
+        got = c;
+        closed = true;
+      });
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect((closed, got), (true, null));
+    });
+  });
+}

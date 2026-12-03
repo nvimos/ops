@@ -15,6 +15,8 @@ import 'conflict_view.dart';
 import 'confirm_dialog.dart';
 import 'diff_view.dart';
 import 'error_view.dart';
+import 'fast_forward_bar.dart';
+import 'remote_pick_dialog.dart';
 import 'file_tree.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
@@ -155,12 +157,31 @@ class ChangesViewState extends State<ChangesView> {
     if (mounted) focus.requestFocus();
   }
 
-  /// A remote branch in the switcher: the checkout comes with TASK-260.
-  void _pickRemote(RemoteBranch b) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(const SnackBar(content: Text('remote checkout comes with TASK-260'), duration: Duration(seconds: 3)));
-    focus.requestFocus();
+  /// A remote branch in the switcher: the setting Picking a remote branch says detach, track or ask
+  /// (a dialog). A name that is taken is refused before anything is asked about changes.
+  Future<void> _pickRemote(RemoteBranch b) async {
+    final choice = st.remoteChoice ?? await askRemoteCheckout(context, branch: b, clash: (n) => st.trackClash(b, name: n));
+    final clash = choice != null && choice.track ? st.trackClash(b, name: choice.name) : null;
+    if (clash != null) _report(clash);
+    final guard = choice == null || clash != null ? null : await _guard(choice.track ? (choice.name ?? b.name) : b.full);
+    if (guard != null) _report(await st.checkoutRemote(b, choice!, how: guard.how));
+    if (mounted) focus.requestFocus();
+  }
+
+  /// Uncommitted changes in the way of [target]: the modal asks how to take them along. Null: the
+  /// user cancelled; otherwise `how` is null when nothing is in the way.
+  Future<({CheckoutHow? how})?> _guard(String target) async {
+    final files = st.wipedByCheckout;
+    if (files.isEmpty) return (how: null);
+    final how = await askCheckout(context, branch: target, files: files);
+    return how == null ? null : (how: how);
+  }
+
+  /// The bar's Fast-forward: the same guard as a switch, then the checked-out branch moves.
+  Future<void> _fastForward() async {
+    final offer = st.fastForwardOffer;
+    final guard = offer == null ? null : await _guard(offer.upstream);
+    if (guard != null) _report(await st.fastForward(how: guard.how));
   }
 
   Future<void> _moveDir(String dir, bool staged) async => _report(await st.moveDir(dir, staged: staged));
@@ -349,6 +370,7 @@ class ChangesViewState extends State<ChangesView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ViewBar(layout: st.layout, mergeOpen: st.conflicts.current != null, onLayout: st.setLayout),
+          ..._fastForwardBar(),
           Expanded(
             child: Row(
               children: [
@@ -361,6 +383,21 @@ class ChangesViewState extends State<ChangesView> {
       ),
     ),
   );
+
+  /// The bar for the checked-out branch behind its upstream; nothing when there is no offer.
+  List<Widget> _fastForwardBar() {
+    final o = st.fastForwardOffer;
+    if (o == null) return const [];
+    return [
+      FastForwardBar(
+        branch: o.branch,
+        upstream: o.upstream,
+        behind: o.behind,
+        onFastForward: _fastForward,
+        onClose: st.closeFastForward,
+      ),
+    ];
+  }
 
   static const _minSidebar = 280.0, _maxSidebar = 384.0; // the least a pane may be dragged to, 120%
 

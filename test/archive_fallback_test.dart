@@ -307,6 +307,9 @@ class _Gate implements RepoBackend {
   Future<FetchResult> fetch({String? remote}) => inner.fetch(remote: remote);
   @override
   Future<void> fastForward(String branch, {CheckoutHow? how}) => inner.fastForward(branch, how: how);
+  @override
+  Future<void> checkoutTracking(String remoteRef, String name, {CheckoutHow? how}) =>
+      inner.checkoutTracking(remoteRef, name, how: how);
   var versionOk = false;
   int? failWriteAt;
   var failMove = false;
