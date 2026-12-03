@@ -1,68 +1,67 @@
-// Snapshots a repository's file list into the snappy checks' second fixture, with every name made up.
+// Snapshots a repository's file list, with names and text, into the snappy checks' second fixture.
 //
-//   dart run tool/files_fixture.dart <repo> [out]
+//   dart run tool/files_fixture.dart <repo> [out] [--rules <file>]
 //
-// Reads only `git status --porcelain=v1 -z -uall` and `git ls-files -z`: which paths are tracked, and
-// the status letters of each changed, staged, deleted, conflicted or untracked one. No file is read.
+// Reads `git status --porcelain=v1 -z -uall`, `git ls-files -z` and the files themselves: which
+// paths are tracked, the status letters of each changed, staged, deleted, conflicted or untracked
+// one, and the text of each version (HEAD, index, working tree) a row has.
 //
-// The file modes (Changes, Add and Ignore, Pull request) slow down with the number of rows, the depth
-// and width of the folders and the mix of sections, not with what the names say. So the shape stays
-// and the names go: every folder and file name is replaced by random letters of about its length,
-// the same name under the same parent gets the same replacement (folders still share their
-// prefixes), a leading dot stays, and so does a short, common extension (`.md`, `.json`); any other
-// extension is made up too. The seed is fixed, so a refresh of the same list gives the same names.
-// The fixture says nothing about where it came from.
+// The repository is the user's own (their home folder), so a rules file says what may go in; it
+// lives outside every repository (default `%APPDATA%/nvimos/files-fixture.rules`) because its
+// names are the private part. One rule per line:
+//
+//   drop <path>    not in the fixture at all; a folder ends in `/`
+//   names <path>   the path stays, the text doesn't (the unpacker writes filler)
+//
+// Everything else keeps its name; its text goes in only when it is a text file of at most 64 KB
+// with no secret-like string (a private key, an ssh public key, a token of a known shape, an
+// assignment to a password, secret, token or API key — including a short or punctuation-heavy
+// value — a netrc `password <value>` line, an email address). A file the check stops is listed, so
+// the run says what it left out. Without a rules file the tool refuses to run.
 //
 // Writes one plain JSON (default test/fixtures/files_snappy.json), indented by one space;
 // test/support/snappy_files.dart turns it into a throwaway repository.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
-/// Extensions kept as they are: common, short, and saying nothing about the owner.
-const _keep = {
-  'md', 'txt', 'json', 'yml', 'yaml', 'toml', 'ini', 'cfg', 'conf', 'log', 'lua', 'dart', 'py', 'js',
-  'ts', 'sh', 'ps1', 'bat', 'cmd', 'xml', 'html', 'css', 'png', 'jpg', 'gif', 'svg', 'pdf', 'zip', 'lnk',
-  'exe', 'dll', 'db', 'csv', 'tmp', 'bak', 'vim', 'go', 'rs', 'c', 'h', 'cpp', 'java', 'kt', 'rb', 'url',
-};
+const _maxText = 64 * 1024;
 
-const _letters = 'abcdefghijklmnopqrstuvwxyz';
+final _secret = RegExp(
+  r'BEGIN [A-Z ]*PRIVATE KEY|ssh-(rsa|ed25519|dss|ecdsa)[^ ]* AAAA|ghp_[A-Za-z0-9]{20,}|github_pat_|'
+  r'\bsk-[A-Za-z0-9_-]{20,}|xox[bpas]-|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|eyJ[A-Za-z0-9_-]{20,}\.eyJ|'
+  r'''\b(api[_-]?key|apikey|secret|token|passw(or)?d|passphrase)\b["' ]*[:=]["' ]*[^\s"']{4,}|'''
+  r'^[ \t]*(?:password|passwd|passphrase)[ \t]+\S+[ \t]*$|'
+  r'[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[a-z]{2,}',
+  caseSensitive: false,
+  multiLine: true,
+);
 
-class _Names {
-  final _rand = Random(252);
-  final _map = <String, String>{}; // original parent/name -> made-up name
-  final _used = <String, Set<String>>{}; // made-up parent -> names taken in it
-
-  String _word(int length) => List.generate(max(2, min(length, 24)), (_) => _letters[_rand.nextInt(26)]).join();
-
-  /// The made-up name of [name] under the made-up [parent] (original key [key]).
-  String name(String key, String parent, String name, {required bool file}) {
-    final known = _map[key];
-    if (known != null) return known;
-    final dot = name.startsWith('.') ? '.' : '';
-    final bare = name.substring(dot.length);
-    final cut = file ? bare.lastIndexOf('.') : -1;
-    final ext = cut > 0 ? bare.substring(cut + 1) : '';
-    final stem = cut > 0 ? bare.substring(0, cut) : bare;
-    final tail = ext.isEmpty ? '' : '.${_keep.contains(ext.toLowerCase()) ? ext.toLowerCase() : _word(ext.length)}';
-    final taken = _used.putIfAbsent(parent, () => {});
-    String made;
-    do {
-      made = '$dot${_word(stem.length)}$tail';
-    } while (!taken.add(made.toLowerCase()));
-    return _map[key] = made;
-  }
-
-  /// [path] with every part made up; the folders it shares with other paths map the same way.
-  String path(String path) {
-    final parts = path.split('/');
-    final out = <String>[];
-    for (var i = 0; i < parts.length; i++) {
-      final key = parts.sublist(0, i + 1).join('/');
-      out.add(name(key, out.join('/'), parts[i], file: i == parts.length - 1));
+/// The rules file: [drop] and [names] path prefixes.
+class _Rules {
+  _Rules(String text) {
+    for (final raw in const LineSplitter().convert(text)) {
+      final line = raw.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      final cut = line.indexOf(' ');
+      final (verb, path) = cut < 0 ? (line, '') : (line.substring(0, cut), line.substring(cut + 1).trim());
+      switch (verb) {
+        case 'drop':
+          drop.add(path);
+        case 'names':
+          names.add(path);
+        default:
+          throw FormatException('unknown rule: $raw');
+      }
     }
-    return out.join('/');
   }
+
+  final drop = <String>[], names = <String>[];
+
+  static bool _under(String path, String rule) =>
+      rule.endsWith('/') ? path.startsWith(rule) || '$path/' == rule : path == rule;
+
+  bool dropped(String path) => drop.any((r) => _under(path, r));
+  bool namesOnly(String path) => names.any((r) => _under(path, r));
 }
 
 Future<List<String>> _gitZ(String repo, List<String> args) async {
@@ -71,25 +70,99 @@ Future<List<String>> _gitZ(String repo, List<String> args) async {
   return (r.stdout as String).split('\u0000').where((s) => s.isNotEmpty).toList();
 }
 
-Future<void> main(List<String> args) async {
+/// The bytes of a blob (`HEAD:path`, `:path`), or null when git has none.
+Future<List<int>?> _blob(String repo, String spec) async {
+  final r = await Process.run('git', ['-c', 'core.fsmonitor=false', 'cat-file', 'blob', spec],
+      workingDirectory: repo, stdoutEncoding: null);
+  return r.exitCode == 0 ? r.stdout as List<int> : null;
+}
+
+List<int>? _file(String repo, String path) {
+  final f = File('$repo/$path');
+  try {
+    return f.lengthSync() > _maxText ? null : f.readAsBytesSync();
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// [bytes] as text when they may go in, else null; [why] collects the reason for a stop.
+String? _text(List<int>? bytes, void Function(String why) stopped) {
+  if (bytes == null || bytes.length > _maxText) return null;
+  if (bytes.contains(0)) return null; // binary
+  final String text;
+  try {
+    text = utf8.decode(bytes);
+  } on FormatException {
+    return null;
+  }
+  if (_secret.hasMatch(text)) {
+    stopped('secret-like');
+    return null;
+  }
+  return text;
+}
+
+Future<void> main(List<String> argv) async {
+  final args = [...argv];
+  final at = args.indexOf('--rules');
+  String? rulesPath;
+  if (at >= 0) {
+    rulesPath = args[at + 1];
+    args.removeRange(at, at + 2);
+  }
   if (args.isEmpty) {
-    stderr.writeln('usage: dart run tool/files_fixture.dart <repo> [out]');
+    stderr.writeln('usage: dart run tool/files_fixture.dart <repo> [out] [--rules <file>]');
     exit(2);
   }
+  rulesPath ??= '${Platform.environment['APPDATA'] ?? Platform.environment['HOME'] ?? '.'}/nvimos/files-fixture.rules';
+  final rulesFile = File(rulesPath);
+  if (!rulesFile.existsSync()) {
+    stderr.writeln('no rules file at $rulesPath: say what may go in first (see the comment at the top of this tool)');
+    exit(2);
+  }
+  final rules = _Rules(rulesFile.readAsStringSync());
   final repo = args[0];
   final out = File(args.length > 1 ? args[1] : 'test/fixtures/files_snappy.json');
-  final names = _Names();
-  final tracked = [for (final p in (await _gitZ(repo, ['ls-files', '-z'])) ..sort()) names.path(p)];
+
+  final tracked = [for (final p in (await _gitZ(repo, ['ls-files', '-z'])..sort())) if (!rules.dropped(p)) p];
   final entries = await _gitZ(repo, ['status', '--porcelain=v1', '-z', '-uall']);
   final rows = <Map<String, String>>[];
   for (var i = 0; i < entries.length; i++) {
     final e = entries[i];
     final xy = e.substring(0, 2);
-    final row = {'xy': xy, 'path': names.path(e.substring(3))};
+    final row = {'xy': xy, 'path': e.substring(3)};
     // a rename or a copy: the old name follows as an entry of its own
-    if (xy.contains('R') || xy.contains('C')) row['orig'] = names.path(entries[++i]);
-    rows.add(row);
+    if (xy.contains('R') || xy.contains('C')) row['orig'] = entries[++i];
+    if (!rules.dropped(row['path']!)) rows.add(row);
   }
+
+  // The text of each version a path shows: HEAD for tracked files, the index for staged rows, the
+  // working tree for changed and untracked ones.
+  final contents = <String, Map<String, String>>{};
+  final stops = <String, String>{};
+  var bytes = 0;
+  Future<void> take(String path, String version, Future<List<int>?> Function() read) async {
+    if (rules.namesOnly(path) || stops.containsKey(path)) return;
+    final text = _text(await read(), (why) => stops[path] = why);
+    if (text == null) return;
+    contents.putIfAbsent(path, () => {})[version] = text;
+    bytes += text.length;
+  }
+
+  for (final p in tracked) {
+    await take(p, 'head', () => _blob(repo, 'HEAD:$p'));
+  }
+  for (final r in rows) {
+    final p = r['path']!, x = r['xy']![0], y = r['xy']![1];
+    if (x != ' ' && x != '?' && x != 'D') await take(p, 'index', () => _blob(repo, ':$p'));
+    if (y != ' ' && y != 'D') await take(p, 'work', () async => _file(repo, p));
+  }
+  // a path the check stopped in one version keeps no text in any
+  for (final p in stops.keys) {
+    contents.remove(p);
+  }
+
   final counts = <String, int>{};
   for (final r in rows) {
     counts.update(r['xy']!, (n) => n + 1, ifAbsent: () => 1);
@@ -98,13 +171,18 @@ Future<void> main(List<String> args) async {
     'captured': DateTime.now().toUtc().toIso8601String(),
     'tracked': tracked,
     'rows': rows,
+    'contents': contents,
   };
   await out.parent.create(recursive: true);
   await out.writeAsString('${const JsonEncoder.withIndent(' ').convert(blob)}\n');
-  stdout.writeln('  wrote ${out.path}');
-  stdout.writeln('tracked ${tracked.length}');
-  stdout.writeln('   rows ${rows.length}');
+  stdout.writeln('   wrote ${out.path}');
+  stdout.writeln(' tracked ${tracked.length}');
+  stdout.writeln('    rows ${rows.length}');
   for (final MapEntry(:key, :value) in (counts.entries.toList()..sort((a, b) => b.value - a.value))) {
-    stdout.writeln('     ${key.replaceAll(' ', '.')} $value');
+    stdout.writeln('      ${key.replaceAll(' ', '.')} $value');
+  }
+  stdout.writeln('    text ${contents.length} paths, ${(bytes / 1024).round()} KB');
+  for (final MapEntry(:key, :value) in stops.entries) {
+    stdout.writeln(' stopped $key ($value)');
   }
 }

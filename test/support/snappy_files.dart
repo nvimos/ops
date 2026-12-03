@@ -6,13 +6,16 @@ import 'nvim.dart';
 import 'temp_dirs.dart';
 
 /// The file modes' snappy fixture (`test/fixtures/files_snappy.json`, refreshed by
-/// `make snapshot-files from=<repo>`): a real repository's file list with every name made up. The
-/// tracked paths, and each status row with its letters (`??`, ` M`, `M `, `MM`, ` D`, ...).
+/// `make snapshot-files from=<repo>`): a real repository's file list, its names and, where the rules
+/// allowed it, its text. The tracked paths, each status row with its letters (`??`, ` M`, `M `,
+/// `MM`, ` D`, ...), and per path the text of its versions (`head`, `index`, `work`); a path without
+/// text gets filler ([text]).
 class FilesFixture {
-  FilesFixture._(this.tracked, this.rows);
+  FilesFixture._(this.tracked, this.rows, this.contents);
 
   final List<String> tracked;
   final List<({String xy, String path})> rows;
+  final Map<String, Map<String, String>> contents;
 
   static FilesFixture load([String path = 'test/fixtures/files_snappy.json']) {
     final j = jsonDecode(File(path).readAsStringSync()) as Map<String, Object?>;
@@ -21,8 +24,15 @@ class FilesFixture {
       [
         for (final r in (j['rows'] as List).cast<Map<String, Object?>>()) (xy: r['xy'] as String, path: r['path'] as String),
       ],
+      {
+        for (final MapEntry(:key, :value) in ((j['contents'] as Map?) ?? const {}).entries)
+          key as String: (value as Map).cast<String, String>(),
+      },
     );
   }
+
+  /// The real text of [path] at [version] (`head`, `index`, `work`), else filler of [fallback].
+  String _real(String path, String version, int fallback) => contents[path]?[version] ?? text(path, fallback);
 
   /// The branch Pull request compares with `main`: a share of the tracked files changed, about
   /// half the untracked paths added, over [prCommits] commits.
@@ -55,7 +65,7 @@ class FilesFixture {
     }
 
     for (final p in tracked) {
-      write(p, text(p));
+      write(p, _real(p, 'head', 0));
     }
     await _import(d);
     await git(d, ['reset', '-q']); // the index to main; the files on disk already match
@@ -63,8 +73,14 @@ class FilesFixture {
     final staged = <String>[], unstagedOnly = <String>[], removed = <String>[];
     for (final r in rows) {
       final (x, y) = (r.xy[0], r.xy[1]);
+      if (r.xy == '??' && r.path.endsWith('/')) {
+        // a repository nested in this one: git lists it as one folder row
+        await Directory('${d.path}/${r.path}').create(recursive: true);
+        await git(Directory('${d.path}/${r.path}'), ['init', '-q']);
+        continue;
+      }
       if (r.xy == '??') {
-        write(r.path, text(r.path));
+        write(r.path, _real(r.path, 'work', 0));
         continue;
       }
       if (x == 'D') {
@@ -72,13 +88,13 @@ class FilesFixture {
         continue;
       }
       if (x != ' ') {
-        write(r.path, text(r.path, 1));
+        write(r.path, _real(r.path, 'index', 1));
         staged.add(r.path);
       }
       if (y == 'D') {
         unstagedOnly.add(r.path);
       } else if (y != ' ') {
-        write(r.path, text(r.path, 2));
+        write(r.path, _real(r.path, 'work', 2));
       }
     }
     await _paths(d, ['add'], staged);
@@ -121,9 +137,9 @@ class FilesFixture {
     data('files');
     for (final p in tracked) {
       line('M 100644 inline $p');
-      data(text(p));
+      data(_real(p, 'head', 0));
     }
-    final untracked = [for (final r in rows) if (r.xy == '??') r.path];
+    final untracked = [for (final r in rows) if (r.xy == '??' && !r.path.endsWith('/')) r.path];
     final touched = [
       for (var i = 0; i < tracked.length; i += 3) (tracked[i], 3),
       for (var i = 0; i < untracked.length; i += 2) (untracked[i], 0),
@@ -136,7 +152,7 @@ class FilesFixture {
       for (var i = c; i < touched.length; i += prCommits) {
         final (p, version) = touched[i];
         line('M 100644 inline $p');
-        data(text(p, version));
+        data(version == 0 ? _real(p, 'work', 0) : text(p, version));
       }
     }
     final p = await Process.start('git', ['-c', 'core.fsmonitor=false', 'fast-import', '--quiet'], workingDirectory: d.path);

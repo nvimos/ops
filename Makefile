@@ -140,7 +140,7 @@ snapshot: ## refresh the snappy snapshot (from=)
 
 # test/fixtures/files_snappy.json from any repository's file list (from=<path>, e.g. a home folder):
 # the status letters and the shape, every name made up; read only.
-snapshot-files: ## refresh the file-list fixture, names made up (from=)
+snapshot-files: ## refresh the file-list fixture under the local rules file (from=)
 	$(flutter_root)/bin/dart.bat run tool/files_fixture.dart '$(from)'
 
 ##@ other

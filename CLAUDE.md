@@ -434,14 +434,18 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     purpose (after a speed-up, on a new machine) and commit it by hand
   - in a profile build keys have no debug names: `sendKeyEvent` needs the `physicalKey`
   - the file modes (TASK-252) have a second fixture beside the Tasks snapshot,
-    `test/fixtures/files_snappy.json`: a repository's file list in the shape of the user's home
-    folder (about 1,500 rows, mostly untracked, a few staged, changed and deleted; 120 tracked)
-    - every folder and file name is made up (random letters of about the length, a leading dot
-      and a common extension kept, the same name under the same parent mapped the same way, fixed
-      seed); only the shape and the status letters are real; the fixture doesn't say where it
-      came from
-    - refresh: `make snapshot-files from=<repo>` (`tool/files_fixture.dart`, reads only `git status`
-      and `git ls-files`); check no real name leaked before committing it
+    `test/fixtures/files_snappy.json`: the user's home folder as a file list (about 1,500 rows,
+    mostly untracked, a few changed; about 90 tracked), with the real names and, where allowed,
+    the real text (HEAD, index and working tree) of text files up to 64 KB; filler elsewhere
+    - what may go in is the user's call, in a rules file outside every repository
+      (`%APPDATA%/nvimos/files-fixture.rules`: `drop <path>`, `names <path>`); its names are the
+      private part, so the rules never go into a repository. The tool refuses to run without it
+    - the tool also keeps the text out of any file with a secret-like string (keys, tokens, a
+      password assignment, an email) and lists those files; the user decided the rest on
+      2026-12-03 (personal documents dropped; AI session logs, ssh, git identity names-only)
+    - refresh: `make snapshot-files from=<repo>` (`tool/files_fixture.dart`); before committing,
+      scan the fixture for what the rules drop, secrets, emails and adult words, ask the user about
+      anything new that looks sensitive, and let the user check it before a push
     - `test/support/snappy_files.dart` unpacks it: the tracked files on `main`, a `feature` branch of
       30 commits (every third tracked file changed, every second untracked path added) for Pull
       request, then the working tree as the rows say
