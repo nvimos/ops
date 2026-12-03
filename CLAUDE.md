@@ -30,6 +30,11 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     timeout of 10 s at most: they never take longer.
 - Run only the test files that cover the change or feature (`flutter test test/a_test.dart
   test/b_test.dart`), not the whole suite; analyze (`make analyze`) after every change.
+- The Mac runs tests beside this machine (`make mac-test`, Build notes): from the main checkout or a
+  worktree alike, `make mac-test dirty=1 files="..."` in the background (shell tool
+  `run_in_background`) while work goes on, the one file being iterated on still here. Before a
+  merge, the whole suite there (`make mac-test dirty=1`) in place of `make test` here; a Mac failure
+  is rerun here before it counts. `make mac-prune` after removing a merged branch.
 - Widget tests run on a fake clock: no real sockets or `await` on real I/O in the test body (it
   never completes), no `pumpAndSettle` with a repeating animation or timer (spinners, retry
   timers). Use `pump(duration)`. For real Neovim in a widget test, do the I/O inside
@@ -428,13 +433,20 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - on the Mac: `~/tools/flutter` (the Windows version, 3.50.0) and `~/tools/nvim`; `~/ts/ops.git`
     (bare, `origin` GitHub over HTTPS, no key), its worktree `~/ts/ops` (detached at the commit
     under test: git refuses a push to a branch a worktree has checked out) and `~/ts/relay`
-  - here: the remote `m1` (`m1:ts/ops.git`); a run force-pushes to `refs/heads/mac-run/<branch>`
-  - `make mac-snappy` runs the snappy widget tests there; `dirty=1` takes the uncommitted changes
-    too, as a commit built in a scratch index (checkout and index untouched); output printed and
-    saved to `out/mac/<yyyy-mm-dd-HHMM>-<what>.txt`
+  - here: the remote `m1` (`m1:ts/ops.git`), and in `../nvimos-relay` a remote `m1` (`m1:ts/relay`,
+    added by the first run); a run force-pushes both to `refs/heads/mac-run/<branch>`
+  - `make mac-test` (the whole suite, or `files="test/a_test.dart ..."`) and `make mac-snappy`;
+    `dirty=1` takes the uncommitted changes of ops and the relay too, as commits built in a scratch
+    index (checkouts and indexes untouched); output printed and saved to
+    `out/mac/<yyyy-mm-dd-HHMMSS>-<branch>-<what>.txt`
+  - each local branch has its own place there (2026-12-03): main in `~/ts/ops` + `~/ts/relay`, any
+    other in `~/ts/wt/<branch>/{ops,relay}` (worktrees made on the first run, `pub get` once), the
+    relay passed as `NVIMOS_BACKEND`; one run per place at a time (a lock), places run side by side.
+    `make mac-prune` removes the places and refs of branches deleted here (after a merge)
   - the scripts go to the Mac over stdin (`ssh m1 bash -s`), so the Mac runs this checkout's
-    version of them; `tool/mac.ps1` drives it, `tool/mac/bootstrap.sh` and `run.sh` run there
-  - later: the whole suite, a macOS build, `snappy-app` (needs a logged-in desktop on the Mac)
+    version of them; `tool/mac.ps1` drives it, `tool/mac/bootstrap.sh`, `run.sh` and `prune.sh`
+    run there
+  - later: a macOS build, `snappy-app` (needs a logged-in desktop on the Mac)
   - the Mac's own commands (`tool/mac/bin`: `ollama-bench`, `ollama-ctx`, `cli`, `code`) go to
     `~/.local/bin` with `make mac-bootstrap`; a file is written only when it differs
 - `make mac-ollama` (2026-12-03, `tool/mac/ollama.sh`): local models and OpenCode on the Mac

@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -180,9 +180,20 @@ mac-ngrok: ## ssh into the Mac from anywhere through ngrok (NGROK_AUTHTOKEN once
 mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
 	pwsh -NoProfile -File tool/mac.ps1 -What ngrok-url $(mac_args)
 
-# Pushes HEAD to m1 (refs/heads/mac-run/<branch>) and runs the snappy tests there; output in out/mac.
+# A run pushes HEAD to m1 (refs/heads/mac-run/<branch>) and ../nvimos-relay to the Mac's relay clone,
+# then tests there in the branch's own place (main: ~/ts/ops; other branches: ~/ts/wt/<branch>), so
+# runs from several worktrees here go side by side. Output printed and saved in out/mac.
+files ?=
+mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' -Concurrency $(test_concurrency)
+
+mac-test: ## tests on the Mac, the whole suite or files="test/a_test.dart ..." (dirty=1: uncommitted too)
+	pwsh -NoProfile -File tool/mac.ps1 -What test $(mac_run) -Files '$(files)'
+
 mac-snappy: ## snappy checks on the Mac (dirty=1: uncommitted too)
-	pwsh -NoProfile -File tool/mac.ps1 -What snappy $(mac_args) $(if $(dirty),-Dirty,)
+	pwsh -NoProfile -File tool/mac.ps1 -What snappy $(mac_run)
+
+mac-prune: ## remove the Mac's places and mac-run refs of branches deleted here
+	pwsh -NoProfile -File tool/mac.ps1 -What prune $(mac_args)
 
 ##@ other
 
