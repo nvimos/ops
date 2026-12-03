@@ -9,7 +9,7 @@ Non-interactive: reads no input, so `ssh m1 ~/.local/bin/ollama-bench` just runs
   ollama-bench qwen3.5:9b         only these
   ollama-bench --seconds 10 --tokens 200
 """
-import argparse, json, sys, time, urllib.request
+import argparse, json, re, sys, time, urllib.request
 
 HOST = "http://127.0.0.1:11434"
 PROMPT = "Explain in plain words how a git rebase differs from a merge, with a short example."
@@ -49,7 +49,12 @@ def models():
         groups.setdefault(weights(s), []).append((num_ctx(s), n))
     picked = []
     for members in groups.values():
-        sized = sorted(m for m in members if m[0])
+        # one per context: an alias with the same context (cli, code from ollama cp) is the same run;
+        # keep the <model>-<n>k name, which says what it is
+        by_ctx = {}
+        for ctx, n in sorted(members, key=lambda m: (not re.search(r"-\d+k$", m[1]), len(m[1]), m[1])):
+            by_ctx.setdefault(ctx, (ctx, n))
+        sized = sorted(m for m in by_ctx.values() if m[0])
         picked += sized or sorted(members, key=lambda m: (len(m[1]), m[1]))[:1]
     return sorted(picked, key=lambda m: (m[1].rsplit("-", 1)[0] if m[0] else m[1], m[0] or 0))
 

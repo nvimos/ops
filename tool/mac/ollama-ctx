@@ -15,8 +15,11 @@ if [ $# -gt 0 ]; then
   models=("$1"); shift
   [ $# -gt 0 ] && sizes=("$@")
 else
-  # base models only: not a variant made here (a name ending in -<n>k)
-  models=($(ollama list </dev/null | awk 'NR > 1 { print $1 }' | grep -v -E -- '-[0-9]+k$'))
+  # base models only: none that sets its own context (a variant made here, an alias like cli)
+  models=()
+  for m in $(ollama list </dev/null | awk 'NR > 1 { print $1 }'); do
+    ollama show --parameters "$m" </dev/null 2>/dev/null | grep -q '^num_ctx' || models+=("$m")
+  done
 fi
 
 have=$(ollama list </dev/null | awk 'NR > 1 { print $1 }')
