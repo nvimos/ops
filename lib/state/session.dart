@@ -80,8 +80,18 @@ class Session extends ChangeNotifier {
   /// [switchDone].
   final detachedAt = ValueNotifier<String?>(null);
 
-  /// The full sha the detach of [detachedAt] checked out.
-  String? detachedSha;
+  /// The full sha the detach of [detachedAt] checked out; set at the click, with [detachedAt].
+  String? get detachedSha => _detachedSha;
+  set detachedSha(String? sha) {
+    _detachedSha = sha;
+    _detachSeen = false;
+  }
+
+  String? _detachedSha;
+
+  /// A git event has shown HEAD at [detachedSha]: from then on, a branch or another commit ends
+  /// the detach. Before it, an event is the checkout's own index write (HEAD not moved yet).
+  bool _detachSeen = false;
 
   /// What picking a remote branch does here: the repository's own choice, else the global one,
   /// else Detach (Settings: Picking a remote branch).
@@ -433,11 +443,7 @@ class Session extends ChangeNotifier {
         notices.show(str(ev.data['message']), detail: str(ev.data['detail']), failure: false);
       case 'git':
         repo = RepoInfo(ev.data);
-        // A branch again, or HEAD at another commit (a checkout from a terminal): the remote
-        // branch of the detach is no longer where HEAD is.
-        final now = repo?.detached;
-        final moved = now != null && detachedSha != null && !detachedSha!.startsWith(now);
-        if (repo?.head != null || moved) detachedAt.value = null;
+        _endDetach();
         gitHint = ev.data;
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
@@ -487,6 +493,21 @@ class Session extends ChangeNotifier {
   }
 
   /// The cwd moved without a repo change (no git event for that): keep [repo] current.
+  /// After a git event: a branch again, or HEAD at another commit (a checkout from a terminal),
+  /// ends a detach made in the app ([detachedAt]), once an event has shown HEAD at its commit. A
+  /// mark with no sha behind it goes with the first branch.
+  void _endDetach() {
+    if (detachedAt.value == null) return;
+    final now = repo?.detached, sha = _detachedSha;
+    if (sha == null) {
+      if (repo?.head != null) detachedAt.value = null;
+    } else if (now != null && sha.startsWith(now)) {
+      _detachSeen = true;
+    } else if (_detachSeen && (repo?.head != null || now != null)) {
+      detachedAt.value = null;
+    }
+  }
+
   void movedTo(String cwd) {
     repo = RepoInfo({'cwd': cwd, 'root': repo?.root, 'head': repo?.head, 'detached': repo?.detached});
     _notify();
