@@ -161,7 +161,7 @@ void main() {
     expect(await m.st.fastForward(how: CheckoutHow.stash), isNull);
     expect(m.st.fastForwardOffer, isNull);
     expect(await head(m.repo.work), (await git(m.repo.work, ['rev-parse', 'origin/main'])).trim());
-  });
+  }, timeout: const Timeout(Duration(seconds: 30))); // about 10 s of git on Windows
 
   group('settings:', () {
     ({Session s, SettingsState st}) settings() {
