@@ -202,6 +202,10 @@ Pull request
 | Key                | Action                                                  |
 |--------------------|---------------------------------------------------------|
 | `i`, `gi` / `2gi`  | focus the base picker / the head picker (go input)      |
+| `Left` / `Right`   | in a picker's list, on a remote's header: close / open  |
+|                    | the remote (elsewhere they move the caret)              |
+| `F5`               | in a picker's list: fetch the remote under the cursor,  |
+|                    | all of them on a local branch (also in Changes)         |
 | `gs`               | swap base and head                                      |
 | `[f` / `]f`        | previous / next file                                    |
 | `]c` / `[c`        | next / previous hunk                                    |
@@ -1354,7 +1358,7 @@ staged and unstaged files with checkboxes, the selected file's hunks with stage,
 unstage and discard buttons, commit message and Commit button. Click a line: Neovim opens it.
 
 - the branch switcher heads the left pane, in place of the branch's name
-  - the same field as the base and head pickers of Pull request (`RevPicker`: a click on it opens the
+  - the same field as the base and head pickers of Pull request (`BranchPicker`: a click on it opens the
     list of all branches, a click again closes it, typing filters), but it is a separate widget with its
     own state: picking here never changes the pickers there
   - the list works as an autocomplete drop-down, in all three pickers

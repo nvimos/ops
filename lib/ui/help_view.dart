@@ -46,6 +46,8 @@ const keyTable = [
     [
       ('i  gi', 'go to the base input'),
       ('2gi', 'go to the head input'),
+      ('{left}{right}', "in an input's list, on a remote's header: close or open the remote"),
+      ('F5', "in an input's list: fetch the remote under the cursor (all on a local branch)"),
       ('gs', 'swap base and head'),
       ('[f  ]f', 'previous or next file'),
       ('[c  ]c', 'previous or next hunk'),
@@ -64,6 +66,8 @@ const keyTable = [
     [
       ('C', 'go to the branch switcher and open its list (any mode)'),
       ('gi', 'go to the branch input, without opening its list'),
+      ('{left}{right}', "in the branch list, on a remote's header: close or open the remote"),
+      ('F5', 'in the branch list: fetch the remote under the cursor (all on a local branch)'),
       ('[c  ]c', 'previous or next hunk'),
       ('Space', 'stage in CHANGES, unstage in STAGED: the hunk, or the file'),
       ('t  u', 'stage (track) or unstage the hunk, or the file'),
