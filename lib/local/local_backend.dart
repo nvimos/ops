@@ -529,7 +529,7 @@ class LocalBackend implements RepoBackend {
       if (path.isNotEmpty) '--parents',
       '--format=%H%x1f%P%x1f%an%x1f%at%x1f%s%x1f%D%x1f%ct%x1e',
       '--decorate-refs=refs/heads',
-      '--decorate-refs=refs/remotes/origin',
+      '--decorate-refs=refs/remotes',
       '--decorate-refs=refs/tags',
       ...origin,
       '--',

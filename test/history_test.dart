@@ -201,4 +201,44 @@ void main() {
     expect(files.single.hunks.single.oldCount, 4);
     expect(files.single.hunks.single.newCount, 4);
   });
+
+  group('remotes in the graph', () {
+    List<String> names(List<GraphLabel> l, LabelKind k) => [for (final x in l) if (x.kind == k) x.name];
+
+    test('a remote other than origin is labelled as a remote; the default set is origin only', () {
+      const refs = ['HEAD -> main', 'upstream/main', 'origin/main', 'origin/HEAD', 'tag: v1'];
+      final two = graphLabels(refs, remotes: {'origin', 'upstream'});
+      expect(names(two, LabelKind.remote), ['upstream/main', 'origin/main']);
+      expect(names(two, LabelKind.branch), ['main']);
+      final dflt = graphLabels(refs);
+      expect(names(dflt, LabelKind.remote), ['origin/main']);
+      expect(names(dflt, LabelKind.branch), ['main', 'upstream/main'], reason: 'unknown remote: as before');
+    });
+
+    test('two remotes on one commit are both labelled; a remote name with a slash works', () {
+      final labels = graphLabels(['origin/x', 'team/fork/x'], remotes: {'origin', 'team/fork'});
+      expect(names(labels, LabelKind.remote), ['origin/x', 'team/fork/x']);
+    });
+
+    test('a remote tip ahead of the local branches is a remote band, not a local one', () {
+      final all = [c('u2', ['m1'], 'ahead', ['upstream/main']), c('m1', [], 'root', ['main'])];
+      final g = HistoryGraph.build(all, [b('main', 'm1')], remotes: {'origin', 'upstream'});
+      final seg = g.segments.firstWhere((s) => s.name == 'upstream/main');
+      expect((seg.remote, seg.live), (true, false));
+      expect(g.segmentOf(g.rows[g.bySha['u2']!]).name, 'upstream/main');
+      expect(names(g.rows[g.bySha['u2']!].labels, LabelKind.remote), ['upstream/main']);
+      expect(g.segments.where((s) => s.live).map((s) => s.name), ['main']);
+
+      final old = HistoryGraph.build(all, [b('main', 'm1')]); // origin only: the tip is no remote
+      expect(old.segments.where((s) => s.remote), isEmpty);
+    });
+
+    test('origin as before, also in a filtered subset', () {
+      final all = [c('o2', ['m1'], 'ahead', ['origin/main']), c('m1', [], 'root', ['main'])];
+      final g = HistoryGraph.build(all, [b('main', 'm1')]);
+      expect(g.segments.where((s) => s.remote).map((s) => s.name), ['origin/main']);
+      final only = g.only([all.first]);
+      expect(names(only.rows.single.labels, LabelKind.remote), ['origin/main']);
+    });
+  });
 }

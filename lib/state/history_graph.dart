@@ -51,7 +51,7 @@ typedef LaneEdge = ({int from, int to, int segment});
 /// A row of the graph: the commit, its lane, and the edges drawn in its top half (into the dot,
 /// or passing by) and bottom half (out of the dot to its parents, or passing by).
 class GraphRow {
-  GraphRow(this.commit, this.lane, this.segment, this.top, this.bottom, this.width);
+  GraphRow(this.commit, this.lane, this.segment, this.top, this.bottom, this.width, [this.remotes = defaultRemotes]);
 
   final GraphCommit commit;
   final int lane, segment;
@@ -60,8 +60,11 @@ class GraphRow {
   /// How many lanes this row draws (the widest of its two halves).
   final int width;
 
+  /// The remote names the labels are told apart by.
+  final Set<String> remotes;
+
   /// The labels at the commit, as [GraphLabel]s: local branches first, then remotes, then tags.
-  late final List<GraphLabel> labels = graphLabels(commit.refs);
+  late final List<GraphLabel> labels = graphLabels(commit.refs, remotes: remotes);
 
   /// The branch a merge brought in, when that is all its subject says ([plainMergeName]).
   late final String? plainMerge = commit.isMerge ? plainMergeName(commit.subject) : null;
@@ -75,14 +78,18 @@ class GraphLabel {
   final LabelKind kind;
 }
 
-List<GraphLabel> graphLabels(List<String> refs) {
+/// The remote names assumed when the backend names none (an older relay, a failed call).
+const defaultRemotes = {'origin'};
+
+/// The labels of [refs]; a ref under one of the [remotes] (`upstream/main`) is a remote label.
+List<GraphLabel> graphLabels(List<String> refs, {Set<String> remotes = defaultRemotes}) {
   final out = <GraphLabel>[];
   for (final raw in refs) {
     final r = raw.startsWith('HEAD -> ') ? raw.substring(8) : raw;
     if (r == 'HEAD' || r.endsWith('/HEAD')) continue;
     if (r.startsWith('tag: ')) {
       out.add(GraphLabel(r.substring(5), LabelKind.tag));
-    } else if (r.startsWith('origin/')) {
+    } else if (remotes.any((n) => r.startsWith('$n/'))) {
       out.add(GraphLabel(r, LabelKind.remote));
     } else {
       out.add(GraphLabel(r, LabelKind.branch));
@@ -151,13 +158,19 @@ List<GraphCommit> topoMerge(List<GraphCommit> a, List<GraphCommit> b) {
 /// stack parent of each local branch and the stacks. Immutable; a new load makes a new one, and
 /// [only] a laid-out subset of it (a filter) that keeps the segments.
 class HistoryGraph {
-  HistoryGraph._(this.rows, this.segments, this.defaultBranch, this.owners, this.loaded, this.stacks, this.complete)
+  HistoryGraph._(this.rows, this.segments, this.defaultBranch, this.owners, this.loaded, this.stacks, this.complete, this.remotes)
     : bySha = {for (final (i, r) in rows.indexed) r.commit.sha: i};
 
   /// [commits] newest first in topological order (as `git log --topo-order` gives them);
   /// [branches] the local branches with their tips. [complete]: nothing older is left to load, so a
   /// parent that is not here leaves no line running off the bottom.
-  factory HistoryGraph.build(List<GraphCommit> commits, List<Branch> branches, {String? current, bool complete = true}) {
+  factory HistoryGraph.build(
+    List<GraphCommit> commits,
+    List<Branch> branches, {
+    String? current,
+    bool complete = true,
+    Set<String> remotes = defaultRemotes,
+  }) {
     final index = {for (final (i, c) in commits.indexed) c.sha: i};
     final names = branches.map((b) => b.name).toSet();
     final defaultBranch = names.contains('main')
@@ -217,7 +230,7 @@ class HistoryGraph {
     // Remote-tracking tips ahead of the local branches (origin/main with commits not pulled yet).
     for (final (i, c) in commits.indexed) {
       if (owner[i] >= 0) continue;
-      for (final l in graphLabels(c.refs)) {
+      for (final l in graphLabels(c.refs, remotes: remotes)) {
         if (l.kind != LabelKind.remote || owner[i] >= 0) continue;
         final seg = segments.length;
         segments.add(Segment(seg, l.name, remote: true));
@@ -264,8 +277,8 @@ class HistoryGraph {
     final owners = {for (final (i, c) in commits.indexed) c.sha: owner[i]};
     final loaded = {for (final c in commits) c.sha: c};
     final stacks = _stacks(segments, defaultBranch, loaded);
-    final rows = _lanes(commits, owners, loaded, complete: complete);
-    return HistoryGraph._(rows, segments, defaultBranch, owners, loaded, stacks, complete);
+    final rows = _lanes(commits, owners, loaded, complete: complete, remotes: remotes);
+    return HistoryGraph._(rows, segments, defaultBranch, owners, loaded, stacks, complete, remotes);
   }
 
   /// The stacks: each live branch off the default branch (or off nothing loaded) with the branches
@@ -303,6 +316,7 @@ class HistoryGraph {
     Map<String, int> owners,
     Map<String, GraphCommit> loaded, {
     required bool complete,
+    Set<String> remotes = defaultRemotes,
   }) {
     final shown = {for (final c in commits) c.sha};
     final memo = <String, List<String>>{};
@@ -363,7 +377,7 @@ class HistoryGraph {
           ],
       ];
       final width = [lane + 1, for (final e in top) e.from + 1, for (final e in bottom) e.to + 1].reduce((a, b) => a > b ? a : b);
-      rows.add(GraphRow(c, lane, segOf(c.sha), top, bottom, width));
+      rows.add(GraphRow(c, lane, segOf(c.sha), top, bottom, width, remotes));
     }
     return rows;
   }
@@ -377,6 +391,9 @@ class HistoryGraph {
   final Map<String, GraphCommit> loaded;
   final List<BranchStack> stacks;
   final bool complete;
+
+  /// The remote names the rows' labels are told apart by.
+  final Set<String> remotes;
 
   /// The row of each shown commit.
   final Map<String, int> bySha;
@@ -397,9 +414,9 @@ class HistoryGraph {
         owners.putIfAbsent(c.sha, () => other.index);
         loaded.putIfAbsent(c.sha, () => c);
       }
-      return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete), copy, defaultBranch, owners, loaded, stacks, complete);
+      return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), copy, defaultBranch, owners, loaded, stacks, complete, remotes);
     }
-    return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete), segs, defaultBranch, owners, loaded, stacks, complete);
+    return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), segs, defaultBranch, owners, loaded, stacks, complete, remotes);
   }
 
   Segment segmentOf(GraphRow r) => r.segment < 0 ? Segment(-1, 'unnamed') : segments[r.segment];

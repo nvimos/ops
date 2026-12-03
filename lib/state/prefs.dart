@@ -142,6 +142,68 @@ class Prefs {
     _save();
   }
 
+  // Scoped values: one global value of a setting and, for a repository, an own value over it
+  // (Settings: "for this repository only"). Stored as `{key: {global: v, repos: {repo: v}}}`; [repo]
+  // is the repository root, as the rail's per-project arrangement keys it. Values are what JSON
+  // holds: bool, String (an enum's name), List<String>.
+
+  Map<String, Object?>? _scoped(String key) => ((_data['scoped'] as Map?)?[key] as Map?)?.cast<String, Object?>();
+
+  /// The value that applies to [repo]: its own when it has one, else the global one, else null.
+  /// A null [repo] reads the global value.
+  Object? scopedValue(String key, {String? repo}) {
+    final entry = _scoped(key);
+    if (entry == null) return null;
+    final own = repo == null ? null : (entry['repos'] as Map?)?[repo];
+    return own ?? entry['global'];
+  }
+
+  bool scopedFlag(String key, {String? repo, required bool fallback}) {
+    final v = scopedValue(key, repo: repo);
+    return v is bool ? v : fallback;
+  }
+
+  String? scopedText(String key, {String? repo}) {
+    final v = scopedValue(key, repo: repo);
+    return v is String ? v : null;
+  }
+
+  List<String>? scopedStrings(String key, {String? repo}) {
+    final v = scopedValue(key, repo: repo);
+    return v is List ? [for (final e in v) '$e'] : null;
+  }
+
+  /// Whether [repo] has a value of its own for [key] (the "for this repository only" box is ticked).
+  bool hasRepoValue(String key, String repo) => (_scoped(key)?['repos'] as Map?)?.containsKey(repo) ?? false;
+
+  /// Set the value every repository without its own follows.
+  void setGlobalValue(String key, Object value) => _putScoped(key, (entry) => entry['global'] = value);
+
+  /// Set [repo]'s own value.
+  void setRepoValue(String key, String repo, Object value) => _putScoped(key, (entry) {
+    final repos = ((entry['repos'] as Map?) ?? {}).cast<String, Object?>();
+    repos[repo] = value;
+    entry['repos'] = repos;
+  });
+
+  /// Drop [repo]'s own value: it follows the global one again.
+  void clearRepoValue(String key, String repo) {
+    if (!hasRepoValue(key, repo)) return;
+    _putScoped(key, (entry) {
+      final repos = (entry['repos'] as Map).cast<String, Object?>()..remove(repo);
+      repos.isEmpty ? entry.remove('repos') : entry['repos'] = repos;
+    });
+  }
+
+  void _putScoped(String key, void Function(Map<String, Object?> entry) change) {
+    final all = ((_data['scoped'] as Map?) ?? {}).cast<String, Object?>();
+    final entry = ((all[key] as Map?) ?? {}).cast<String, Object?>();
+    change(entry);
+    entry.isEmpty ? all.remove(key) : all[key] = entry;
+    _data['scoped'] = all;
+    _save();
+  }
+
   /// Put [path] at the front of the recent projects, once.
   void rememberProject(String path) {
     final list = recentProjects()..removeWhere((p) => p.toLowerCase() == path.toLowerCase());
