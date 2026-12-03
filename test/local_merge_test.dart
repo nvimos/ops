@@ -27,9 +27,10 @@ class _Recording extends SystemProcessRunner {
     String? stdin,
     Encoding encoding = systemEncoding,
     Map<String, String>? environment,
+    Duration? timeout,
   }) {
     calls.add(args);
-    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding, environment: environment);
+    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding, environment: environment, timeout: timeout);
   }
 }
 
