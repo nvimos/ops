@@ -186,6 +186,12 @@ Any list (files, commits, branches, dirs, tasks)
 |                    | CHANGES, commit message)                                |
 | `gg` / `G`         | first / last item                                       |
 | `Ctrl+D` / `Ctrl+U`| half a page down / up                                   |
+| `PgDn` / `PgUp`    | a page less one item down / up (TASK-254): the row that |
+|                    | was last on screen ends up first (Page Up: the first    |
+|                    | ends up last); in a list the cursor moves as many rows; |
+|                    | in the diff, the preview, Help and Log a view less one  |
+|                    | line; the step follows the view's height, at least one  |
+|                    | item, stopping at the ends                              |
 | `Enter`            | open or pick the item                                   |
 | `zo` / `zc`        | unfold / fold the selected file's folder (PR files)     |
 | `zR` / `zM`        | expand / collapse all folders                           |

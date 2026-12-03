@@ -23,6 +23,7 @@ import 'key_sequence.dart';
 import 'link_dialog.dart';
 import 'nav_history.dart';
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'path_cells.dart';
 import 'preview_pane.dart';
 import 'reveal.dart';
@@ -154,6 +155,10 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     final top = st.headersAbove(st.cursor) * addIgnoreHeaderHeight + st.cursor * addIgnoreRowHeight;
     revealRange(_scroll, top, addIgnoreRowHeight);
   }
+
+  /// Page Up / Page Down: the list scrolls a page less one row and the cursor moves as many rows,
+  /// so the row that was last on screen is first (TASK-254).
+  void _page(int dir) => st.move(dir * pageList(_scroll, dir, addIgnoreRowHeight));
 
   // Event handlers -------------------------------------------------------------------------------
 
@@ -392,6 +397,11 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     if (_ignoreFilesFocus.hasFocus) return _paneKey(e, atLines: false);
     if (_ignoreLinesFocus.hasFocus) return _paneKey(e, atLines: true);
     final hw = HardwareKeyboard.instance;
+    final page = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : pageKey(e);
+    if (page != null) {
+      _page(page);
+      return KeyEventResult.handled;
+    }
     final action = _action(e, hw);
     if (action != null) {
       action();

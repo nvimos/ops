@@ -67,4 +67,13 @@ class DiffScroll extends ScrollController {
     final p = position;
     jumpTo((p.pixels + lines * lineHeight).clamp(p.minScrollExtent, p.maxScrollExtent));
   }
+
+  /// Page Down ([dir] 1) / Page Up (-1): the view less one line, so the line that was last on
+  /// screen is first (TASK-254); at least one line, stopping at the ends.
+  void page(int dir) {
+    if (!hasClients) return;
+    final p = position;
+    final step = p.viewportDimension - lineHeight < lineHeight ? lineHeight : p.viewportDimension - lineHeight;
+    jumpTo((p.pixels + dir * step).clamp(p.minScrollExtent, p.maxScrollExtent));
+  }
 }

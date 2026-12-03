@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'page_step.dart';
 import 'reveal.dart';
 import 'text_width.dart';
 import 'theme.dart';
@@ -48,9 +49,14 @@ class FileTree extends StatefulWidget {
     this.selectBottom,
     this.onStep,
     this.wheelStep = 1,
+    this.pager,
   });
 
   final List<TreeFile> files;
+
+  /// Page Up / Page Down from the view: the list scrolls a page less one row and the file on the row
+  /// that was last on screen (or the nearest file) is selected (TASK-254).
+  final PageStepper? pager;
 
   /// The wheel steps through the files after a middle click, or with Shift (see [WheelMode]); null:
   /// the wheel only scrolls. [wheelStep] is Settings' rows per notch.
@@ -82,6 +88,27 @@ class _FileTreeState extends State<FileTree> {
   void initState() {
     super.initState();
     widget.selectBottom?.addListener(_onBottomRequest);
+    widget.pager?.attach(_page);
+  }
+
+  /// A page in [dir]: the list scrolls by the rows that fit less one, and the selection moves the
+  /// same number of rows (folder rows count; landing on one, the nearest file in [dir] is taken).
+  void _page(int dir) {
+    if (!mounted) return;
+    final rows = treeRows(widget.files, widget.collapsed);
+    if (rows.isEmpty) return;
+    final n = pageList(_scroll, dir, builtRowExtent(_scroll) ?? 24);
+    final i = rows.indexWhere((e) => e is FileEntry && e.file.path == widget.selected);
+    final at = i < 0 ? 0 : (i + dir * n).clamp(0, rows.length - 1);
+    int? file(int from, int step) {
+      for (var k = from; k >= 0 && k < rows.length; k += step) {
+        if (rows[k] is FileEntry) return k;
+      }
+      return null;
+    }
+
+    final pick = file(at, dir) ?? file(at, -dir);
+    if (pick != null) widget.onSelect((rows[pick] as FileEntry).file.path);
   }
 
   void _onBottomRequest() => WidgetsBinding.instance.addPostFrameCallback((_) => _selectBottom());
@@ -106,12 +133,17 @@ class _FileTreeState extends State<FileTree> {
       old.selectBottom?.removeListener(_onBottomRequest);
       widget.selectBottom?.addListener(_onBottomRequest);
     }
+    if (widget.pager != old.pager) {
+      old.pager?.detach(_page);
+      widget.pager?.attach(_page);
+    }
     if (widget.selected != old.selected) _reveal();
   }
 
   @override
   void dispose() {
     widget.selectBottom?.removeListener(_onBottomRequest);
+    widget.pager?.detach(_page);
     _scroll.dispose();
     super.dispose();
   }

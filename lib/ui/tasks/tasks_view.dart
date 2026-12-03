@@ -15,6 +15,7 @@ import '../error_view.dart';
 import '../key_sequence.dart';
 import '../nav_history.dart';
 import '../nav_keys.dart';
+import '../page_step.dart';
 import '../wheel_mode.dart';
 import '../widgets.dart';
 import 'change_detail.dart';
@@ -452,6 +453,10 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     move(dir * (view / 2 / TaskRows.rowHeight).floor());
   }
 
+  /// Page Up / Page Down (TASK-254): the list a page less one row, the selection as many rows, so
+  /// the row that was last on screen is first.
+  void _pageRows(int dir) => move(dir * pageList(scroll, dir, TaskRows.rowHeight));
+
   void _scrollTo(int? index) {
     if (index == null || !scroll.hasClients) return;
     final top = index * TaskRows.rowHeight, bottom = top + TaskRows.rowHeight;
@@ -496,6 +501,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       LogicalKeyboardKey.keyD when hw.isControlPressed => () => _page(1),
       LogicalKeyboardKey.keyU when hw.isControlPressed => () => _page(-1),
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
+      _ when pane == TasksPane.list && pageKey(e) != null => () => _pageRows(pageKey(e)!),
       LogicalKeyboardKey.enter when pane == TasksPane.nav => _right,
       LogicalKeyboardKey.enter when browser.selected == null => () => move(1),
       LogicalKeyboardKey.escape when browser.selected != null => close,

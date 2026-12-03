@@ -8,6 +8,7 @@ import '../backend/models.dart';
 import '../timing/ui_timing.dart';
 import 'list_pair.dart';
 import 'action_queue.dart';
+import 'page_stepper.dart';
 import 'session.dart';
 import 'status_store.dart';
 
@@ -315,6 +316,23 @@ class ChangesState extends ChangeNotifier {
   /// Per list (STAGED, CHANGES): bumps when the keyboard comes up into it from below; its file
   /// tree selects the lowest visible file then.
   final selectBottom = [ValueNotifier<int>(0), ValueNotifier<int>(0)];
+
+  /// Per list (STAGED, CHANGES): Page Up / Page Down, done by its file tree (TASK-254).
+  final pagers = [PageStepper(), PageStepper()];
+
+  /// Page Up / Page Down ([dir] -1 / 1): the active list a page less one row, the selection with
+  /// it; the diff a view less one line. The branch switcher and CONFLICTS have none.
+  void page(int dir) {
+    switch (pane) {
+      case ChangesPane.staged:
+        pagers[0].page(dir);
+      case ChangesPane.unstaged:
+        pagers[1].page(dir);
+      case ChangesPane.diff:
+        diffScroll.page(dir);
+      default:
+    }
+  }
 
   /// The list pane the diff was entered from, for Left.
   ChangesPane _lastList = ChangesPane.staged;

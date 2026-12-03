@@ -34,6 +34,7 @@ const keyTable = [
       ('gg  G', 'first or last item'),
       ('{ }', 'three items up or down in a list'),
       ('Ctrl+DU', 'half a page down or up'),
+      ('Page{up}{down}', 'a page less one item up or down: the last row seen stays on screen (lists, diffs, the preview, Help)'),
       ('Enter', 'open or pick the item'),
       ('o', 'open it in Neovim (not local)'),
       ('hl, ad, {left}{right}', 'navigate'),
