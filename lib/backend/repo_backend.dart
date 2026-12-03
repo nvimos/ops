@@ -78,7 +78,22 @@ abstract interface class RepoBackend {
 
   // Git ---------------------------------------------------------------------------------------
 
+  /// The local branches only; called on every git change (`StatusStore`), so it stays cheap.
   Future<Branches> branches();
+
+  /// The remotes, their branches and the local branches' upstream tracks (ops-remote-branches).
+  /// Read when a picker or History needs it, never on status. Throws on a relay without it; the
+  /// caller shows no remote sections ([RemoteBranches.none]).
+  Future<RemoteBranches> remoteBranches();
+
+  /// `git fetch --prune` of [remote], or of every remote in parallel; non-interactive, each remote
+  /// bounded (30 s), refused per remote by the security preflight. Throws only when every remote
+  /// failed, or on a relay without it.
+  Future<FetchResult> fetch({String? remote});
+
+  /// Bring the local [branch] up to its upstream when that is a fast-forward (git refuses
+  /// otherwise). The checked-out branch updates the folder, guarded by [how] like [checkout].
+  Future<void> fastForward(String branch, {CheckoutHow? how});
 
   /// The tag names, newest first (a tag named like a branch comes as `tags/<name>`). Throws on a
   /// relay without it; the caller does without.

@@ -184,7 +184,9 @@ mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
 # then tests there in the branch's own place (main: ~/ts/ops; other branches: ~/ts/wt/<branch>), so
 # runs from several worktrees here go side by side. Output printed and saved in out/mac.
 files ?=
-mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' -Concurrency $(test_concurrency)
+# relay=<path>: a relay checkout other than ../nvimos-relay (a relay worktree of the same work).
+relay ?=
+mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' -Concurrency $(test_concurrency) $(if $(relay),-Relay '$(relay)',)
 
 mac-test: ## tests on the Mac, the whole suite or files="test/a_test.dart ..." (dirty=1: uncommitted too)
 	pwsh -NoProfile -File tool/mac.ps1 -What test $(mac_run) -Files '$(files)'

@@ -122,7 +122,20 @@ if (Test-Path "$Relay/.git") {
 New-Item -ItemType Directory -Force out/mac | Out-Null
 $log = 'out/mac/{0}-{1}-{2}.txt' -f (Get-Date -Format 'yyyy-MM-dd-HHmmss'), $slot, $What
 $runArgs = @($What, $Dir, $slot, $commit, $relayCommit, $Timeout, $Concurrency) + @(-split $Files)
+
+# One line per start and per result in the main checkout's out/mac/runs.log, shared by every
+# worktree here, so the runs of parallel work can be watched in one place.
+$main = Split-Path (git rev-parse --path-format=absolute --git-common-dir)
+$runs = Join-Path $main 'out/mac/runs.log'
+New-Item -ItemType Directory -Force (Split-Path $runs) | Out-Null
+$label = if ($Files) { '{0} {1}' -f $What, (@(-split $Files | ForEach-Object { Split-Path -Leaf $_ }) -join ' ') } else { "$What (all)" }
+Add-Content $runs ('{0}  start {1} {2}' -f (Get-Date -Format 'HH:mm:ss'), $slot, $label)
+$clock = [Diagnostics.Stopwatch]::StartNew()
+
 Invoke-MacScript tool/mac/run.sh $runArgs 2>&1 | Tee-Object -FilePath $log
 $code = $LASTEXITCODE
+$counts = (Select-String -Path $log -Pattern '^\d+:\d+ (\+\d+(?: ~\d+)?(?: -\d+)?):' | Select-Object -Last 1).Matches.Groups[1].Value
+Add-Content $runs ('{0} {1} {2} {3} {4}s {5}' -f (Get-Date -Format 'HH:mm:ss'), $(if ($code) { ' FAIL' } else { '   ok' }),
+  $slot, $label, [int]$clock.Elapsed.TotalSeconds, $counts)
 '   saved {0}' -f $log
 exit $code

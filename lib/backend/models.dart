@@ -26,6 +26,83 @@ class Branches {
   final List<Branch> list;
 }
 
+/// A remote of the repository (ops-remote-branches).
+class Remote {
+  Remote(Map<String, Object?> m) : name = str(m['name']), url = str(m['url']);
+  final String name, url;
+}
+
+/// A branch under `refs/remotes/<remote>/` (ops-remote-branches). [name] is the whole path under
+/// that prefix (`mac-run/main` stays nested); [full] is how lists show it (`m1/mac-run/main`).
+class RemoteBranch {
+  RemoteBranch(Map<String, Object?> m)
+    : remote = str(m['remote']),
+      name = str(m['name']),
+      sha = str(m['sha']),
+      date = DateTime.fromMillisecondsSinceEpoch(intOr(m['date']) * 1000),
+      subject = str(m['subject']);
+  final String remote, name, sha, subject;
+  final DateTime date;
+
+  String get full => '$remote/$name';
+
+  /// The ref git gets, so a local branch named like a remote one stays apart.
+  String get ref => 'refs/remotes/$remote/$name';
+}
+
+/// How far a local branch is from its upstream, from `%(upstream:track)`: `""`, `[ahead 2]`,
+/// `[behind 1]`, `[ahead 2, behind 1]` or `[gone]`. Not the Tasks "ahead of the default branch".
+class Track {
+  const Track({this.ahead = 0, this.behind = 0, this.gone = false});
+
+  factory Track.parse(String text) {
+    final t = text.trim();
+    if (t == '[gone]') return const Track(gone: true);
+    int count(String word) => int.tryParse(RegExp('$word (\\d+)').firstMatch(t)?.group(1) ?? '') ?? 0;
+    return Track(ahead: count('ahead'), behind: count('behind'));
+  }
+
+  final int ahead, behind;
+
+  /// The upstream was pruned.
+  final bool gone;
+
+  /// Behind its upstream with nothing of its own: a fast-forward brings it up to date.
+  bool get canFastForward => !gone && behind > 0 && ahead == 0;
+}
+
+/// The remotes, their branches, and each local branch's upstream with its [Track]
+/// (`RepoBackend.remoteBranches`, ops-remote-branches). Local branches stay in [Branches].
+class RemoteBranches {
+  RemoteBranches(Map<String, Object?> m)
+    : remotes = asList(m['remotes']).map((e) => Remote(asMap(e))).toList(),
+      branches = asList(m['branches']).map((e) => RemoteBranch(asMap(e))).toList(),
+      upstream = asMap(m['upstream']).map((k, v) => MapEntry(k, str(v))),
+      track = asMap(m['track']).map((k, v) => MapEntry(k, Track.parse(str(v))));
+
+  /// No remotes (also what an older relay without the call amounts to).
+  RemoteBranches.none() : remotes = const [], branches = const [], upstream = const {}, track = const {};
+
+  final List<Remote> remotes;
+  final List<RemoteBranch> branches;
+
+  /// Local branch name → its upstream as shown (`origin/main`); only branches that have one.
+  final Map<String, String> upstream;
+
+  /// Local branch name → how far it is from its upstream; only branches that have one.
+  final Map<String, Track> track;
+}
+
+/// What a fetch did (`RepoBackend.fetch`, ops-remote-branches): the remotes that failed, with why
+/// (unreachable, timed out, refused by the preflight naming the key), and whether any ref moved.
+class FetchResult {
+  FetchResult(Map<String, Object?> m)
+    : failed = asMap(m['failed']).map((k, v) => MapEntry(k, str(v))),
+      moved = m['moved'] == true;
+  final Map<String, String> failed;
+  final bool moved;
+}
+
 /// A merge started in its worktree: where it is, and the files it conflicts on (empty: clean).
 class MergeStart {
   MergeStart(Map<String, Object?> m)

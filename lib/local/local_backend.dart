@@ -211,6 +211,15 @@ class LocalBackend implements RepoBackend {
   // Git ---------------------------------------------------------------------------------------
 
   @override
+  // ops-remote-branches, TASK-257 (Ops side): not built yet.
+  @override
+  Future<RemoteBranches> remoteBranches() => throw UnimplementedError('remoteBranches');
+  @override
+  Future<FetchResult> fetch({String? remote}) => throw UnimplementedError('fetch');
+  @override
+  Future<void> fastForward(String branch, {CheckoutHow? how}) => throw UnimplementedError('fastForward');
+
+  @override
   Future<Branches> branches() async {
     const sep = '\u001f';
     const end = '\u001e';

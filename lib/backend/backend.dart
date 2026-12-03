@@ -155,6 +155,13 @@ class NvimBackend implements RepoBackend, EditorSession {
   Future<Branches> branches() async => Branches(asMap(await _git('branches')));
   @override
   Future<List<String>> tags() async => asList(await _git('tags')).map(str).toList();
+  // ops-remote-branches, TASK-257 (relay side): not wired yet.
+  @override
+  Future<RemoteBranches> remoteBranches() => throw UnimplementedError('remoteBranches');
+  @override
+  Future<FetchResult> fetch({String? remote}) => throw UnimplementedError('fetch');
+  @override
+  Future<void> fastForward(String branch, {CheckoutHow? how}) => throw UnimplementedError('fastForward');
   @override
   Future<List<Commit>> log(String base, String head) async =>
       asList(await _git('log', [base, head])).map((e) => Commit(asMap(e))).toList();
