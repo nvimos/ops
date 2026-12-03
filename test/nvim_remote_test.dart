@@ -164,6 +164,17 @@ void main() {
     expect('${await fetch}', contains('timed out'));
   }, timeout: const Timeout(Duration(seconds: 30)));
 
+  test('checkoutTracking: a local branch tracking the remote one; an existing name is refused', () async {
+    await b.checkoutTracking('m1/mac-run/main', 'mac');
+    expect((await git(repo, ['branch', '--show-current'])).trim(), 'mac');
+    expect((await b.remoteBranches()).upstream['mac'], 'm1/mac-run/main');
+    await expectLater(b.checkoutTracking('origin/main', 'main'), throwsA(predicate((e) => '$e'.contains('exists already'))));
+    await File('${repo.path}/a.txt').writeAsString('edited\n');
+    await expectLater(b.checkoutTracking('origin/main', 'o'), throwsA(anything));
+    await b.checkoutTracking('origin/main', 'o', how: CheckoutHow.stash);
+    expect((await git(repo, ['branch', '--show-current'])).trim(), 'o');
+  });
+
   test('an older relay: a recognisable error', () async {
     await b.rpc.lua("require('nvimos.git').remote_branches = nil");
     await expectLater(b.remoteBranches(), throwsA(isA<RelayLacks>()));

@@ -255,10 +255,9 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> checkout(String branch, {CheckoutHow? how}) => _git('checkout', [branch, if (how != null) how.name]);
 
-  /// Needs a relay function that does not exist yet.
   @override
   Future<void> checkoutTracking(String remoteRef, String name, {CheckoutHow? how}) =>
-      Future.error(RelayLacks('checkout_tracking'));
+      _newGit('checkout_tracking', [remoteRef, name, if (how != null) how.name]);
   @override
   Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse}) async =>
       MergeOutcome.from(await _git('merge', [base, head, how.name]));
