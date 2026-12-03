@@ -60,6 +60,31 @@ void main() {
     await until(() => m.session.switchingTo.value == null && m.st.branches?.current == 'main');
   });
 
+  test('a HEAD detached outside the app: the header shows its short sha; a detach in the app goes when HEAD moves', () async {
+    final m = await open();
+    final first = (await git(m.repo.work, ['rev-parse', 'HEAD~0'])).trim();
+    await git(m.repo.work, ['checkout', '-q', '--detach', 'HEAD']); // from a terminal
+    await until(() => m.session.repo?.detached != null);
+    expect(m.session.repo!.detached, first.substring(0, 8));
+    expect(m.session.repo!.head, isNull);
+    String? label() => ActiveDirHeader.branchLabel(m.session.repo?.head, m.session.switchingTo.value,
+        detachedAt: m.session.detachedAt.value, detached: m.session.repo?.detached);
+    expect(label(), 'detached at ${first.substring(0, 8)}');
+
+    // a detach in the app names the remote branch, until a terminal moves HEAD elsewhere
+    expect(await m.st.detachTo(m.fix), isNull);
+    await until(() => m.session.repo?.detached == m.fix.sha.substring(0, 8));
+    expect(label(), 'detached at origin/fix-login');
+    await git(m.repo.work, ['checkout', '-q', '--detach', first]);
+    await until(() => m.session.repo?.detached == first.substring(0, 8));
+    expect(m.session.detachedAt.value, isNull);
+    expect(label(), 'detached at ${first.substring(0, 8)}');
+
+    // the relay's event: an older one sends the sha as head only; a newer one says detached too
+    expect(RepoInfo({'cwd': '/r', 'head': 'abcdef12', 'detached': 'abcdef12'}).head, isNull);
+    expect(RepoInfo({'cwd': '/r', 'head': 'main'}).detached, isNull);
+  });
+
   test('Detach with changes in the way: refused until the guard says how', () async {
     final m = await open();
     await File('${m.repo.work.path}/base.txt').writeAsString('edited\n');

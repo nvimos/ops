@@ -8,7 +8,9 @@ import '../state/session.dart';
 import '../tasks/commit_marks.dart';
 import '../tasks/model.dart';
 import '../tasks/workspace.dart';
+import '../backend/repo_backend.dart' show CheckoutHow;
 import 'branch_picker.dart';
+import 'checkout_dialog.dart';
 import 'conflict_view.dart';
 import 'dates.dart';
 import 'diff_view.dart';
@@ -103,9 +105,12 @@ class _PrViewState extends State<PrView> {
     if (mounted) showActionError(context, err);
   }
 
-  /// The bar's button: the checked-out branch refuses while uncommitted changes are in the way (the
-  /// backend's guard); another branch just moves.
-  Future<void> _fastForward(FastForwardOffer o) async => _report(await _pr.fastForward(o.branch));
+  /// The bar's button: for the checked-out branch with uncommitted changes in the way, the modal of
+  /// a switch asks first (stash or discard; Cancel leaves everything); another branch just moves.
+  Future<void> _fastForward(FastForwardOffer o) async => _report(await _pr.fastForward(o.branch, ask: (files) => _askFastForward(o.branch, files)));
+
+  Future<CheckoutHow?> _askFastForward(String branch, List<StatusFile> files) async =>
+      mounted ? askCheckout(context, branch: branch, files: files, fastForward: true) : null;
 
   Future<void> _jump(int line, bool isOld) async => _report(await _pr.openInNeovim(line, isOld: isOld));
 

@@ -387,9 +387,13 @@ class RepoInfo {
   RepoInfo(Map<String, Object?> m)
     : cwd = str(m['cwd']),
       root = m['root'] is String ? m['root'] as String : null,
-      head = m['head'] is String ? m['head'] as String : null;
+      head = m['head'] is String && m['detached'] is! String ? m['head'] as String : null,
+      detached = m['detached'] is String ? m['detached'] as String : null;
   final String cwd;
-  final String? root, head;
+
+  /// [head]: the checked-out branch, null on a detached HEAD; [detached]: then the short sha
+  /// HEAD is at (null when the backend doesn't say: an older relay sends that sha as [head]).
+  final String? root, head, detached;
 }
 
 class FileText {

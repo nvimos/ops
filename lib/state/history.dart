@@ -178,20 +178,23 @@ class HistoryState extends ChangeNotifier {
 
   void clearTicks() => setTicks(const {});
 
-  /// The full refs of the ticked names that exist now, and every tip, from [br] and [rb]; a local
-  /// branch named like a remote one stays apart because git gets `refs/heads/...` or `refs/remotes/...`.
+  /// The full refs of the ticked names that exist now, and every tip, from [br] and [rb]. A name of
+  /// a remote branch is that branch; a local one named like it is ticked as `heads/<name>`
+  /// ([BranchPickerState.tickKey]), so the two stay apart.
   void _resolveTicks(Branches br, RemoteBranches rb) {
     final tips = <String, String>{
       for (final b in br.list) 'refs/heads/${b.name}': b.sha,
       for (final b in rb.branches) b.ref: b.sha,
     };
     _tips = tips;
-    _revs = [
-      for (final t in ticks) ...[
-        if (tips.containsKey('refs/heads/$t')) 'refs/heads/$t',
-        if (tips.containsKey('refs/remotes/$t')) 'refs/remotes/$t',
-      ],
-    ];
+    String? refOf(String t) {
+      if (t.startsWith('heads/') && tips.containsKey('refs/heads/${t.substring(6)}')) return 'refs/heads/${t.substring(6)}';
+      if (tips.containsKey('refs/remotes/$t')) return 'refs/remotes/$t';
+      if (tips.containsKey('refs/heads/$t')) return 'refs/heads/$t';
+      return null;
+    }
+
+    _revs = [for (final t in ticks) ?refOf(t)];
   }
 
   bool get hasFilter => query.isNotEmpty || path.isNotEmpty || stackRoot != null;

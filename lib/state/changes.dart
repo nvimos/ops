@@ -694,6 +694,7 @@ class ChangesState extends ChangeNotifier {
   /// Check out the commit of [b], detached; the header says `detached at origin/fix-login` at once.
   /// No switch is in flight, so [Session.switchingTo] stays clear.
   Future<String?> detachTo(RemoteBranch b, {CheckoutHow? how}) async {
+    session.detachedSha = b.sha;
     session.detachedAt.value = b.full;
     final err = await act('checkout', (x) => x.checkout(b.sha, how: how));
     if (err != null && session.detachedAt.value == b.full) session.detachedAt.value = null;

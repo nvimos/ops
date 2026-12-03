@@ -92,6 +92,7 @@ class LocalBackend implements RepoBackend {
         'cwd': root,
         'root': root,
         'head': w.head(),
+        'detached': w.detached(),
         'paths': [...c.paths],
         'refs': c.refs,
         'index': c.index,
@@ -303,7 +304,7 @@ class LocalBackend implements RepoBackend {
     final remote = await cache.read;
     final heads = await _git([
       'for-each-ref',
-      '--format=%(refname:short)%1f%(upstream:short)%1f%(upstream:track)%1e',
+      '--format=%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track)%1e',
       'refs/heads',
     ]);
     final upstream = <String, String>{};
@@ -393,7 +394,7 @@ class LocalBackend implements RepoBackend {
     const end = '\u001e';
     final result = await _git([
       'for-each-ref',
-      '--format=%(refname:short)%1f%(objectname)%1f%(upstream:short)%1f%(HEAD)%1f%(committerdate:unix)%1f%(subject)%1e',
+      '--format=%(refname:lstrip=2)%1f%(objectname)%1f%(upstream:lstrip=2)%1f%(HEAD)%1f%(committerdate:unix)%1f%(subject)%1e',
       'refs/heads',
     ]);
     final list = <Map<String, Object?>>[];
@@ -422,14 +423,14 @@ class LocalBackend implements RepoBackend {
 
   @override
   Future<List<String>> tags() async {
-    final result = await _git(['for-each-ref', '--sort=-creatordate', '--format=%(refname:short)', 'refs/tags']);
+    final result = await _git(['for-each-ref', '--sort=-creatordate', '--format=%(refname:lstrip=2)', 'refs/tags']);
     return [for (final line in result.stdout.split('\n')) if (line.trim().isNotEmpty) line.trim()];
   }
 
   @override
   Future<Set<String>> merged(String base) async {
     final tip = (await _git(['rev-parse', base])).stdout.trim();
-    final result = await _git(['for-each-ref', '--merged=$base', '--format=%(refname:short)%1f%(objectname)', 'refs/heads']);
+    final result = await _git(['for-each-ref', '--merged=$base', '--format=%(refname:lstrip=2)%1f%(objectname)', 'refs/heads']);
     return {
       for (final line in result.stdout.split('\n'))
         if (line.trim().split('\u001f') case [final name, final sha] when name != base && sha != tip) name,

@@ -16,12 +16,14 @@ class ActiveDirHeader extends StatelessWidget {
   static const height = 30.0;
 
   /// The branch to show: the one a checkout is going to, with "…" until the repository reports it
-  /// as the head; else the head.
-  static String? branchLabel(String? head, String? switchingTo, {String? detachedAt}) => switchingTo != null && switchingTo != head
+  /// as the head; else the head. Detached: the remote branch a detach in the app went to
+  /// ([detachedAt]), else the short sha the repository reports ([detached]).
+  static String? branchLabel(String? head, String? switchingTo, {String? detachedAt, String? detached}) =>
+      switchingTo != null && switchingTo != head
       ? '$switchingTo…'
       : detachedAt != null
       ? 'detached at $detachedAt'
-      : head;
+      : head ?? (detached != null ? 'detached at $detached' : null);
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +37,7 @@ class ActiveDirHeader extends StatelessWidget {
   Widget _strip(Session s) {
     final repo = s.repo;
     final dir = repo?.cwd ?? '';
-    final head = branchLabel(repo?.head, s.switchingTo.value, detachedAt: s.detachedAt.value);
+    final head = branchLabel(repo?.head, s.switchingTo.value, detachedAt: s.detachedAt.value, detached: repo?.detached);
     return Container(
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 12),

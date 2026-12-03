@@ -9,6 +9,7 @@ import '../backend/repo_backend.dart';
 import '../local/editors.dart';
 import '../local/external_editor.dart';
 import '../local/local_backend.dart';
+import '../local/repo_watcher.dart' show RepoWatcher;
 import '../local/terminals.dart';
 import '../rpc/client.dart';
 import 'action_queue.dart';
@@ -74,9 +75,13 @@ class Session extends ChangeNotifier {
   final switchingTo = ValueNotifier<String?>(null);
 
   /// The remote branch a detached checkout started in the app is at (`origin/fix-login`): the
-  /// header says `detached at <it>`. Set at the click, cleared when a branch is the head again.
-  /// Not a switch in flight, so it never waits on [switchDone].
+  /// header says `detached at <it>`. Set at the click, cleared when a branch is the head again or
+  /// HEAD is at another commit than [detachedSha]. Not a switch in flight, so it never waits on
+  /// [switchDone].
   final detachedAt = ValueNotifier<String?>(null);
+
+  /// The full sha the detach of [detachedAt] checked out.
+  String? detachedSha;
 
   /// What picking a remote branch does here: the repository's own choice, else the global one,
   /// else Detach (Settings: Picking a remote branch).
@@ -257,7 +262,7 @@ class Session extends ChangeNotifier {
       editor = ExternalEditor(editors, root: b.root);
       conn = Conn.connected;
       cursor = null;
-      repo = RepoInfo({'cwd': b.root, 'root': b.root, 'head': branches.current});
+      repo = RepoInfo({'cwd': b.root, 'root': b.root, 'head': branches.current, 'detached': RepoWatcher.detachedAt(b.root)});
       _sub = b.events.listen(_onEvent);
       b.done.then((_) => _lost());
       b.watch();
@@ -428,7 +433,11 @@ class Session extends ChangeNotifier {
         notices.show(str(ev.data['message']), detail: str(ev.data['detail']), failure: false);
       case 'git':
         repo = RepoInfo(ev.data);
-        if (repo?.head != null) detachedAt.value = null;
+        // A branch again, or HEAD at another commit (a checkout from a terminal): the remote
+        // branch of the detach is no longer where HEAD is.
+        final now = repo?.detached;
+        final moved = now != null && detachedSha != null && !detachedSha!.startsWith(now);
+        if (repo?.head != null || moved) detachedAt.value = null;
         gitHint = ev.data;
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
@@ -479,7 +488,7 @@ class Session extends ChangeNotifier {
 
   /// The cwd moved without a repo change (no git event for that): keep [repo] current.
   void movedTo(String cwd) {
-    repo = RepoInfo({'cwd': cwd, 'root': repo?.root, 'head': repo?.head});
+    repo = RepoInfo({'cwd': cwd, 'root': repo?.root, 'head': repo?.head, 'detached': repo?.detached});
     _notify();
   }
 

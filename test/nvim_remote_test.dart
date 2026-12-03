@@ -175,6 +175,21 @@ void main() {
     expect((await git(repo, ['branch', '--show-current'])).trim(), 'o');
   });
 
+  test('the git info says detached, with the short sha, beside the head', () async {
+    const read = "local r = require('nvimos.repo'); local i = r.info(); return { r.head(i.git_dir), r.detached(i.git_dir) or vim.NIL }";
+    expect(await b.rpc.lua(read), ['main', null]);
+    final sha = (await git(repo, ['rev-parse', 'HEAD'])).trim();
+    await git(repo, ['checkout', '-q', '--detach']);
+    expect(await b.rpc.lua(read), [sha.substring(0, 8), sha.substring(0, 8)]);
+  });
+
+  test('a local branch named like a remote one is listed by its own name', () async {
+    await git(repo, ['branch', 'origin/main']);
+    final names = (await b.branches()).list.map((x) => x.name);
+    expect(names, contains('origin/main'));
+    expect(names, isNot(contains('heads/origin/main')));
+  });
+
   test('an older relay: a recognisable error', () async {
     await b.rpc.lua("require('nvimos.git').remote_branches = nil");
     await expectLater(b.remoteBranches(), throwsA(isA<RelayLacks>()));

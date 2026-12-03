@@ -134,8 +134,16 @@ class BranchPickerState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What a tick of [row] is stored as: the name, the full name of a remote branch, and for a local
+  /// branch named like a remote one `heads/<name>` (git's own way to tell them apart).
+  String? tickKey(PickRow row) => switch (row) {
+    LocalRow(:final name) => remoteBranch(name) != null ? 'heads/$name' : name,
+    RemoteRow(:final branch) => branch.full,
+    _ => null,
+  };
+
   void toggleTick(PickRow row) {
-    final t = row.text;
+    final t = tickKey(row);
     if (t == null) return;
     if (!ticked.remove(t)) ticked.add(t);
     notifyListeners();

@@ -116,6 +116,13 @@ void main() {
     expect(s.ticked, {'origin/main'});
   });
 
+  test('a local branch named like a remote one ticks as heads/<name>', () {
+    final s = make(mode: PickMode.tick);
+    expect(s.tickKey(const LocalRow('origin/main')), 'heads/origin/main');
+    expect(s.tickKey(const LocalRow('dev')), 'dev');
+    expect(s.tickKey(RemoteRow(s.remoteBranch('origin/main')!)), 'origin/main');
+  });
+
   test('rows are one list until something changes', () {
     final s = make();
     expect(identical(s.rows, s.rows), isTrue);

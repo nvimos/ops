@@ -486,7 +486,7 @@ class _BranchPickerState extends State<BranchPicker> {
         trailing: _trackText(l.track),
         merged: widget.merged.contains(l.name),
         tag: widget.tags.contains(l.name),
-        ticked: widget.mode == PickMode.tick ? _s.ticked.contains(l.name) : null,
+        ticked: widget.mode == PickMode.tick ? _s.ticked.contains(_s.tickKey(l)) : null,
         selected: on,
         onTap: tap,
       ),

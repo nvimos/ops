@@ -55,6 +55,24 @@ void main() {
     expect(st.ticks, ['m1/mac-run/main', 'origin/main']);
   });
 
+  test('a local branch named like a remote one: listed by its name, ticked apart as heads/<name>', () async {
+    await open();
+    // A local `m1/mac-run/main` at the first commit, beside the remote one a commit ahead.
+    await git(repo.work, ['branch', 'm1/mac-run/main', 'origin/main']);
+    final br = await session.backend!.branches();
+    expect(br.list.map((b) => b.name), contains('m1/mac-run/main'));
+    expect(br.list.map((b) => b.name), isNot(contains('heads/m1/mac-run/main')));
+
+    st.setTicks({'m1/mac-run/main'}); // the remote one
+    await st.refresh();
+    expect(subjects(), contains('mac work'));
+
+    st.setTicks({'heads/m1/mac-run/main'}); // the local one
+    await st.refresh();
+    expect(st.refsApplied, isTrue);
+    expect(subjects(), {'first'});
+  });
+
   test('a ticked ref that is missing falls back, keeps its tick, and draws again when it returns', () async {
     await open();
     st.setTicks({'origin/gone'});

@@ -152,11 +152,24 @@ class RepoWatcher {
 
   /// The branch HEAD names, or null on a detached HEAD or when it cannot be read.
   String? head() {
+    final text = _headFile(root);
+    const prefix = 'ref: refs/heads/';
+    return text != null && text.startsWith(prefix) ? text.substring(prefix.length) : null;
+  }
+
+  /// The short sha HEAD is at when it is detached (no branch checked out), else null.
+  String? detached() => detachedAt(root);
+
+  /// [detached] for the repository at [root], without a watcher.
+  static String? detachedAt(String root) {
+    final text = _headFile(root);
+    return text != null && RegExp(r'^[0-9a-f]{40,64}$').hasMatch(text) ? text.substring(0, 8) : null;
+  }
+
+  static String? _headFile(String root) {
     final gitdir = _linkedGitDir(root) ?? '$root/.git';
     try {
-      final text = File('$gitdir/HEAD').readAsStringSync().trim();
-      const prefix = 'ref: refs/heads/';
-      return text.startsWith(prefix) ? text.substring(prefix.length) : null;
+      return File('$gitdir/HEAD').readAsStringSync().trim();
     } on FileSystemException {
       return null;
     }

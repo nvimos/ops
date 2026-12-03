@@ -93,9 +93,9 @@ void main() {
     await until(() => !pr.loading && pr.diff?.files.any((f) => f.path == 'peer.txt') == true);
     expect(pr.diff!.files.map((f) => f.path), ['peer.txt']);
 
-    // the branch list shortens the local twin to `heads/origin/feat` (git's disambiguation)
-    expect(pr.branchNames, contains('heads/origin/feat'));
-    pr.pick(head: 'heads/origin/feat', headRemote: false);
+    // the branch list names the local twin by its own name; the side flag keeps the two apart
+    expect(pr.branchNames, contains('origin/feat'));
+    pr.pick(head: 'origin/feat', headRemote: false);
     await until(() => !pr.loading && pr.diff?.files.any((f) => f.path == 'twin.txt') == true);
     expect(pr.diff!.files.map((f) => f.path), ['twin.txt']);
     expect(pr.headRef, 'refs/heads/origin/feat');
@@ -169,6 +169,15 @@ void main() {
     expect(await pr.fastForward('main'), contains('commit or discard your changes'));
     await _settled(pr);
     expect(pr.fastForwards, hasLength(1));
+
+    // what the modal lists: the checked-out base's changed file; another branch has none
+    expect((await pr.fastForwardBlockers('main')).map((f) => f.path), ['a.txt']);
+    expect(await pr.fastForwardBlockers('topic'), isEmpty);
+    // Stash and fast-forward: main moves, the edit waits in the stash
+    expect(await pr.fastForward('main', how: CheckoutHow.stash), isNull);
+    await until(() => !pr.loading && pr.fastForwards.isEmpty);
+    expect(await File('${repo.work.path}/a.txt').readAsString(), isNot('edited\n'));
+    expect(await git(repo.work, ['stash', 'list']), isNotEmpty);
   });
 
   testWidgets('the view dims Merge and Rebase for a remote head and says why; the bar fast-forwards', (t) async {
@@ -201,11 +210,44 @@ void main() {
     await t.tap(find.text('Fast-forward'));
     await t.pump();
     expect(find.byType(FastForwardBar), findsNothing, reason: 'optimistic: the bar goes at once');
+    // main is checked out with changed files: the modal asks first, worded for a fast-forward
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(find.text('Fast-forward main?'), findsOneWidget);
+    expect(backend.forwarded, isEmpty);
+    await t.tap(find.text('Stash and fast-forward'));
     backend.release.complete();
     for (var i = 0; i < 10; i++) {
       await t.pump(const Duration(milliseconds: 20));
     }
-    expect(backend.forwarded, ['main']);
+    expect(backend.forwarded, ['main stash']);
+  });
+
+  testWidgets('the fast-forward modal: Cancel moves nothing and brings the bar back', (t) async {
+    final backend = _RemoteView();
+    final s = Session()
+      ..backend = backend
+      ..repo = RepoInfo({'cwd': '/webshop', 'root': '/webshop', 'head': 'main'});
+    final pr = PrState(s);
+    addTearDown(s.dispose);
+    addTearDown(pr.dispose);
+    await t.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: Scaffold(body: PrView(state: pr)))));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await t.tap(find.text('Fast-forward'));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    await t.tap(find.text('Cancel'));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(backend.forwarded, isEmpty);
+    expect(find.byType(FastForwardBar), findsOneWidget);
   });
 }
 
@@ -229,7 +271,7 @@ class _RemoteView extends ViewBackend {
 
   @override
   Future<void> fastForward(String branch, {CheckoutHow? how}) async {
-    forwarded.add(branch);
+    forwarded.add(how == null ? branch : '$branch ${how.name}');
     await release.future;
   }
 }

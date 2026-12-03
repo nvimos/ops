@@ -170,17 +170,17 @@ class ChangesViewState extends State<ChangesView> {
 
   /// Uncommitted changes in the way of [target]: the modal asks how to take them along. Null: the
   /// user cancelled; otherwise `how` is null when nothing is in the way.
-  Future<({CheckoutHow? how})?> _guard(String target) async {
+  Future<({CheckoutHow? how})?> _guard(String target, {bool fastForward = false}) async {
     final files = st.wipedByCheckout;
     if (files.isEmpty) return (how: null);
-    final how = await askCheckout(context, branch: target, files: files);
+    final how = await askCheckout(context, branch: target, files: files, fastForward: fastForward);
     return how == null ? null : (how: how);
   }
 
   /// The bar's Fast-forward: the same guard as a switch, then the checked-out branch moves.
   Future<void> _fastForward() async {
     final offer = st.fastForwardOffer;
-    final guard = offer == null ? null : await _guard(offer.upstream);
+    final guard = offer == null ? null : await _guard(offer.branch, fastForward: true);
     if (guard != null) _report(await st.fastForward(how: guard.how));
   }
 

@@ -8,26 +8,56 @@ import 'widgets.dart';
 
 /// Ask what to do before switching to [branch] with [files] changed. Null: Cancel (the default
 /// button, so Enter and Space cancel; so does Esc); otherwise how to take the changes along.
-Future<CheckoutHow?> askCheckout(BuildContext context, {required String branch, required List<StatusFile> files}) =>
-    showDialog<CheckoutHow>(
-      context: context,
-      builder: (_) => CheckoutDialog(branch: branch, files: files),
-    );
+/// [fastForward]: the checked-out [branch] moves to its upstream instead, and the words say so.
+Future<CheckoutHow?> askCheckout(
+  BuildContext context, {
+  required String branch,
+  required List<StatusFile> files,
+  bool fastForward = false,
+}) => showDialog<CheckoutHow>(
+  context: context,
+  builder: (_) => CheckoutDialog(branch: branch, files: files, fastForward: fastForward),
+);
 
-/// The modal before a checkout that would touch uncommitted changes: lists the files, offers
-/// Cancel (focused), Stash and checkout, and Checkout and discard (red, never the default).
+/// The words of [CheckoutDialog] for a switch or a fast-forward.
+typedef _Words = ({String title, String deed, String cancel, String stash, String discard, String stashTip, String discardTip});
+
+/// The modal before a checkout (or a fast-forward of the checked-out branch) that would touch
+/// uncommitted changes: lists the files, offers Cancel (focused), Stash and checkout, and Checkout
+/// and discard (red, never the default).
 class CheckoutDialog extends StatelessWidget {
-  const CheckoutDialog({super.key, required this.branch, required this.files});
+  const CheckoutDialog({super.key, required this.branch, required this.files, this.fastForward = false});
 
   final String branch;
   final List<StatusFile> files;
+  final bool fastForward;
+
+  _Words get _words => fastForward
+      ? (
+          title: 'Fast-forward $branch?',
+          deed: 'the fast-forward',
+          cancel: 'Leave $branch where it is; nothing changes (Esc)',
+          stash: 'Stash and fast-forward',
+          discard: 'Fast-forward and discard',
+          stashTip: 'Put the changes in a stash, then fast-forward; they stay in the stash',
+          discardTip: 'Throw the changes away, then fast-forward; there is no undo',
+        )
+      : (
+          title: 'Switch to $branch?',
+          deed: 'the checkout',
+          cancel: 'Stay on this branch; nothing changes (Esc)',
+          stash: 'Stash and checkout',
+          discard: 'Checkout and discard',
+          stashTip: 'Put the changes in a stash, then switch; they stay in the stash',
+          discardTip: 'Throw the changes away, then switch; there is no undo',
+        );
 
   @override
   Widget build(BuildContext context) => SelectionArea(
     child: AlertDialog(
       backgroundColor: C.surface,
-      title: Text('Switch to $branch?', style: T.title),
-      content: _Body(files: files),
+      title: Text(_words.title, style: T.title),
+      content: _Body(files: files, deed: _words.deed),
       actions: [
         SelectionContainer.disabled(
           child: Wrap(
@@ -36,16 +66,16 @@ class CheckoutDialog extends StatelessWidget {
             runSpacing: 8,
             children: [
               _DialogButton(
-                tip: 'Stay on this branch; nothing changes (Esc)',
+                tip: _words.cancel,
                 child: SmallButton('Cancel', autofocus: true, onPressed: () => Navigator.pop(context)),
               ),
               _DialogButton(
-                tip: 'Put the changes in a stash, then switch; they stay in the stash',
-                child: SmallButton('Stash and checkout', onPressed: () => Navigator.pop(context, CheckoutHow.stash)),
+                tip: _words.stashTip,
+                child: SmallButton(_words.stash, onPressed: () => Navigator.pop(context, CheckoutHow.stash)),
               ),
               _DialogButton(
-                tip: 'Throw the changes away, then switch; there is no undo',
-                child: SmallButton('Checkout and discard', danger: true, onPressed: () => Navigator.pop(context, CheckoutHow.force)),
+                tip: _words.discardTip,
+                child: SmallButton(_words.discard, danger: true, onPressed: () => Navigator.pop(context, CheckoutHow.force)),
               ),
             ],
           ),
@@ -68,9 +98,10 @@ class _DialogButton extends StatelessWidget {
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.files});
+  const _Body({required this.files, required this.deed});
 
   final List<StatusFile> files;
+  final String deed;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -80,7 +111,7 @@ class _Body extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          '${files.length} file${files.length == 1 ? ' has' : 's have'} uncommitted changes that the checkout would overwrite:',
+          '${files.length} file${files.length == 1 ? ' has' : 's have'} uncommitted changes that $deed would overwrite:',
           style: T.body,
         ),
         const SizedBox(height: 10),

@@ -40,9 +40,8 @@ class PrState extends ChangeNotifier {
   /// anything else (a tag, a sha, `HEAD~2`) as typed.
   String refOf(String name, {required bool remote}) {
     if (remote) return 'refs/remotes/$name';
-    if (!branchNames.contains(name)) return name;
-    // git shortens a local `origin/x` that a remote branch shares its name with to `heads/origin/x`
-    return name.startsWith('heads/') ? 'refs/$name' : 'refs/heads/$name';
+    // the branch list gives every local branch its own name (`lstrip=2`, never git's `heads/x`)
+    return branchNames.contains(name) ? 'refs/heads/$name' : name;
   }
 
   String? get baseRef => base == null ? null : refOf(base!, remote: baseRemote);
@@ -92,12 +91,33 @@ class PrState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Move [branch] to its upstream. The bar goes at once; a failure brings it back. Returns the
-  /// error text, or null. [how] is for uncommitted changes when [branch] is checked out (null: the
-  /// backend refuses with a message).
-  Future<String?> fastForward(String branch, {CheckoutHow? how}) async {
+  /// The tracked files with uncommitted changes a fast-forward of [branch] would overwrite: none
+  /// unless [branch] is checked out. Reads the status afresh (this mode may not have shown it yet).
+  Future<List<StatusFile>> fastForwardBlockers(String branch) async {
+    if (session.repo?.head != branch) return const [];
+    final store = session.store;
+    await store.refresh();
+    return [for (final f in store.status?.files ?? const <StatusFile>[]) if (!f.untracked) f];
+  }
+
+  /// Move [branch] to its upstream. The bar goes at once; a failure or a cancel brings it back.
+  /// Returns the error text, or null. [how] is for uncommitted changes when [branch] is checked
+  /// out; without it, [ask] is shown the files in the way (if any) and answers how (null: cancel,
+  /// nothing moves). Neither: the backend refuses with a message.
+  Future<String?> fastForward(String branch, {CheckoutHow? how, Future<CheckoutHow?> Function(List<StatusFile> files)? ask}) async {
     _forwarding.add(branch);
     notifyListeners();
+    if (how == null && ask != null) {
+      final files = await fastForwardBlockers(branch);
+      if (files.isNotEmpty) {
+        how = await ask(files);
+        if (how == null) {
+          _forwarding.remove(branch);
+          notifyListeners();
+          return null;
+        }
+      }
+    }
     final err = await session.run((b) => b.fastForward(branch, how: how));
     _forwarding.remove(branch);
     await refresh();
