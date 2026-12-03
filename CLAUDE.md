@@ -435,6 +435,19 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - the scripts go to the Mac over stdin (`ssh m1 bash -s`), so the Mac runs this checkout's
     version of them; `tool/mac.ps1` drives it, `tool/mac/bootstrap.sh` and `run.sh` run there
   - later: the whole suite, a macOS build, `snappy-app` (needs a logged-in desktop on the Mac)
+  - the Mac's own commands (`tool/mac/bin`: `ollama-bench`, `ollama-ctx`, `cli`, `code`) go to
+    `~/.local/bin` with `make mac-bootstrap`; a file is written only when it differs
+- `make mac-ollama` (2026-12-03, `tool/mac/ollama.sh`): local models and OpenCode on the Mac
+  - **not this project's business**: a machine-setup side task that only lives here for now; the
+    user wants it moved to a home of its own later. Don't grow it, don't tie Ops code or tests to it
+  - Ollama as a boot LaunchDaemon (`com.ollama.serve`, in place of Homebrew's login agent), run as
+    the account that holds the models (`ollama_user=`, default: the one it runs as now); the models,
+    their context variants (`<model>-32k/-64k/-128k`, `ollama-ctx`; Ollama's 4k default is too small
+    for OpenCode), the names `cli` (fastest) and `code` (best at code), OpenCode with `cli` the
+    default; idempotent, needs passwordless sudo, order on a reset Mac: bootstrap, then this
+  - `ssh m1 ~/.local/bin/ollama-bench`: a rough tokens per second per model, 15 s or 300 tokens
+  - `ollama run` and `opencode run` over ssh with a command read stdin to its end first: give them
+    `</dev/null`, or they hang
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);
   `make measure` prints the timings of Tasks clicks in a 300-task repo
 - snappy checks (OpenSpec change `ops-snappy-ui-checks`), two levels on the same snapshot
