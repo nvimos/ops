@@ -501,6 +501,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     shared status: its rows, the Ignore dialog's choice and the Ignore panes
   - `dirs.dart`: Repos state: the hints, the crawl, the filter, the Active Directory
   - `list_pair.dart`: the sizes, folding and dominant list of two lists in one column
+  - `page_stepper.dart`: Page Up / Page Down of a list whose rows and scroll live in a widget; the
+    state calls it, the shown list does the step (TASK-254)
   - a git hint from the backend makes each state re-query what it shows
     - the log views (History, Pull request) re-query only when the history may have moved
       (`Session.historyChanged`): a ref or HEAD changed, a new repository, or a relay hint that is
@@ -551,6 +553,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `nav_keys.dart`: the one mapping of arrows, hjkl and WASD to directions
   - `key_sequence.dart`: two-key commands with counts (`gg`, `]f`, `2gi`)
   - `reveal.dart`: keeps a list's selected row in view from the real render positions
+  - `page_step.dart`: the page step (TASK-254): a page less one item, from the view's height, at
+    least one; for lists by rows, for the diff, the preview, Help and Log by a view less one line
   - `resizable_pane.dart`: a left pane the user drags wider or narrower
   - `wheel_mode.dart`: the mouse wheel over a list: scroll, or step through items (middle click)
   - `debug_bar.dart`: the debug bar and the role names of focused elements
@@ -2154,3 +2158,13 @@ _not strictly normative_
     follow-up of TASK-251)
   - later: a long history for History, and repositories the size of Unreal Engine and PHP (OpenSpec
     change `ops-support-big-repos`, Q1 2027)
+- a Mac runs the checks beside the Windows machine (OpenSpec change `ops-mac-runner`, TASK-255,
+  2026-12-03): `make mac-snappy` pushes the branch to it and runs the snappy checks there while work
+  goes on here; `dirty=1` takes the uncommitted changes too
+  - the Mac can be reset at any time, so `make mac-bootstrap` sets it up from nothing and does
+    nothing when it is already set up; build details in CLAUDE.md
+  - the aim is an app that stays snappy on hardware slower than the Mac (an M1 Pro, much faster
+    than the Windows machine): the Mac gets stricter time budgets of its own (TASK-256, to do)
+  - later: the whole suite, a macOS build, and the profile app (`snappy-app`) on the Mac
+  - the local models on the Mac (`make mac-ollama`) are machine setup, not part of Ops; they live
+    in this repository only until they find a home of their own
