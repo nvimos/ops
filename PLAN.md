@@ -2136,3 +2136,15 @@ _not strictly normative_
   dev` first), captures the real window with `PrintWindow` - frame, title bar, icon, real fonts -
   and optionally walks a few modes with `modes=1,5` (Alt+<n> then Enter). No assertions, and it
   takes the keyboard for that walk, so it answers "how does it look", not "is it right"
+- responsiveness is checked on real loads, not on toy repositories (`make snappy`, `make
+  snappy-app`; build details in CLAUDE.md)
+  - the Tasks mode on a snapshot of the planning repository
+  - Changes, Add and Ignore and Pull request on a fixture of a busy home folder: about 1,500 rows,
+    nested repositories, and a branch of 30 commits for Pull request (TASK-252)
+  - the gate is what an interaction rebuilds (a cursor step redraws the rows it changes, not the
+    list); the profile app holds each interaction to one frame (16.7 ms) against a baseline
+  - what is known to be over: Changes and Pull request still rebuild their file tree per step, and
+    a stage in Changes and a move in Pull request take several frames in a profile build (the
+    follow-up of TASK-251)
+  - later: a long history for History, and repositories the size of Unreal Engine and PHP (OpenSpec
+    change `ops-support-big-repos`, Q1 2027)
