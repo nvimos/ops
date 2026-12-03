@@ -19,8 +19,8 @@ class Undo {
 ///
 /// It reloads on every git hint from the session. While an action runs ([pending]) a reload is
 /// skipped: it could predate the action and flip a predicted move back; the action's own reload
-/// follows. Overlapping reloads show their answers as they arrive, never an older one over a newer
-/// one, so the future of [refresh] ends with git's answer of that moment or a later one.
+/// follows. Reloads don't overlap: one runs, the calls during it make one more after it, so the
+/// future of [refresh] ends with git's answer of that moment or a later one.
 class StatusStore extends ChangeNotifier {
   StatusStore(this.session) {
     session.gitChanged.addListener(refresh);
@@ -50,7 +50,32 @@ class StatusStore extends ChangeNotifier {
     _shown = _gen;
   }
 
-  Future<void> refresh() => UiTiming.instance.time('status.refresh', _refresh);
+  /// Reload. One reload runs at a time: a call while one runs makes one more run after it, and every
+  /// caller's future ends with that run, an answer git gave after the call. A burst of hints is two
+  /// `git status` runs, not one each; on a large folder (about 3 s per run) they used to stack up
+  /// and keep the backend busy (TASK-251).
+  Future<void> refresh() {
+    final running = _running;
+    if (running != null) {
+      _again = true;
+      return running;
+    }
+    return _running = _runAll();
+  }
+
+  Future<void>? _running;
+  bool _again = false;
+
+  Future<void> _runAll() async {
+    try {
+      do {
+        _again = false;
+        await UiTiming.instance.time('status.refresh', _refresh);
+      } while (_again && !_disposed);
+    } finally {
+      _running = null;
+    }
+  }
 
   Future<void> _refresh() async {
     final b = session.backend;

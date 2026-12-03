@@ -1742,6 +1742,15 @@ keyboard J/K/Enter/Esc/C and /.
   - neither view reads while the switch hides it: they mark themselves stale and load when shown
 - both modes sit on one status store and one action queue (`Session.store`, `Session.actions`), so
   an action in one shows in the other; each keeps only its cursor, selection and filter
+  - the store runs one `git status` at a time: a reload asked while one runs makes one more after
+    it, so a burst of hints on a large folder (about 3 s per run in a home folder) is two runs, not
+    one each (TASK-251)
+- a cursor step stays one frame on a large list (TASK-251; about 1,500 rows in a home folder)
+  - it redraws the two rows whose highlight changed and the count in the header; the header, the
+    filter and the list are built again only when the rows change (`AddIgnoreState.selection`)
+  - the preview follows the cursor without holding it up: the first step's file loads after its
+    frame is drawn; while steps come quicker than 120 ms (a held key, the wheel), only the row the
+    cursor rests on loads
 - plain, Ctrl and Shift selection with the mouse; Shift+arrows, `e` (mark) and Ctrl+A with the keys
 - Space adds the highlighted rows (untracks them when all are staged), Shift+Space ignores them at
   once, as Space stages or unstages in Changes
