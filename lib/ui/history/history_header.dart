@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
+import '../../state/history_autofetch.dart';
 import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -136,6 +137,31 @@ class DetailToggle extends StatelessWidget {
       onPressed: state.toggleDetail,
     ),
   );
+}
+
+/// The dim line of the auto-fetch ("fetched 14:02 · m1 unreachable"); its tooltip has the reason.
+/// The header drops it while there is nothing to say; it is the first part to give way when narrow.
+class FetchNote extends StatelessWidget {
+  const FetchNote({super.key, required this.fetch});
+
+  final HistoryAutoFetch fetch;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = fetch.note ?? '';
+    return Flexible(
+      child: Semantics(
+        container: true,
+        child: Tooltip(
+          message: fetch.tip ?? text,
+          child: Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: Text(text, style: T.tiny, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// A two-state icon button: lit while [on].

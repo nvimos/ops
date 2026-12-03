@@ -226,7 +226,10 @@ class HistoryViewState extends State<HistoryView> {
     listenable: st,
     builder: (context, _) => Column(
       children: [
-        PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
+        ListenableBuilder(
+          listenable: st.autoFetch, // the note comes and goes: only the header is built again
+          builder: (context, _) => PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
+        ),
         HistoryFilterBar(
           query: _query,
           path: _path,
@@ -251,6 +254,7 @@ class HistoryViewState extends State<HistoryView> {
   }
 
   List<Widget> _headerActions() => [
+    if (st.autoFetch.note != null) FetchNote(fetch: st.autoFetch),
     Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
     const SizedBox(width: 6),
     ColumnsButton(columns: st.columns, onClose: focus.requestFocus),

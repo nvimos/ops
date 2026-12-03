@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../timing/ui_timing.dart';
+import 'history_autofetch.dart';
 import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
@@ -64,11 +65,16 @@ String? defaultBranchOf(Branches br) {
 /// pane and the merge toggle are notifiers of their own, so a move rebuilds the highlight and the
 /// detail, not the list.
 class HistoryState extends ChangeNotifier {
-  HistoryState(this.session) {
+  /// [fetchEvery] and [now] are for tests: the interval of the auto-fetch and its clock.
+  HistoryState(this.session, {Duration fetchEvery = autoFetchEvery, DateTime Function()? now}) {
     session.historyChanged.addListener(_onGit); // not every working-tree write (TASK-250)
+    autoFetch = HistoryAutoFetch(session, isActive: () => _active, onMoved: refresh, every: fetchEvery, now: now);
   }
 
   final Session session;
+
+  /// Fetches the remotes while the mode is shown (the header shows its note).
+  late final HistoryAutoFetch autoFetch;
 
   /// Everything loaded, and what the filters leave of it (the list shows [shown]).
   HistoryGraph? graph;
@@ -128,7 +134,7 @@ class HistoryState extends ChangeNotifier {
   List<String> _revs = const [];
   Map<String, String> _tips = const {};
 
-  /// Whether the History mode is the one shown (the shell tells; TASK-263 hangs a timer on it).
+  /// Whether the History mode is the one shown (the shell tells); the auto-fetch runs only then.
   bool get isActive => _active;
   bool _active = false;
 
@@ -136,7 +142,9 @@ class HistoryState extends ChangeNotifier {
   void active(bool value) {
     if (_active == value) return;
     _active = value;
+    autoFetch.sync();
   }
+
   String? _root;
   int _gen = 0;
   bool _loaded = false;
@@ -564,6 +572,7 @@ class HistoryState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     session.historyChanged.removeListener(_onGit);
+    autoFetch.dispose();
     selection.dispose();
     detail.dispose();
     detailError.dispose();
