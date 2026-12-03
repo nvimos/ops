@@ -7,6 +7,7 @@
 /// are plain unit tests. Git is started through `GitCommand`, which runs on [ProcessRunner].
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -71,7 +72,8 @@ abstract interface class ProcessRunner {
   /// Run [exe] with [args] to the end. [stdin], when given, is written and
   /// closed. Output is decoded with [encoding] (the system code page by
   /// default; git's `-z` output wants `utf8`). [environment] is added to the
-  /// app's own. Throws [ProcessException] when [exe] cannot be started at all.
+  /// app's own. Throws [ProcessException] when [exe] cannot be started at all. With a [timeout]
+  /// the process is killed when it runs longer and a [TimeoutException] is thrown.
   Future<ProcessOutput> run(
     String exe,
     List<String> args, {
@@ -79,6 +81,7 @@ abstract interface class ProcessRunner {
     String? stdin,
     Encoding encoding = systemEncoding,
     Map<String, String>? environment,
+    Duration? timeout,
   });
 
   /// Start [exe] detached from this app (an editor window), in [cwd] when
@@ -98,7 +101,9 @@ class SystemProcessRunner implements ProcessRunner {
     String? stdin,
     Encoding encoding = systemEncoding,
     Map<String, String>? environment,
+    Duration? timeout,
   }) async {
+    if (timeout != null) return _runLimited(exe, args, cwd, stdin, encoding, environment, timeout);
     if (stdin == null) {
       final result = await Process.run(
         exe,
@@ -123,6 +128,31 @@ class SystemProcessRunner implements ProcessRunner {
     await process.stdin.close();
     final code = await process.exitCode;
     return ProcessOutput(code, stdout: await out, stderr: await err);
+  }
+
+  Future<ProcessOutput> _runLimited(
+    String exe,
+    List<String> args,
+    String? cwd,
+    String? stdin,
+    Encoding encoding,
+    Map<String, String>? environment,
+    Duration timeout,
+  ) async {
+    final process = await Process.start(exe, args, workingDirectory: cwd, environment: environment, runInShell: false);
+    final out = process.stdout.transform(encoding.decoder).join();
+    final err = process.stderr.transform(encoding.decoder).join();
+    if (stdin != null) process.stdin.add(encoding.encode(stdin));
+    await process.stdin.close();
+    try {
+      final code = await process.exitCode.timeout(timeout);
+      return ProcessOutput(code, stdout: await out, stderr: await err);
+    } on TimeoutException {
+      process.kill(ProcessSignal.sigkill);
+      unawaited(out.then((_) {}, onError: (_) {}));
+      unawaited(err.then((_) {}, onError: (_) {}));
+      rethrow;
+    }
   }
 
   @override

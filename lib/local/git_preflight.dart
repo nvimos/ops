@@ -64,6 +64,22 @@ List<ConfigEntry> refusedEntries(Iterable<ConfigEntry> entries) => [
       if (e.key.toLowerCase() != 'core.fsmonitor' || !_booleans.contains((e.value ?? '').toLowerCase())) e,
 ];
 
+/// The keys that decide what a fetch runs or where it logs in: the ssh program, a credential
+/// helper, the program on the far side (`remote.<name>.uploadpack`) and the allowed transports.
+final _fetchKeys = RegExp(
+  r'^(core\.sshcommand|credential\.(.+\.)?helper|remote\..+\.uploadpack|protocol\.(.+\.)?allow)$',
+  caseSensitive: false,
+  dotAll: true,
+);
+
+/// The repository's own entries that make a fetch of [remote] refuse (ops-remote-branches). What
+/// the user set for the machine stays; `remote.<name>.uploadpack` counts only for its own remote.
+List<ConfigEntry> refusedFetchEntries(Iterable<ConfigEntry> entries, String remote) => [
+  for (final e in entries)
+    if ((e.scope == 'local' || e.scope == 'worktree') && _fetchKeys.hasMatch(e.key))
+      if (!e.key.toLowerCase().endsWith('.uploadpack') || e.key == 'remote.$remote.uploadpack') e,
+];
+
 /// One sentence naming each file and its keys.
 String refusalMessage(String command, List<ConfigEntry> refused) {
   final byFile = <String, Set<String>>{};

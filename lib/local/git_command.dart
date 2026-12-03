@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -123,6 +124,36 @@ class GitCommand {
     final refused = refusedEntries(parseConfigList(listed.stdout));
     if (refused.isNotEmpty) throw GitException(refusalMessage(command, refused), detail: 'cwd: $cwd');
     if (_hookCommands.contains(command)) await _reportHooks(cwd);
+  }
+
+  /// What a fetch adds to [environment]: no credential manager window either.
+  static const fetchEnvironment = {...environment, 'GCM_INTERACTIVE': 'never'};
+
+  /// ssh never asks anything and gives up connecting after 10 s.
+  static const batchSsh = 'core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=10';
+
+  /// `git fetch --prune <remote>`, non-interactive and killed after [limit] (a [TimeoutException]).
+  /// Not a [writes] command, so it is checked here: a repository whose own configuration sets what
+  /// a fetch runs ([refusedFetchEntries]) throws a [GitException] naming the keys. A user's own
+  /// `core.sshCommand` (global or system) is kept; otherwise ssh runs in batch mode. No hooks.
+  Future<ProcessOutput> fetch(String remote, {String? cwd, Duration limit = const Duration(seconds: 30)}) async {
+    final listed = await _start(_list, cwd: cwd);
+    if (!listed.ok) {
+      throw GitException('nvimos: git fetch refused: the git configuration cannot be read:\n${listed.stderr}');
+    }
+    final entries = parseConfigList(listed.stdout);
+    final refused = refusedFetchEntries(entries, remote);
+    if (refused.isNotEmpty) throw GitException(refusalMessage('fetch', refused), detail: 'cwd: $cwd');
+    final ownSsh = entries.any((e) => e.key.toLowerCase() == 'core.sshcommand');
+    _keepHooksDirEmpty();
+    return runner.run(
+      'git',
+      build([if (!ownSsh) ...['-c', batchSsh], 'fetch', '--prune', remote]),
+      cwd: cwd,
+      encoding: utf8,
+      environment: fetchEnvironment,
+      timeout: limit,
+    );
   }
 
   void _keepHooksDirEmpty() {
