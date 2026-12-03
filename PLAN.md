@@ -1869,6 +1869,15 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
       unchecked one never comes back on its own, and a resize never changes the choice
     - the subject takes the room of a hidden column; without subject and labels the other columns
       follow the lanes
+  - auto-fetch (2026-12-03, TASK-263, OpenSpec change `ops-remote-branches`; `HistoryAutoFetch`)
+    - while History is shown and Settings > Git "Fetch remotes automatically in History" is on for
+      the repository: a fetch of every remote on showing it when the last one is older than 5
+      minutes, then every 5 minutes; one at a time; the timer stops when History is hidden, the
+      repository changes or the setting goes off
+    - the graph reloads only when a ref moved
+    - a dim note in the header: `fetching…`, `fetched 14:02`, `fetched 14:02 · m1 unreachable`,
+      `fetch failed`; the tooltip has the reason (a refused repo names the key); never a snackbar
+    - a relay without the fetch call: auto-fetch off for the session, one note (`fetch needs a newer relay`)
     - the grouped view follows the choice, except for the lanes: it always has its dot; with only
       the lanes and / or the labels on, the subject is shown there too and the choice stays
   - a heading row above the list names the columns (2026-11-30), in the timeline and the grouped view

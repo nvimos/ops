@@ -145,6 +145,10 @@ class Session extends ChangeNotifier {
   /// (History, Pull request) don't reload for every file an editor or app writes (TASK-250).
   final historyChanged = ValueNotifier<int>(0);
 
+  /// Bumps when the "fetch remotes automatically" setting changes (the settings state tells), so
+  /// History starts or stops its timer.
+  final fetchSettingChanged = ValueNotifier<int>(0);
+
   /// The relay's hint reasons that only mean "a working-tree file was written".
   static const _treeOnly = {'write', 'gitsigns', 'files'};
 
@@ -521,6 +525,7 @@ class Session extends ChangeNotifier {
     _store?.dispose();
     gitChanged.dispose();
     historyChanged.dispose();
+    fetchSettingChanged.dispose();
     notices.dispose();
     switchingTo.dispose();
     detachedAt.dispose();

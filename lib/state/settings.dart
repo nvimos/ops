@@ -169,6 +169,7 @@ class SettingsState extends ChangeNotifier {
   /// A change goes to the repository's own value while it has one, else to the global value.
   void _setScoped(String key, Object value) {
     _hasOwn(key) ? _prefs.setRepoValue(key, _repo!, value) : _prefs.setGlobalValue(key, value);
+    _told(key);
     notifyListeners();
   }
 
@@ -177,7 +178,13 @@ class SettingsState extends ChangeNotifier {
     final repo = _repo;
     if (repo == null || own == _hasOwn(key)) return;
     own ? _prefs.setRepoValue(key, repo, current) : _prefs.clearRepoValue(key, repo);
+    _told(key);
     notifyListeners();
+  }
+
+  /// History's timer follows the fetch setting.
+  void _told(String key) {
+    if (key == Settings.fetchRemotesKey) session.fetchSettingChanged.value++;
   }
 
   // Wheel ----------------------------------------------------------------------------------------
