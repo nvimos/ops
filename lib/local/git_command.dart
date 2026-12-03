@@ -130,12 +130,25 @@ class GitCommand {
   static const fetchEnvironment = {...environment, 'GCM_INTERACTIVE': 'never'};
 
   /// ssh never asks anything and gives up connecting after 10 s.
-  static const batchSsh = 'core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=10';
+  static const batchSshOptions = '-o BatchMode=yes -o ConnectTimeout=10';
+
+  /// The ssh a fetch runs: the user's own (`GIT_SSH_COMMAND`, else the last global or system
+  /// `core.sshCommand`, which [entries] hold; a repository's own is refused before this) or `ssh`,
+  /// with [batchSshOptions]. Passed as `GIT_SSH_COMMAND`, which beats any `core.sshCommand`. Null
+  /// when only `GIT_SSH` is set: a program (plink) that may not take ssh's options (as the relay).
+  static String? batchSsh(List<ConfigEntry> entries, {Map<String, String>? env}) {
+    env ??= Platform.environment;
+    final fromEnv = env['GIT_SSH_COMMAND']?.trim() ?? '';
+    if (fromEnv.isEmpty && (env['GIT_SSH'] ?? '').isNotEmpty) return null;
+    final own = entries.lastWhere((e) => e.key.toLowerCase() == 'core.sshcommand', orElse: () => const ConfigEntry('', '', '', null)).value?.trim() ?? '';
+    final base = fromEnv.isNotEmpty ? fromEnv : own.isNotEmpty ? own : 'ssh';
+    return '$base $batchSshOptions';
+  }
 
   /// `git fetch --prune <remote>`, non-interactive and killed after [limit] (a [TimeoutException]).
   /// Not a [writes] command, so it is checked here: a repository whose own configuration sets what
-  /// a fetch runs ([refusedFetchEntries]) throws a [GitException] naming the keys. A user's own
-  /// `core.sshCommand` (global or system) is kept; otherwise ssh runs in batch mode. No hooks.
+  /// a fetch runs ([refusedFetchEntries]) throws a [GitException] naming the keys. ssh runs in batch
+  /// mode, the user's own ssh command too ([batchSsh]). No hooks.
   Future<ProcessOutput> fetch(String remote, {String? cwd, Duration limit = const Duration(seconds: 30)}) async {
     final listed = await _start(_list, cwd: cwd);
     if (!listed.ok) {
@@ -144,14 +157,14 @@ class GitCommand {
     final entries = parseConfigList(listed.stdout);
     final refused = refusedFetchEntries(entries, remote);
     if (refused.isNotEmpty) throw GitException(refusalMessage('fetch', refused), detail: 'cwd: $cwd');
-    final ownSsh = entries.any((e) => e.key.toLowerCase() == 'core.sshcommand');
     _keepHooksDirEmpty();
+    final ssh = batchSsh(entries);
     return runner.run(
       'git',
-      build([if (!ownSsh) ...['-c', batchSsh], 'fetch', '--prune', remote]),
+      build(['fetch', '--prune', remote]),
       cwd: cwd,
       encoding: utf8,
-      environment: fetchEnvironment,
+      environment: {...fetchEnvironment, 'GIT_SSH_COMMAND': ?ssh},
       timeout: limit,
     );
   }

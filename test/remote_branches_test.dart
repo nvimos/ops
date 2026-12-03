@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/local/git_command.dart';
+import 'package:nvimos_poc/local/git_preflight.dart';
 import 'package:nvimos_poc/local/git_repo.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/local/system.dart';
@@ -13,6 +15,7 @@ import 'support/remote_repo.dart';
 /// Runs git for real and remembers every argument list.
 class _CountingRunner implements ProcessRunner {
   final calls = <List<String>>[];
+  final envs = <Map<String, String>>[];
 
   int count(String word) => calls.where((c) => c.contains(word)).length;
 
@@ -27,6 +30,7 @@ class _CountingRunner implements ProcessRunner {
     Duration? timeout,
   }) {
     calls.add(args);
+    envs.add(environment ?? const {});
     return const SystemProcessRunner().run(
       exe,
       args,
@@ -202,11 +206,23 @@ void main() {
     final runner = _CountingRunner();
     final (repo, b) = await _open(runner: runner);
     await b.fetch(remote: 'origin');
-    final call = runner.calls.singleWhere((c) => c.contains('fetch') && c.contains('--prune'));
-    expect(call, containsAllInOrder(['-c', 'core.sshCommand=ssh -o BatchMode=yes -o ConnectTimeout=10']));
+    final i = runner.calls.indexWhere((c) => c.contains('fetch') && c.contains('--prune'));
+    final call = runner.calls[i];
+    // The user's own ssh (this machine's GIT_SSH_COMMAND or core.sshCommand) is kept, in batch mode.
+    expect(runner.envs[i]['GIT_SSH_COMMAND'], endsWith(' -o BatchMode=yes -o ConnectTimeout=10'));
+    expect(runner.envs[i]['GIT_TERMINAL_PROMPT'], '0');
     expect(call.any((a) => a.startsWith('core.hooksPath=')), true);
     expect(call.last, 'origin');
     expect(repo.path, isNotEmpty);
+  });
+
+  test('batch ssh: the environment beats core.sshCommand, which beats plain ssh', () {
+    const opts = ' -o BatchMode=yes -o ConnectTimeout=10';
+    const own = [ConfigEntry('global', 'file:x', 'core.sshCommand', 'C:/ssh.exe')];
+    expect(GitCommand.batchSsh(const [], env: const {}), 'ssh$opts');
+    expect(GitCommand.batchSsh(own, env: const {}), 'C:/ssh.exe$opts');
+    expect(GitCommand.batchSsh(own, env: const {'GIT_SSH_COMMAND': 'ssh -i k'}), 'ssh -i k$opts');
+    expect(GitCommand.batchSsh(own, env: const {'GIT_SSH': 'plink.exe'}), isNull);
   });
 
   test('fast-forward of the checked-out branch, with the uncommitted-changes guard', () async {

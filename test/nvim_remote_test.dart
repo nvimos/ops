@@ -56,7 +56,7 @@ void main() {
     await b.fetch(remote: 'origin');
     final r = await b.remoteBranches();
     expect(r.remotes.map((e) => e.name), unorderedEquals(['origin', 'm1']));
-    expect(r.remotes.firstWhere((e) => e.name == 'm1').url, m1.path.replaceAll('\\', '/'));
+    expect(r.remotes.firstWhere((e) => e.name == 'm1').url, m1.path); // as `git remote add` was given it
     expect(r.branches.map((e) => e.full), unorderedEquals(['origin/main', 'm1/main', 'm1/mac-run/main']));
     final nested = r.branches.firstWhere((e) => e.name == 'mac-run/main');
     expect(nested.remote, 'm1');

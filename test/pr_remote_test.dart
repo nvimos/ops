@@ -46,6 +46,8 @@ void main() {
     final (repo, pr) = await _open();
     await _remoteFeat(repo);
     await pr.refresh();
+    // The fetch moved refs: the watcher's own refresh may take over the one awaited here.
+    await until(() => !pr.loading && pr.remotes.branches.any((b) => b.full == 'origin/feat'));
     pr.pick(base: 'origin/main', head: 'origin/feat');
     await until(() => !pr.loading && pr.diff != null && pr.diff!.files.isNotEmpty);
     expect((pr.baseRemote, pr.headRemote), (true, true));
@@ -108,7 +110,7 @@ void main() {
     await git(repo.work, ['fetch', '-q', 'origin']);
     await pr.refresh();
     pr.pick(base: 'main', head: 'topic');
-    await _settled(pr);
+    await until(() => !pr.loading && pr.fastForwards.isNotEmpty);
 
     final offer = pr.fastForwards.single;
     expect((offer.branch, offer.upstream, offer.behind), ('main', 'origin/main', 1));
@@ -121,10 +123,12 @@ void main() {
     await repo.peerPush(peer, 'main', file: 'peer2.txt');
     await git(repo.work, ['fetch', '-q', 'origin']);
     await pr.refresh();
+    await until(() => !pr.loading && pr.fastForwards.isNotEmpty);
     expect(pr.fastForwards.single.behind, 2);
 
     await repo.commitHere('mine'); // ahead 1, behind 2: diverged
     await pr.refresh();
+    await until(() => !pr.loading && pr.fastForwards.isEmpty);
     expect(pr.fastForwards, isEmpty);
   });
 
