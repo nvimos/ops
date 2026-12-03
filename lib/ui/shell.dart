@@ -314,6 +314,7 @@ class _ShellState extends State<Shell> {
     if (m != _mode) Tooltip.dismissAllToolTips();
     if (m != _mode) _rememberFocus();
     if (m != Mode.repos) _dirs?.showStart(false); // coming back to Repos shows its list
+    _graph?.active(m == Mode.history);
     setState(() => _mode = m);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusShownMode(m));
   }
@@ -684,7 +685,7 @@ class _ShellState extends State<Shell> {
       _ws ??= Workspace(s);
       _dirs ??= ReposState(s);
       _add ??= AddIgnoreState(s);
-      _graph ??= HistoryState(s);
+      _graph ??= HistoryState(s)..active(_mode == Mode.history);
       _log ??= LogState(s);
       _settings ??= SettingsState(s, onDepth: (d) => _dirs?.browser.useDepth(d));
       _dirs!.onScan = _log!.addScan;

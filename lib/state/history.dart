@@ -122,6 +122,17 @@ class HistoryState extends ChangeNotifier {
   List<GraphCommit> _range = const [], _extra = const [];
   List<GraphCommit>? _pathCommits;
   Branches? _branches;
+  Set<String> _remotes = defaultRemotes;
+
+  /// Whether the History mode is the one shown (the shell tells; TASK-263 hangs a timer on it).
+  bool get isActive => _active;
+  bool _active = false;
+
+  /// The shell shows or hides the History mode (also the mode the app starts in).
+  void active(bool value) {
+    if (_active == value) return;
+    _active = value;
+  }
   String? _root;
   int _gen = 0;
   bool _loaded = false;
@@ -161,6 +172,7 @@ class HistoryState extends ChangeNotifier {
     notifyListeners();
     try {
       final br = await b.branches();
+      final names = await _remoteNames(b);
       var r = range;
       var page = await b.graph(limit: _range.length > historyPage ? _range.length : historyPage, since: r.since);
       while (page.isEmpty && r != HistoryRange.all) {
@@ -171,6 +183,7 @@ class HistoryState extends ChangeNotifier {
       range = r;
       if (!saved) session.prefs.setText(_rangeKey, r.name);
       _branches = br;
+      _remotes = names;
       _range = page;
       more = page.length >= historyPage;
       _extra = await _olderOfBranches(b, br, page);
@@ -190,6 +203,17 @@ class HistoryState extends ChangeNotifier {
         loading = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// The remote names for the graph's labels; `{'origin'}` when the backend cannot tell (an older
+  /// relay, or a backend that has not got the call yet).
+  Future<Set<String>> _remoteNames(RepoBackend b) async {
+    try {
+      final names = {for (final r in (await b.remoteBranches()).remotes) r.name};
+      return names.isEmpty ? defaultRemotes : names;
+    } catch (_) {
+      return defaultRemotes;
     }
   }
 
@@ -241,7 +265,7 @@ class HistoryState extends ChangeNotifier {
   void _rebuild(String? keep) {
     final br = _branches;
     if (br == null) return;
-    graph = HistoryGraph.build(topoMerge(_range, _extra), br.list, current: br.current, complete: !more);
+    graph = HistoryGraph.build(topoMerge(_range, _extra), br.list, current: br.current, complete: !more, remotes: _remotes);
     _applyFilters(keep);
   }
 
