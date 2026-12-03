@@ -279,6 +279,7 @@ History
 | `t`                | the next wider range (from the full history back to 7 days), as the range label |
 | `c`                | the timeline / grouped by stack                         |
 | `f`                | only this commit's stack (and where it starts); again: everything |
+| `b`                | choose the branches to draw: the picker with ticks, local and remote; kept per repository, none ticked is the default branches |
 | `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
 | `Esc`              | clear the filters                                       |
 | `m`                | on a merge: what the merge itself did / everything it brought in |

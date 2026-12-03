@@ -124,6 +124,10 @@ class HistoryState extends ChangeNotifier {
   Branches? _branches;
   Set<String> _remotes = defaultRemotes;
 
+  /// The ref filter's refs as git gets them (empty: the default recipe), and every ref's tip.
+  List<String> _revs = const [];
+  Map<String, String> _tips = const {};
+
   /// Whether the History mode is the one shown (the shell tells; TASK-263 hangs a timer on it).
   bool get isActive => _active;
   bool _active = false;
@@ -137,6 +141,50 @@ class HistoryState extends ChangeNotifier {
   int _gen = 0;
   bool _loaded = false;
   bool _disposed = false;
+
+  // The ref filter -------------------------------------------------------------------------------
+
+  /// Where the ticked refs are kept per repository (scoped prefs; no global value).
+  static const refsKey = 'historyRefs';
+
+  /// What is ticked for this repository: a local branch by its name, a remote one by `remote/name`.
+  /// Refs that are gone for now stay in the list and draw again when they come back.
+  List<String> get ticks => session.prefs.scopedStrings(refsKey, repo: session.repo?.root) ?? const [];
+
+  /// The local branches the filter can tick.
+  List<String> get branchNames => [for (final b in _branches?.list ?? const <Branch>[]) b.name];
+
+  /// Whether a filter is set and some of its refs exist, so the graph shows them and not the default.
+  bool get refsApplied => _revs.isNotEmpty;
+
+  /// Tick [refs]; none ticked is the default recipe again.
+  void setTicks(Set<String> refs) {
+    final root = session.repo?.root;
+    if (root == null) return;
+    final list = refs.toList()..sort();
+    if (listEquals(list, ticks)) return;
+    list.isEmpty ? session.prefs.clearRepoValue(refsKey, root) : session.prefs.setRepoValue(refsKey, root, list);
+    _range = const [];
+    refresh();
+  }
+
+  void clearTicks() => setTicks(const {});
+
+  /// The full refs of the ticked names that exist now, and every tip, from [br] and [rb]; a local
+  /// branch named like a remote one stays apart because git gets `refs/heads/...` or `refs/remotes/...`.
+  void _resolveTicks(Branches br, RemoteBranches rb) {
+    final tips = <String, String>{
+      for (final b in br.list) 'refs/heads/${b.name}': b.sha,
+      for (final b in rb.branches) b.ref: b.sha,
+    };
+    _tips = tips;
+    _revs = [
+      for (final t in ticks) ...[
+        if (tips.containsKey('refs/heads/$t')) 'refs/heads/$t',
+        if (tips.containsKey('refs/remotes/$t')) 'refs/remotes/$t',
+      ],
+    ];
+  }
 
   bool get hasFilter => query.isNotEmpty || path.isNotEmpty || stackRoot != null;
 
@@ -172,12 +220,14 @@ class HistoryState extends ChangeNotifier {
     notifyListeners();
     try {
       final br = await b.branches();
-      final names = await _remoteNames(b);
+      final rb = await _remoteBranches(b);
+      final names = rb.remotes.isEmpty ? defaultRemotes : {for (final r in rb.remotes) r.name};
+      _resolveTicks(br, rb);
       var r = range;
-      var page = await b.graph(limit: _range.length > historyPage ? _range.length : historyPage, since: r.since);
+      var page = await b.graph(limit: _range.length > historyPage ? _range.length : historyPage, since: r.since, revs: _revs);
       while (page.isEmpty && r != HistoryRange.all) {
         r = r.next;
-        page = await b.graph(since: r.since);
+        page = await b.graph(since: r.since, revs: _revs);
       }
       if (gen != _gen || _disposed) return;
       range = r;
@@ -187,7 +237,7 @@ class HistoryState extends ChangeNotifier {
       _range = page;
       more = page.length >= historyPage;
       _extra = await _olderOfBranches(b, br, page);
-      if (path.isNotEmpty) _pathCommits = await b.graph(path: path, since: range.since);
+      if (path.isNotEmpty) _pathCommits = await b.graph(path: path, since: range.since, revs: _revs);
       if (gen != _gen || _disposed) return;
       error = null;
       _cache.clear();
@@ -206,14 +256,13 @@ class HistoryState extends ChangeNotifier {
     }
   }
 
-  /// The remote names for the graph's labels; `{'origin'}` when the backend cannot tell (an older
-  /// relay, or a backend that has not got the call yet).
-  Future<Set<String>> _remoteNames(RepoBackend b) async {
+  /// The remotes and their branches, for the graph's labels and the ref filter; none when the
+  /// backend cannot tell (an older relay, or a backend that has not got the call yet).
+  Future<RemoteBranches> _remoteBranches(RepoBackend b) async {
     try {
-      final names = {for (final r in (await b.remoteBranches()).remotes) r.name};
-      return names.isEmpty ? defaultRemotes : names;
+      return await b.remoteBranches();
     } catch (_) {
-      return defaultRemotes;
+      return RemoteBranches.none();
     }
   }
 
@@ -221,6 +270,7 @@ class HistoryState extends ChangeNotifier {
   /// where each leaves the default branch, so a band never starts out of nowhere.
   Future<List<GraphCommit>> _olderOfBranches(RepoBackend b, Branches br, List<GraphCommit> page) async {
     if (range == HistoryRange.all) return const [];
+    if (_revs.isNotEmpty) return _olderOfRefs(b, br, page);
     final base = defaultBranchOf(br);
     final inRange = {for (final c in page) c.sha};
     final names = [
@@ -231,6 +281,20 @@ class HistoryState extends ChangeNotifier {
     return b.graph(limit: _extraLimit, revs: ['^$base', ...names]);
   }
 
+  /// The filter's version of the above: the ticked refs with commits in [page], back to where each
+  /// leaves the base, which is the default branch when it is ticked, else the first ticked ref.
+  Future<List<GraphCommit>> _olderOfRefs(RepoBackend b, Branches br, List<GraphCommit> page) async {
+    final d = defaultBranchOf(br);
+    final base = _revs.firstWhere((r) => d != null && (r == 'refs/heads/$d' || r == 'refs/remotes/origin/$d'), orElse: () => _revs.first);
+    final inRange = {for (final c in page) c.sha};
+    final tips = [
+      for (final r in _revs)
+        if (r != base && inRange.contains(_tips[r])) r,
+    ];
+    if (tips.isEmpty) return const [];
+    return b.graph(limit: _extraLimit, revs: ['^$base', ...tips]);
+  }
+
   /// The next page of the range, when the list reached its end.
   Future<void> loadMore() async {
     final b = session.backend;
@@ -239,7 +303,7 @@ class HistoryState extends ChangeNotifier {
     notifyListeners();
     final gen = _gen;
     try {
-      final page = await b.graph(skip: _range.length, since: range.since);
+      final page = await b.graph(skip: _range.length, since: range.since, revs: _revs);
       if (gen != _gen || _disposed) return;
       _range = [..._range, ...page];
       more = page.length >= historyPage;
@@ -326,7 +390,7 @@ class HistoryState extends ChangeNotifier {
     loading = true;
     notifyListeners();
     List<GraphCommit>? found;
-    final err = await session.run((x) async => found = await x.graph(path: value, since: range.since));
+    final err = await session.run((x) async => found = await x.graph(path: value, since: range.since, revs: _revs));
     if (_disposed || path != value) return;
     loading = false;
     error = err;
