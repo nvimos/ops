@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files mac-bootstrap mac-ollama mac-snappy
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-snappy
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -40,6 +40,12 @@ run: ## run the app (debug)
 # restart=1: a hot restart on save instead of a hot reload.
 live: ## run the app, hot-reload on save (restart=1)
 	pwsh -NoProfile -File tool/live.ps1 -Flutter "$(flutter)" $(if $(restart),-Restart,)
+
+# Unpacks test/fixtures/files_snappy.json the same way snappy does (out/files-snappy-repo), then
+# opens the debug app on that folder so you can browse Changes / Add and Ignore / Pull request.
+# unpack=1: only materialize the repo (no flutter run). Same as: dart run tool/show_files_fixture.dart
+show-files: ## open the app on the unpacked files_snappy fixture (unpack=1)
+	$(flutter_root)/bin/dart.bat run tool/show_files_fixture.dart $(if $(unpack),--unpack-only,)
 
 ##@ build
 
@@ -140,9 +146,10 @@ from ?= ../nvimos-meta
 snapshot: ## refresh the snappy snapshot (from=)
 	$(flutter_root)/bin/dart.bat run tool/snappy_fixture.dart '$(from)'
 
-# test/fixtures/files_snappy.json from any repository's file list (from=<path>, e.g. a home folder):
-# the status letters and the shape, every name made up; read only.
-snapshot-files: ## refresh the file-list fixture under the local rules file (from=)
+# test/fixtures/files_snappy.json from any repository's file list (from=<path>, e.g. a home folder).
+# One-off capture (TASK-253): do not re-run to "refresh" in ordinary work; rebuild only on purpose.
+# Rules: %APPDATA%/nvimos/files-fixture.rules (private; never commit).
+snapshot-files: ## rebuild the one-off file-list fixture under the local rules file (from=; rare)
 	$(flutter_root)/bin/dart.bat run tool/files_fixture.dart '$(from)'
 
 ##@ mac

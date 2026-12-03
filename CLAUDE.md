@@ -474,21 +474,29 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     purpose (after a speed-up, on a new machine) and commit it by hand
   - in a profile build keys have no debug names: `sendKeyEvent` needs the `physicalKey`
   - the file modes (TASK-252) have a second fixture beside the Tasks snapshot,
-    `test/fixtures/files_snappy.json`: the user's home folder as a file list (about 1,500 rows,
-    mostly untracked, a few changed; about 90 tracked), with the real names and, where allowed,
-    the real text (HEAD, index and working tree) of text files up to 64 KB; filler elsewhere
+    `test/fixtures/files_snappy.json`: a one-off capture (2026-12-03, TASK-253) of the user's home
+    folder as a file list (about 1,500 rows, mostly untracked, a few changed; about 80 tracked), with
+    the real names and, where allowed, the real text (HEAD, index and working tree) of text files up
+    to 64 KB; filler elsewhere. **Not a living snapshot** — do not re-run `make snapshot-files` to
+    refresh it in ordinary work; leave the checked-in JSON alone unless it must be rebuilt on purpose
     - what may go in is the user's call, in a rules file outside every repository
       (`%APPDATA%/nvimos/files-fixture.rules`: `drop <path>`, `names <path>`); its names are the
-      private part, so the rules never go into a repository. The tool refuses to run without it
+      private part, so the rules never go into a repository. The tool refuses to run without it. The
+      rules file is the private half of the one-off capture, not a public checklist
     - the tool also keeps the text out of any file with a secret-like string (keys, tokens, a
       password assignment, an email) and lists those files; the user decided the rest on
-      2026-12-03 (personal documents dropped; AI session logs, ssh, git identity names-only)
-    - refresh: `make snapshot-files from=<repo>` (`tool/files_fixture.dart`); before committing,
-      scan the fixture for what the rules drop, secrets, emails and adult words, ask the user about
-      anything new that looks sensitive, and let the user check it before a push
-    - `test/support/snappy_files.dart` unpacks it: the tracked files on `main`, a `feature` branch of
-      30 commits (every third tracked file changed, every second untracked path added) for Pull
-      request, then the working tree as the rows say
+      2026-12-03 (categories only: personal documents and work notes dropped; AI session logs, SSH
+      material, git identity names-only — never list the dropped paths in the repo or in tasks)
+    - rebuild only if needed: `make snapshot-files from=<repo>` (`tool/files_fixture.dart`), then
+      audit the JSON (rules honored, no secret-like text, no adult-ish words, spot-check risky path
+      shapes) and let the user check it before any push. Process and audit notes: TASK-253
+    - `tool/files_snappy_fixture.dart` unpacks it (tests and `make show-files`): the tracked files on
+      `main`, a `feature` branch of 30 commits (every third tracked file changed, every second
+      untracked path added) for Pull request, then the working tree as the rows say; paths without
+      stored text get filler (`line N of <path>`)
+    - `make show-files`: unpack to `out/files-snappy-repo` and `flutter run -d windows -a <repo>`
+      (local mode; `-a` is dart-entrypoint-args — a bare path is mistaken for `-t`) so you can see
+      the list and previews without running snappy; `unpack=1` only materializes
     - `make snappy` runs `test/snappy_files_test.dart` too: the real shell, local backend, Changes,
       Add and Ignore and Pull request (switch, `j` moves, wheel steps, a stage, Pull request's
       commits); `make snappy-app` measures the same interactions as `<mode> mode/<interaction>`
