@@ -1,11 +1,15 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/picker_focus.dart';
 import 'package:nvimos_poc/ui/file_tree.dart';
-import 'package:nvimos_poc/ui/pr_view.dart';
+import 'package:nvimos_poc/state/branch_picker.dart';
+import 'package:nvimos_poc/ui/branch_picker.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
+import 'branch_picker_state_test.dart' show fakeRemotes;
+import 'support/semantics_focus.dart';
 import 'support/tooltip_semantics.dart';
 
 void main() {
@@ -20,7 +24,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(
+              child: BranchPicker(
                 label: 'base',
                 value: 'main',
                 names: const ['main', 'dev', 'feature/x'],
@@ -57,7 +61,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(
+              child: BranchPicker(
                 label: 'base',
                 value: 'main',
                 names: const ['main', 'dev', 'feature/x'],
@@ -116,7 +120,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(value: 'main', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: picked.add),
+              child: BranchPicker(value: 'main', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: picked.add),
             ),
           ),
         ),
@@ -145,7 +149,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(value: 'dev', names: const ['dev', 'done'], merged: const {'done'}, focus: focus, onPick: (_) {}),
+              child: BranchPicker(value: 'dev', names: const ['dev', 'done'], merged: const {'done'}, focus: focus, onPick: (_) {}),
             ),
           ),
         ),
@@ -174,7 +178,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(value: 'b00', names: names, focus: focus, onPick: picked.add),
+              child: BranchPicker(value: 'b00', names: names, focus: focus, onPick: picked.add),
             ),
           ),
         ),
@@ -205,7 +209,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(value: 'main', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: (_) {}),
+              child: BranchPicker(value: 'main', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: (_) {}),
             ),
           ),
         ),
@@ -248,7 +252,7 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(value: '', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: picked.add),
+              child: BranchPicker(value: '', names: const ['main', 'dev', 'feature/x'], focus: focus, onPick: picked.add),
             ),
           ),
         ),
@@ -282,12 +286,12 @@ void main() {
             alignment: Alignment.topLeft,
             child: SizedBox(
               width: 300,
-              child: RevPicker(
+              child: BranchPicker(
                 value: 'main',
                 names: const ['main', 'dev', 'feature/x'],
                 focus: focus,
                 onPick: (_) {},
-                strict: true,
+                mode: PickMode.act,
                 openList: open,
               ),
             ),
@@ -304,5 +308,253 @@ void main() {
     expect(focus.hasFocus, isTrue);
     expect(find.text('dev'), findsOneWidget);
     expect(find.text('feature/x'), findsOneWidget);
+  });
+
+  group('remote sections', () {
+    Future<void> pumpPicker(
+      WidgetTester t,
+      PickerFocusNode focus, {
+      PickMode mode = PickMode.pick,
+      bool fold = false,
+      ValueChanged<String>? onPick,
+      ValueChanged<RemoteBranch>? onPickRemote,
+      RemoteLoader? load,
+      List<String?>? fetched,
+      FetchResult? result,
+    }) => t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 300,
+              child: BranchPicker(
+                key: ValueKey('$mode $fold'),
+                value: 'main',
+                names: const ['main', 'dev'],
+                focus: focus,
+                onPick: onPick ?? (_) {},
+                mode: mode,
+                fold: fold,
+                onPickRemote: onPickRemote,
+                loadRemotes: load ?? () async => fakeRemotes(),
+                fetchRemotes: ({String? remote}) async {
+                  fetched?.add(remote);
+                  return result ?? FetchResult({});
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<void> openList(WidgetTester t, PickerFocusNode focus) async {
+      focus.requestFocus();
+      await t.pump();
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown); // the list opens, on the top row
+      await t.pump();
+      await t.pump();
+    }
+
+    Future<void> down(WidgetTester t, int n) async {
+      for (var i = 0; i < n; i++) {
+        await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      }
+      await t.pump();
+    }
+
+    testWidgets('a header per remote, origin first, collapsed; the URL is in the header tooltip', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus);
+      await openList(t, focus);
+      expect(find.text('origin'), findsOneWidget);
+      expect(find.text('m1'), findsOneWidget);
+      expect(t.getTopLeft(find.text('origin')).dy, lessThan(t.getTopLeft(find.text('m1')).dy));
+      expect(find.text('fix-login'), findsNothing);
+      expect(find.byTooltip('origin: https://github.com/nvimos/ops.git\nRight or Left opens or closes it, F5 fetches it'), findsOneWidget);
+      expect(find.text('↑2 ↓1'), findsOneWidget); // main's track
+      await expectTooltipsInSemantics(t);
+    });
+
+    testWidgets('Right and Left on a header open and close it; elsewhere they leave the list alone', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus);
+      await openList(t, focus); // on main
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      expect(find.text('fix-login'), findsNothing); // a local row: Right does nothing to sections
+      await down(t, 2); // dev, then the origin header
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await t.pump();
+      expect(find.text('fix-login'), findsOneWidget);
+      expect(find.text('mac-run/main'), findsNothing);
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await t.pump();
+      expect(find.text('fix-login'), findsNothing);
+    });
+
+    testWidgets('a click on a header opens it, another closes it', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus);
+      await openList(t, focus);
+      await t.tap(find.text('m1'));
+      await t.pump();
+      expect(find.text('mac-run/main'), findsOneWidget); // nested names stay whole
+      await t.tap(find.text('m1'));
+      await t.pump();
+      expect(find.text('mac-run/main'), findsNothing);
+    });
+
+    testWidgets('typing filters the collapsed sections too and opens the ones with a match', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus);
+      await openList(t, focus);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape); // typing starts from a closed list, as keys do
+      await t.pump();
+      await t.enterText(find.byType(TextField), 'fix');
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.text('fix-login'), findsOneWidget);
+      expect(find.text('main'), findsNothing);
+      expect(find.text('origin'), findsOneWidget);
+      expect(find.text('m1'), findsOneWidget); // a header stays with no rows
+    });
+
+    testWidgets('F5 fetches the remote under the cursor, all of them on a local row', (t) async {
+      final focus = PickerFocusNode();
+      final fetched = <String?>[];
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus, fetched: fetched);
+      await openList(t, focus); // on main
+      await t.sendKeyEvent(LogicalKeyboardKey.f5);
+      await t.pump();
+      expect(fetched, [null]);
+      await down(t, 3); // dev, origin, m1
+      await t.sendKeyEvent(LogicalKeyboardKey.f5);
+      await t.pump();
+      expect(fetched, [null, 'm1']);
+    });
+
+    testWidgets('the fetch button fetches all, and a failed remote is a short message', (t) async {
+      final focus = PickerFocusNode();
+      final fetched = <String?>[];
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus, fetched: fetched, result: FetchResult({'failed': {'m1': 'unreachable'}}));
+      await openList(t, focus);
+      await t.tap(find.text('Fetch all'));
+      await t.pump();
+      await t.pump();
+      expect(fetched, [null]);
+      expect(find.textContaining('Fetch failed: m1 (unreachable)'), findsOneWidget);
+      await t.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets('a loader that fails shows the local branches only', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus, load: () async => throw UnimplementedError());
+      await openList(t, focus);
+      expect(find.text('dev'), findsOneWidget);
+      expect(find.text('origin'), findsNothing);
+    });
+
+    testWidgets('fold: the upstream branch has no row in act mode, a marked one in pick mode', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus, mode: PickMode.act, fold: true);
+      await openList(t, focus);
+      await t.tap(find.text('origin'));
+      await t.pump();
+      expect(find.text('fix-login'), findsOneWidget);
+      expect(find.text('upstream of main'), findsNothing);
+
+      await pumpPicker(t, focus);
+      await openList(t, focus);
+      await t.tap(find.text('origin'));
+      await t.pump();
+      expect(find.text('upstream of main'), findsOneWidget);
+    });
+
+    testWidgets('picking a remote branch: its full name in pick mode, the remote callback in act mode', (t) async {
+      final focus = PickerFocusNode();
+      final picked = <String>[];
+      final remote = <String>[];
+      addTearDown(focus.dispose);
+      await pumpPicker(t, focus, onPick: picked.add, onPickRemote: (b) => remote.add(b.full));
+      await openList(t, focus);
+      await t.tap(find.text('origin'));
+      await t.pump();
+      await t.tap(find.text('fix-login'));
+      await t.pump();
+      expect(picked, ['origin/fix-login']);
+      expect(remote, isEmpty);
+
+      await pumpPicker(t, focus, mode: PickMode.act, onPick: picked.add, onPickRemote: (b) => remote.add(b.full));
+      await openList(t, focus);
+      await t.tap(find.text('origin'));
+      await t.pump();
+      await t.tap(find.text('fix-login'));
+      await t.pump();
+      expect(remote, ['origin/fix-login']);
+      expect(picked, ['origin/fix-login']); // unchanged
+    });
+
+    testWidgets('tick mode: a click ticks, the list stays open, the callback has the names', (t) async {
+      final focus = PickerFocusNode();
+      final ticks = <Set<String>>[];
+      addTearDown(focus.dispose);
+      await t.pumpWidget(
+        MaterialApp(
+          theme: buildTheme(),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topLeft,
+              child: SizedBox(
+                width: 300,
+                child: BranchPicker(
+                  value: '',
+                  names: const ['main', 'dev'],
+                  focus: focus,
+                  onPick: (_) {},
+                  mode: PickMode.tick,
+                  loadRemotes: () async => fakeRemotes(),
+                  onTicked: ticks.add,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await openList(t, focus);
+      final dev = find.widgetWithText(HoverRow, 'dev'), main = find.widgetWithText(HoverRow, 'main');
+      await t.tap(dev);
+      await t.pump();
+      await t.tap(main);
+      await t.pump();
+      await t.tap(dev);
+      await t.pump();
+      expect(ticks, [
+        {'dev'},
+        {'dev', 'main'},
+        {'main'},
+      ]);
+      expect(find.text('dev'), findsOneWidget); // still open
+    });
+
+    testWidgets('the field keeps its semantics node while typing (Windows)', (t) async {
+      final focus = PickerFocusNode();
+      addTearDown(focus.dispose);
+      final handle = t.ensureSemantics();
+      await pumpPicker(t, focus);
+      await expectStableFocusWhileTyping(t, focus);
+      await t.pump(const Duration(seconds: 1));
+      handle.dispose();
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }

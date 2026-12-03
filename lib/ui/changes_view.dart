@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../backend/repo_backend.dart' show CheckoutHow;
 import '../backend/models.dart';
+import '../state/branch_picker.dart' show PickMode;
 import '../state/changes.dart';
 import '../state/commit_template.dart';
 import '../state/list_pair.dart';
@@ -18,7 +19,7 @@ import 'file_tree.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'page_step.dart';
-import 'pr_view.dart' show RevPicker;
+import 'branch_picker.dart';
 import 'list_pair_view.dart';
 import 'resizable_pane.dart';
 import 'theme.dart';
@@ -152,6 +153,14 @@ class ChangesViewState extends State<ChangesView> {
     }
     _report(await st.switchBranch(branch, how: how));
     if (mounted) focus.requestFocus();
+  }
+
+  /// A remote branch in the switcher: the checkout comes with TASK-260.
+  void _pickRemote(RemoteBranch b) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(const SnackBar(content: Text('remote checkout comes with TASK-260'), duration: Duration(seconds: 3)));
+    focus.requestFocus();
   }
 
   Future<void> _moveDir(String dir, bool staged) async => _report(await st.moveDir(dir, staged: staged));
@@ -386,6 +395,8 @@ class ChangesViewState extends State<ChangesView> {
         focus: _branchFocus,
         next: focus,
         onPick: _switchBranch,
+        session: st.session,
+        onPickRemote: _pickRemote,
         openList: _openBranches,
       ),
       conflicts: st.conflicted.isEmpty
@@ -971,6 +982,8 @@ class BranchSwitcher extends StatelessWidget {
     required this.focus,
     required this.next,
     required this.onPick,
+    required this.session,
+    required this.onPickRemote,
     this.openList,
   });
 
@@ -979,13 +992,29 @@ class BranchSwitcher extends StatelessWidget {
   final PickerFocusNode focus;
   final FocusNode next;
   final ValueChanged<String> onPick;
+  final Session session;
+
+  /// A remote branch was picked (TASK-260 checks it out).
+  final ValueChanged<RemoteBranch> onPickRemote;
   final Listenable? openList;
 
   @override
   Widget build(BuildContext context) => Container(
     padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
-    child: RevPicker(value: branch, names: names, focus: focus, next: next, onPick: onPick, strict: true, openList: openList),
+    child: BranchPicker(
+      value: branch,
+      names: names,
+      focus: focus,
+      next: next,
+      onPick: onPick,
+      mode: PickMode.act,
+      fold: true,
+      openList: openList,
+      loadRemotes: remoteLoaderOf(session),
+      fetchRemotes: remoteFetcherOf(session),
+      onPickRemote: onPickRemote,
+    ),
   );
 }
 
