@@ -56,6 +56,8 @@ class BranchPicker extends StatefulWidget {
     this.onPickRemote,
     this.onTicked,
     this.ticks = const {},
+    this.valueRemote = false,
+    this.onPickAt,
   });
 
   /// The width of the label column; the swap button and the merge actions line up with it.
@@ -76,6 +78,11 @@ class BranchPicker extends StatefulWidget {
 
   /// A revision was picked (a local branch, or a remote one by its full name in [PickMode.pick]).
   final ValueChanged<String> onPick;
+
+  /// Instead of [onPick]: also says whether the pick was a remote branch, so a local branch named
+  /// `origin/x` and the remote `origin/x` stay apart. [valueRemote]: [value] is a remote branch.
+  final void Function(String rev, bool remote)? onPickAt;
+  final bool valueRemote;
 
   /// [PickMode.act] only takes listed branches, and only by Enter or a click: any other revision is
   /// refused, and typing alone never picks (a pick there switches branches). [PickMode.tick] ticks.
@@ -218,14 +225,18 @@ class _BranchPickerState extends State<BranchPicker> {
   List<PickRow> _optionsFor(String text) => _open ? _filter(_inList ? _query.text : text) : const <PickRow>[];
 
   /// A revision typed or listed by name; a remote branch goes the way its row does.
-  void _pickText(String v) {
+  /// [remote]: the row picked is a remote branch's; null for typed text, where a listed local name wins.
+  void _pickText(String v, {bool? remote}) {
     _auto?.cancel();
     final rev = v.trim();
     if (rev.isEmpty || (_strict && !_s.knows(rev))) return;
-    final remote = widget.names.contains(rev) ? null : _s.remoteBranch(rev);
-    if (remote != null && _strict) return _pickRemote(remote);
+    final branch = widget.names.contains(rev) ? null : _s.remoteBranch(rev);
+    if (branch != null && _strict) return _pickRemote(branch);
     _leave(rev);
-    if (rev != widget.value) widget.onPick(rev);
+    final isRemote = remote ?? branch != null;
+    if (rev != widget.value || isRemote != widget.valueRemote) {
+      widget.onPickAt != null ? widget.onPickAt!(rev, isRemote) : widget.onPick(rev);
+    }
     _handOn();
   }
 
@@ -259,9 +270,9 @@ class _BranchPickerState extends State<BranchPicker> {
         _s.toggle(remote);
         _refresh();
       case LocalRow(:final name):
-        _tickOr(row, () => _pickText(name));
+        _tickOr(row, () => _pickText(name, remote: false));
       case RemoteRow(:final branch):
-        _tickOr(row, () => widget.mode == PickMode.act ? _pickRemote(branch) : _pickText(branch.full));
+        _tickOr(row, () => widget.mode == PickMode.act ? _pickRemote(branch) : _pickText(branch.full, remote: true));
     }
   }
 

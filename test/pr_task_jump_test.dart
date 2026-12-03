@@ -46,10 +46,13 @@ class FakeBackend implements RepoBackend {
   });
 
   @override
-  Future<List<Commit>> log(String base, String head) async => [
-    for (final (i, m) in (messages[head] ?? const <String>[]).indexed)
-      Commit({'sha': '$head-$i', 'short': 'sha$i', 'author': 'Mira', 'subject': 'commit $i', 'message': 'commit $i\n\n$m'}),
-  ];
+  Future<List<Commit>> log(String base, String ref) async {
+    final head = ref.replaceFirst('refs/heads/', ''); // Pull request passes full refs
+    return [
+      for (final (i, m) in (messages[head] ?? const <String>[]).indexed)
+        Commit({'sha': '$head-$i', 'short': 'sha$i', 'author': 'Mira', 'subject': 'commit $i', 'message': 'commit $i\n\n$m'}),
+    ];
+  }
 
   @override
   Future<List<BranchCommit>> branchMessages(String base, {int limit = 5000}) async => [
