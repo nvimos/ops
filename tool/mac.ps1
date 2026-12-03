@@ -1,5 +1,6 @@
 # The Mac runner (TASK-255, OpenSpec change ops-mac-runner): tests and builds on a Mac over SSH while
-# work goes on here. bootstrap sets the Mac up (tool/mac/bootstrap.sh); a run pushes the commit to
+# work goes on here. bootstrap sets the Mac up (tool/mac/bootstrap.sh) and installs the Mac's own
+# commands (tool/mac/bin) in ~/.local/bin; a run pushes the commit to
 # the bare repository there (remote `m1`) and runs tool/mac/run.sh on it. -Dirty takes the
 # uncommitted changes too, as a temporary commit made with a scratch index: the checkout and the
 # index stay as they are. A run's output is printed and saved to out/mac/<yyyy-mm-dd-HHMM>-<what>.txt.
@@ -16,6 +17,20 @@ $ErrorActionPreference = 'Stop'
 # a command, so the Mac strips CRs before bash reads the script.
 function Invoke-MacScript([string]$Path, [string[]]$ScriptArgs) {
   Get-Content -Raw $Path | ssh -o BatchMode=yes $MacHost "tr -d '\r' | bash -s -- $ScriptArgs"
+}
+
+# The Mac's own commands (tool/mac/bin: the Ollama helpers, cli and code) go to ~/.local/bin, which
+# .zprofile puts on the PATH. A file is written only when it differs, and a line printed only then.
+function Install-MacTools {
+  foreach ($f in Get-ChildItem tool/mac/bin -File) {
+    $dest = '~/.local/bin/{0}' -f $f.Name
+    $cmd = "mkdir -p ~/.local/bin; t=`$(mktemp); tr -d '\r' > `$t; " +
+      "if cmp -s `$t $dest; then rm `$t; else mv `$t $dest; chmod 755 $dest; printf '%9s %s\n' installed $dest; fi"
+    Get-Content -Raw $f.FullName | ssh -o BatchMode=yes $MacHost $cmd
+    if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  }
+  $line = 'export PATH="$HOME/.local/bin:$PATH"'
+  ssh -o BatchMode=yes $MacHost "grep -qxF '$line' ~/.zprofile 2>/dev/null || { echo '$line' >> ~/.zprofile; printf '%9s %s\n' added '~/.local/bin to .zprofile'; }"
 }
 
 function Set-MacRemote {
@@ -45,6 +60,7 @@ function Get-RunCommit {
 if ($What -eq 'bootstrap') {
   Invoke-MacScript tool/mac/bootstrap.sh @($Dir)
   if ($LASTEXITCODE) { exit $LASTEXITCODE }
+  Install-MacTools
   Set-MacRemote
   exit 0
 }

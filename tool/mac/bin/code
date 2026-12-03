@@ -1,0 +1,3 @@
+#!/bin/sh
+# OpenCode on the local model `code` (Ollama: a copy of qwen3.5:9b-64k, the best at code; ollama cp).
+exec "$HOME/.local/bin/opencode" -m ollama/code "$@"

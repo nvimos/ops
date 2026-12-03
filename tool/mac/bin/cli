@@ -1,0 +1,3 @@
+#!/bin/sh
+# OpenCode on the local model `cli` (Ollama: a copy of gemma4:e4b-64k, the fastest; ollama cp).
+exec "$HOME/.local/bin/opencode" -m ollama/cli "$@"
