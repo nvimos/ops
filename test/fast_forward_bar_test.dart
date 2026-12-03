@@ -32,7 +32,7 @@ void main() {
           return c == SystemMouseCursors.click || (c is WidgetStateMouseCursor && c.resolve({}) == SystemMouseCursors.click);
         }),
         isTrue,
-        reason: 'the pointing hand over ${target.description}',
+        reason: 'the pointing hand over ${target.describeMatch(Plurality.one)}',
       );
     }
 
