@@ -16,6 +16,9 @@ RepoWatcher watch(Directory dir, {Duration? debounce}) {
   return w;
 }
 
+/// A change in a failure message: what it carried.
+String describe(RepoChange c) => 'paths ${c.paths.toList()}, refs ${c.refs}, index ${c.index}';
+
 Future<Directory> scratch() async => keepForCleanup(await Directory.systemTemp.createTemp('nvimos_watch_'));
 
 void main() {
@@ -52,7 +55,7 @@ void main() {
     await File('${dir.path}/build/out.bin').writeAsString('b');
     await File('${dir.path}/node_modules/x/y.js').writeAsString('j');
     await Future<void>.delayed(fsMs(400));
-    expect(seen, isEmpty);
+    expect(seen, isEmpty, reason: seen.map(describe).join('; '));
 
     await File('${dir.path}/.git/refs/heads/main').writeAsString('abc');
     await File('${dir.path}/.git/index').writeAsString('i');

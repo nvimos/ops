@@ -78,10 +78,20 @@ class RepoWatcher {
 
   void _onEvent(FileSystemEvent e, {String? gitDir}) {
     if (_closed) return;
+    // A folder in .git that is only modified (`refs/heads` getting a file, or Windows writing a
+    // folder's times late, even for a folder made before the watch started) says nothing: the
+    // file that moved has an event of its own.
+    if (e is FileSystemModifyEvent && e.isDirectory && _inGit(e.path, gitDir)) return;
     _onPath(e.path, gitDir: gitDir);
     // A rename (git writes `index.lock` and renames it to `index`) is one event on Linux: the old
     // name is the path, the new one the destination, and the new one is what changed.
     if (e is FileSystemMoveEvent && e.destination != null) _onPath(e.destination!, gitDir: gitDir);
+  }
+
+  bool _inGit(String changed, String? gitDir) {
+    if (gitDir != null) return true;
+    final path = _slashes(changed);
+    return path == '$root/.git' || path.startsWith('$root/.git/');
   }
 
   void _onPath(String changed, {String? gitDir}) {
