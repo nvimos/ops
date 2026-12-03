@@ -421,6 +421,20 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     the test job takes no longer
 - `build_concurrency ?= 4` in the Makefile is exported as `CMAKE_BUILD_PARALLEL_LEVEL` for the
   native build (2026-11-19; not yet checked that `flutter build windows` honours it)
+- the Mac runner (2026-12-03, TASK-255, OpenSpec change `ops-mac-runner`): a Mac on the network
+  (`ssh m1`, Apple silicon) runs checks while work goes on here; it can be reset at any time, so
+  `make mac-bootstrap` sets it up from nothing (only git, curl and Xcode needed; a second run does
+  nothing)
+  - on the Mac: `~/tools/flutter` (the Windows version, 3.50.0) and `~/tools/nvim`; `~/ts/ops.git`
+    (bare, `origin` GitHub over HTTPS, no key), its worktree `~/ts/ops` (detached at the commit
+    under test: git refuses a push to a branch a worktree has checked out) and `~/ts/relay`
+  - here: the remote `m1` (`m1:ts/ops.git`); a run force-pushes to `refs/heads/mac-run/<branch>`
+  - `make mac-snappy` runs the snappy widget tests there; `dirty=1` takes the uncommitted changes
+    too, as a commit built in a scratch index (checkout and index untouched); output printed and
+    saved to `out/mac/<yyyy-mm-dd-HHMM>-<what>.txt`
+  - the scripts go to the Mac over stdin (`ssh m1 bash -s`), so the Mac runs this checkout's
+    version of them; `tool/mac.ps1` drives it, `tool/mac/bootstrap.sh` and `run.sh` run there
+  - later: the whole suite, a macOS build, `snappy-app` (needs a logged-in desktop on the Mac)
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);
   `make measure` prints the timings of Tasks clicks in a 300-task repo
 - snappy checks (OpenSpec change `ops-snappy-ui-checks`), two levels on the same snapshot

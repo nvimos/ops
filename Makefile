@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files mac-bootstrap mac-snappy
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -142,6 +142,23 @@ snapshot: ## refresh the snappy snapshot (from=)
 # the status letters and the shape, every name made up; read only.
 snapshot-files: ## refresh the file-list fixture under the local rules file (from=)
 	$(flutter_root)/bin/dart.bat run tool/files_fixture.dart '$(from)'
+
+##@ mac
+
+# The Mac runner (tool/mac.ps1, tool/mac/*.sh): ~/tools for Flutter and Neovim, ~/$(mac_dir) for the
+# bare ops.git (origin: GitHub over HTTPS; the remote m1 here), its worktree ops and the relay.
+mac_host ?= m1
+mac_dir  ?= ts
+dirty    ?=
+mac_args = -MacHost '$(mac_host)' -Dir '$(mac_dir)'
+
+# Idempotent: a second run prints nothing. Also adds the remote m1 here.
+mac-bootstrap: ## set up the Mac runner from nothing (mac_host=m1)
+	pwsh -NoProfile -File tool/mac.ps1 -What bootstrap $(mac_args)
+
+# Pushes HEAD to m1 (refs/heads/mac-run/<branch>) and runs the snappy tests there; output in out/mac.
+mac-snappy: ## snappy checks on the Mac (dirty=1: uncommitted too)
+	pwsh -NoProfile -File tool/mac.ps1 -What snappy $(mac_args) $(if $(dirty),-Dirty,)
 
 ##@ other
 
