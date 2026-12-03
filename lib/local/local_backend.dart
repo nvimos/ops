@@ -210,14 +210,182 @@ class LocalBackend implements RepoBackend {
 
   // Git ---------------------------------------------------------------------------------------
 
+  // Remote branches (ops-remote-branches) -----------------------------------------------------
+
+  /// How long one remote may take to fetch before it is killed and reported as timed out.
+  Duration fetchLimit = const Duration(seconds: 30);
+
+  /// The remotes and their branches as read, with the [_remoteStamp] they were read at; kept until
+  /// that changes (a fetch, a push or `git remote add` from a terminal) or [fetch] drops it. The
+  /// upstream and track part is read on every call: it is one cheap `for-each-ref refs/heads`.
+  ({String stamp, Future<Map<String, Object?>> read})? _remoteCache;
+  String? _commonDir;
+
+  /// What the remote part of the repository looks like on disk: its config, `packed-refs` and every
+  /// loose file under `refs/remotes`, by size and time. A walk of the files, no git process.
+  Future<String> _remoteStamp() async {
+    final dir = _commonDir ??= await _gitCommonDir();
+    final parts = <String>[];
+    for (final name in ['config', 'packed-refs']) {
+      final s = await File('$dir/$name').stat();
+      parts.add('$name ${s.size} ${s.modified.microsecondsSinceEpoch}');
+    }
+    final refs = Directory('$dir/refs/remotes');
+    if (await refs.exists()) {
+      await for (final e in refs.list(recursive: true, followLinks: false)) {
+        if (e is! File) continue;
+        final s = await e.stat();
+        parts.add('${e.path} ${s.size} ${s.modified.microsecondsSinceEpoch}');
+      }
+    }
+    return (parts..sort()).join('\n');
+  }
+
+  Future<String> _gitCommonDir() async {
+    final out = (await _git(['rev-parse', '--git-common-dir'])).stdout.trim();
+    final dir = Directory(out).isAbsolute ? out : '$root/$out';
+    return dir.replaceAll(r'\', '/');
+  }
+
+  /// The remotes with their URLs, from the configuration.
+  Future<List<Map<String, Object?>>> _readRemotes() async {
+    final out = (await _git(['config', '-z', '--get-regexp', r'^remote\..+\.url$'], ok: {0, 1})).stdout;
+    return [
+      for (final record in out.split('\u0000'))
+        if (record.startsWith('remote.') && record.contains('\n'))
+          if (record.substring(0, record.indexOf('\n')) case final key when key.endsWith('.url'))
+            {'name': key.substring(7, key.length - 4), 'url': record.substring(record.indexOf('\n') + 1)},
+    ];
+  }
+
+  Future<Map<String, Object?>> _readRemoteBranches() async {
+    final remotes = await _readRemotes();
+    final names = [for (final r in remotes) r['name'] as String]..sort((a, b) => b.length.compareTo(a.length));
+    final result = await _git([
+      'for-each-ref',
+      '--format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(subject)%1e',
+      'refs/remotes',
+    ]);
+    const prefix = 'refs/remotes/';
+    final branches = <Map<String, Object?>>[];
+    for (final record in result.stdout.split('\u001e')) {
+      final text = record.trim();
+      final fields = text.split('\u001f');
+      if (fields.length < 4 || !fields[0].startsWith(prefix)) continue;
+      final rest = fields[0].substring(prefix.length);
+      final remote = names.firstWhere((n) => rest.startsWith('$n/'), orElse: () => rest.split('/').first);
+      if (!rest.startsWith('$remote/')) continue;
+      final name = rest.substring(remote.length + 1);
+      if (name == 'HEAD') continue; // `refs/remotes/<r>/HEAD` is a pointer, not a branch
+      branches.add({
+        'remote': remote,
+        'name': name,
+        'sha': fields[1],
+        'date': int.tryParse(fields[2].trim()) ?? 0,
+        'subject': fields[3].trim(),
+      });
+    }
+    return {'remotes': remotes, 'branches': branches};
+  }
+
   @override
-  // ops-remote-branches, TASK-257 (Ops side): not built yet.
+  Future<RemoteBranches> remoteBranches() async {
+    final stamp = await _remoteStamp();
+    var cache = _remoteCache;
+    if (cache == null || cache.stamp != stamp) {
+      final read = _readRemoteBranches();
+      cache = _remoteCache = (stamp: stamp, read: read);
+      read.catchError((Object _) {
+        if (identical(_remoteCache, cache)) _remoteCache = null;
+        return <String, Object?>{};
+      });
+    }
+    final remote = await cache.read;
+    final heads = await _git([
+      'for-each-ref',
+      '--format=%(refname:short)%1f%(upstream:short)%1f%(upstream:track)%1e',
+      'refs/heads',
+    ]);
+    final upstream = <String, String>{};
+    final track = <String, String>{};
+    for (final record in heads.stdout.split('\u001e')) {
+      final fields = record.trim().split('\u001f');
+      if (fields.length < 3 || fields[1].isEmpty) continue;
+      upstream[fields[0]] = fields[1];
+      track[fields[0]] = fields[2].trim();
+    }
+    return RemoteBranches({...remote, 'upstream': upstream, 'track': track});
+  }
+
+  Future<String> _remoteRefsSnapshot() async =>
+      (await _git(['for-each-ref', '--format=%(refname) %(objectname)', 'refs/remotes'])).stdout;
+
   @override
-  Future<RemoteBranches> remoteBranches() => throw UnimplementedError('remoteBranches');
+  Future<FetchResult> fetch({String? remote}) async {
+    final targets = remote != null ? [remote] : [for (final r in await _readRemotes()) r['name'] as String];
+    if (targets.isEmpty) return FetchResult({'failed': <String, String>{}, 'moved': false});
+    final before = await _remoteRefsSnapshot();
+    final reasons = await Future.wait([for (final r in targets) _fetchOne(r)]);
+    _remoteCache = null;
+    final failed = {for (var i = 0; i < targets.length; i++) if (reasons[i] != null) targets[i]: reasons[i]!};
+    if (failed.length == targets.length) {
+      throw GitException(
+        'nvimos: fetch failed:\n${[for (final e in failed.entries) '${e.key}: ${e.value}'].join('\n')}',
+        detail: 'cwd: $root',
+      );
+    }
+    return FetchResult({'failed': failed, 'moved': before != await _remoteRefsSnapshot()});
+  }
+
+  /// Why [remote] could not be fetched, null when it was.
+  Future<String?> _fetchOne(String remote) async {
+    try {
+      final result = await repo.git.fetch(remote, cwd: root, limit: fetchLimit);
+      if (result.ok) return null;
+      final lines = result.stderr.trim().split('\n').where((l) => l.trim().isNotEmpty);
+      return 'unreachable: ${lines.isEmpty ? 'exit ${result.exitCode}' : lines.last.trim()}';
+    } on TimeoutException {
+      return 'timed out after ${fetchLimit.inSeconds} s';
+    } on GitException catch (e) {
+      return e.message;
+    } on ProcessException catch (e) {
+      return 'unreachable: ${e.message}';
+    }
+  }
+
   @override
-  Future<FetchResult> fetch({String? remote}) => throw UnimplementedError('fetch');
-  @override
-  Future<void> fastForward(String branch, {CheckoutHow? how}) => throw UnimplementedError('fastForward');
+  Future<void> fastForward(String branch, {CheckoutHow? how}) async {
+    final upstream = (await _git(['for-each-ref', '--format=%(upstream)', 'refs/heads/$branch'])).stdout.trim();
+    if (upstream.isEmpty) throw GitException('nvimos: $branch has no upstream to fast-forward to');
+    if (await repo.currentBranch() != branch) {
+      // git refuses a refspec that is not a fast-forward
+      await _git(['fetch', '.', '$upstream:refs/heads/$branch']);
+      return;
+    }
+    await repo.git.preflight('merge', root);
+    final dirty = (await _git(['status', '--porcelain', '--untracked-files=no'])).stdout.trim().isNotEmpty;
+    if (dirty && how == null) {
+      throw GitException('nvimos: commit or discard your changes before fast-forwarding $branch');
+    }
+    if (dirty && how == CheckoutHow.force) {
+      await _git(['merge-base', '--is-ancestor', 'HEAD', upstream], ok: {0, 1}).then((r) {
+        if (r.exitCode != 0) throw GitException('nvimos: $branch cannot be fast-forwarded to $upstream');
+      });
+      await _git(['reset', '--hard', '-q', upstream]);
+      return;
+    }
+    if (!dirty) {
+      await _git(['merge', '--ff-only', '-q', upstream]);
+      return;
+    }
+    await _git(['stash', 'push', '-q', '-m', 'nvimos: before fast-forwarding $branch']);
+    try {
+      await _git(['merge', '--ff-only', '-q', upstream]);
+    } on Object {
+      await _git(['stash', 'pop', '-q'], ok: {0, 1});
+      rethrow;
+    }
+  }
 
   @override
   Future<Branches> branches() async {

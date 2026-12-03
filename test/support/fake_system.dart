@@ -48,6 +48,7 @@ class FakeRunner implements ProcessRunner {
     String? stdin,
     Encoding encoding = systemEncoding,
     Map<String, String>? environment,
+    Duration? timeout,
   }) async {
     final call = RunCall(exe, args, cwd: cwd, stdin: stdin, environment: environment);
     calls.add(call);
