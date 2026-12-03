@@ -5,8 +5,9 @@
 # uncommitted changes too, as a temporary commit made with a scratch index: the checkout and the
 # index stay as they are. A run's output is printed and saved to out/mac/<yyyy-mm-dd-HHMM>-<what>.txt.
 param(
-  [Parameter(Mandatory)][ValidateSet('bootstrap', 'snappy')][string]$What,
+  [Parameter(Mandatory)][ValidateSet('bootstrap', 'ollama', 'snappy')][string]$What,
   [switch]$Dirty,
+  [string]$OllamaUser = '',
   [string]$MacHost = 'm1',
   [string]$Dir = 'ts',
   [string]$Remote = 'm1'
@@ -63,6 +64,12 @@ if ($What -eq 'bootstrap') {
   Install-MacTools
   Set-MacRemote
   exit 0
+}
+
+if ($What -eq 'ollama') {
+  Install-MacTools
+  Invoke-MacScript tool/mac/ollama.sh @($OllamaUser)
+  exit $LASTEXITCODE
 }
 
 Set-MacRemote

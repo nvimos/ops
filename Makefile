@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files mac-bootstrap mac-snappy
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files mac-bootstrap mac-ollama mac-snappy
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -155,6 +155,13 @@ mac_args = -MacHost '$(mac_host)' -Dir '$(mac_dir)'
 # Idempotent: a second run prints nothing. Also adds the remote m1 here.
 mac-bootstrap: ## set up the Mac runner from nothing (mac_host=m1)
 	pwsh -NoProfile -File tool/mac.ps1 -What bootstrap $(mac_args)
+
+ollama_user ?=
+
+# tool/mac/ollama.sh: Ollama as a boot service (as ollama_user=, default: the account it runs as
+# now), the models, their context variants, the names cli and code, OpenCode on them. Idempotent.
+mac-ollama: ## local models and OpenCode on the Mac (ollama_user=)
+	pwsh -NoProfile -File tool/mac.ps1 -What ollama $(mac_args) $(if $(ollama_user),-OllamaUser '$(ollama_user)',)
 
 # Pushes HEAD to m1 (refs/heads/mac-run/<branch>) and runs the snappy tests there; output in out/mac.
 mac-snappy: ## snappy checks on the Mac (dirty=1: uncommitted too)
