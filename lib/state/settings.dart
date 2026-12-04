@@ -55,7 +55,7 @@ class SettingEntry {
 final List<SettingEntry> settingEntries = [
   SettingEntry(
     SettingId.editor, SettingsTab.opening, 'Editor',
-    'Files open here at their line: Open in Neovim, a diff line, a task file.',
+    'In a local folder, files open here at their line: Open in editor, a diff line, a task file.',
     choices: ['Your own command', 'Save', 'Test', 'Use the detected one'],
     words: ['neovim', 'nvim', 'vscode', 'code', 'program'],
   ),

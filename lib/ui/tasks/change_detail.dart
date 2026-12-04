@@ -97,6 +97,7 @@ class _ChangeDetailState extends State<ChangeDetail> {
       Expanded(child: _raw ? _RawView(_tab.docOf(c)) : _body()),
       _ChangeFooter(
         raw: _raw,
+        editorWord: widget.actions.editorWord,
         onOpen: widget.actions.hasEditor ? _open : null,
         onRaw: _toggleRaw,
         onArchive: !c.archived && widget.onArchive != null ? _archive : null,
@@ -185,16 +186,23 @@ class _TabBar extends StatelessWidget {
 }
 
 class _ChangeFooter extends StatelessWidget {
-  const _ChangeFooter({required this.raw, required this.onOpen, required this.onRaw, required this.onArchive});
+  const _ChangeFooter({
+    required this.raw,
+    required this.editorWord,
+    required this.onOpen,
+    required this.onRaw,
+    required this.onArchive,
+  });
 
   final bool raw;
+  final String editorWord;
   final VoidCallback onRaw;
   final VoidCallback? onOpen, onArchive;
 
   @override
   Widget build(BuildContext context) => PanelFooter(
     leading: [
-      if (onOpen != null) SmallButton('Open in Neovim', icon: Icons.open_in_new, onPressed: onOpen),
+      if (onOpen != null) SmallButton('Open in $editorWord', icon: Icons.open_in_new, onPressed: onOpen),
       SmallButton(raw ? 'Rendered' : 'View raw', onPressed: onRaw),
     ],
     trailing: [

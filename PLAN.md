@@ -10,6 +10,19 @@ Ops works on a local repository with no editor, through `lib/local` (`RepoBacken
 backend (relay, `nvimos/relay`) is optional and is used for the live editor and for a checkout on
 another machine or in WSL. See that repository's PLAN.md for the protocol.
 
+Editor actions in a local folder (TASK-160, changed by the user on 2026-12-04):
+
+- every action that opens a file (`o`, a click on a diff line, Open in the Tasks panels, the
+  palette) opens it in the editor Settings names (nvim-qt, VS Code, ...) at its line, through
+  `ExternalEditor` (`lib/local/external_editor.dart`); the buttons say "Open in editor", with
+  Neovim connected "Open in Neovim"
+- a file as of a revision (a deleted line in Pull request, a narrowed commit) is written as a copy
+  to `<temp>/ops-show/<rev>/<path>` and opened there; edits to it change nothing
+- folders go to the system's opener, or to the editor when Settings says so (FOLDERS)
+- only what needs a live Neovim stays out: the live cursor in the status bar, and reading a
+  buffer's text; nothing is drawn for them, so nothing fails
+- no editor set, or one that cannot start: the action shows a message, it does not throw
+
 ## Current modes (2026-11-19)
 
 - **Pull request** — two local branches as a review.
@@ -2034,8 +2047,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - Test opens `PLAN.md` — the open repository's, else the app's — in the editor in use, and a
     failure shows as the usual action notice
   - the header's refresh looks for editors and terminals again
+  - Notepad is the last resort on Windows only; on macOS and Linux nothing found makes an open
+    say "No editor is set. Pick one in Settings." instead of failing on a missing `notepad`
 - TERMINAL: the terminal a repository's menu starts; the first found until one is picked
-- FOLDERS: what a repository folder opens in: the file manager (default) or the editor
+- FOLDERS: what a folder opens in, in Repos and in Add and Ignore alike: the system's opener
+  (default: Explorer on Windows, `open` on macOS, `xdg-open` on Linux) or the editor
 - DELETE: `To the trash` (default) or `For good` — what the Delete action of Add and Ignore does
 - CONFIRM: `Ask first` or `At once` (default, as in Purrage); the question names what goes and
   follows the trash choice

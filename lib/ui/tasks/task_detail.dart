@@ -21,8 +21,12 @@ abstract class TaskActions {
   PanelWiden get widen;
   void openInNeovim(String path, int line);
 
-  /// There is a Neovim to open files in; the controls that open one are not drawn without it.
+  /// There is an editor to open files in (Neovim, or in a local folder the one Settings names); the
+  /// controls that open one are not drawn without it.
   bool get hasEditor;
+
+  /// What the open controls call it: `Neovim` or `editor` (`Session.editorWord`).
+  String get editorWord;
   Future<void> setStatus(Task t, String status);
   Future<void> setPriority(Task t, String priority);
 
@@ -70,7 +74,13 @@ class TaskDetail extends StatelessWidget {
           title: t.title,
           onClose: actions.close,
           widen: actions.widen,
-          actions: [if (actions.hasEditor) OpenInNeovimButton(onTap: () => actions.openInNeovim(t.path, 1))],
+          actions: [
+            if (actions.hasEditor)
+              OpenInNeovimButton(
+                onTap: () => actions.openInNeovim(t.path, 1),
+                tip: 'Open the file in ${inEditor(actions.editorWord)} (o)',
+              ),
+          ],
         ),
         Expanded(
           child: ListView(
@@ -154,7 +164,7 @@ class _TaskProps extends StatelessWidget {
           if (t.created.isNotEmpty) Prop('Created', Text(t.created, style: T.small)),
           Prop('File', LinkText(
               t.path,
-              tooltip: actions.hasEditor ? 'open in Neovim; Ctrl+click: in a new nvim-qt' : null,
+              tooltip: actions.hasEditor ? 'open in ${inEditor(actions.editorWord)}; Ctrl+click: in a new nvim-qt' : null,
               onTap: actions.hasEditor ? () => actions.openInNeovim(t.path, 1) : null,
             )),
         ],

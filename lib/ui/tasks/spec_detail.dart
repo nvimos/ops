@@ -19,6 +19,7 @@ class SpecDetail extends StatelessWidget {
     this.widen,
     required this.onChange,
     required this.onOpen,
+    this.editorWord = 'Neovim',
   });
 
   final Spec spec;
@@ -30,6 +31,9 @@ class SpecDetail extends StatelessWidget {
 
   /// Null without an editor: the button is not drawn.
   final VoidCallback? onOpen;
+
+  /// What the open button calls the editor: `Neovim` or `editor`.
+  final String editorWord;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -50,7 +54,7 @@ class SpecDetail extends StatelessWidget {
           ],
         ),
       ),
-      PanelFooter(leading: [if (onOpen != null) SmallButton('Open in Neovim', icon: Icons.open_in_new, onPressed: onOpen)]),
+      PanelFooter(leading: [if (onOpen != null) SmallButton('Open in $editorWord', icon: Icons.open_in_new, onPressed: onOpen)]),
     ],
   );
 }

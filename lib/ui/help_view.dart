@@ -37,7 +37,7 @@ const keyTable = [
       ('Ctrl+DU', 'half a page down or up'),
       ('Page{up}{down}', 'a page less one item up or down: the last row seen stays on screen (lists, diffs, the preview, Help, Settings)'),
       ('Enter', 'open or pick the item'),
-      ('o', 'open it in Neovim (not local)'),
+      ('o', 'open it in Neovim; in a local folder, in the editor Settings names'),
       ('hl, ad, {left}{right}', 'navigate'),
       ('WASD', 'as the arrows (Tasks and Directories: only w and s, no panes)'),
     ],

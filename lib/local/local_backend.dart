@@ -211,6 +211,10 @@ class LocalBackend implements RepoBackend {
 
   // Git ---------------------------------------------------------------------------------------
 
+  /// The text of [path] (relative to the root) as of [rev]: what `git show rev:path` prints. The
+  /// external editor opens it as a copy, where Neovim would show a read-only buffer.
+  Future<String> fileAt(String rev, String path) async => (await _git(['show', '--no-color', '$rev:$path', '--'])).stdout;
+
   // Remote branches (ops-remote-branches) -----------------------------------------------------
 
   /// How long one remote may take to fetch before it is killed and reported as timed out.

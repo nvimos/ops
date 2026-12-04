@@ -10,6 +10,7 @@ import '../local/repo.dart';
 import '../local/trash.dart';
 import '../timing/ui_timing.dart';
 import 'action_queue.dart';
+import 'prefs.dart' show Settings;
 import 'session.dart';
 import 'shown_gate.dart';
 import 'status_store.dart';
@@ -184,13 +185,19 @@ class AddIgnoreState extends ChangeNotifier {
     }
   }
 
-  /// Open [path] (relative to the repository root) in the editor Settings names; a folder opens as a
-  /// folder. The error text, or null.
+  /// Open [path] (relative to the repository root) in the editor Settings names; a folder (a path
+  /// ending in `/`) goes where Settings sends folders: the system's opener unless it says editor.
+  /// The error text, or null.
   Future<String?> openInEditor(String path) async {
     final root = session.repo?.root;
     if (root == null) return 'Open needs a local repository.';
     try {
-      await session.editors.open(file: '$root/$path', folder: path.endsWith('/'));
+      if (path.endsWith('/')) {
+        final inEditor = session.prefs.text(Settings.folderOpenerKey) == 'editor';
+        await session.editors.openFolderAs('$root/${path.substring(0, path.length - 1)}', inEditor: inEditor);
+      } else {
+        await session.editors.open(file: '$root/$path');
+      }
       return null;
     } on EditorException catch (e) {
       return '$e';

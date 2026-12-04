@@ -15,6 +15,7 @@ class LegacyDetail extends StatelessWidget {
     this.widen,
     required this.onPromote,
     required this.onOpen,
+    this.editorWord = 'Neovim',
     this.promotedAs,
     this.onTask,
   });
@@ -26,6 +27,9 @@ class LegacyDetail extends StatelessWidget {
 
   /// Null without an editor: the button is not drawn.
   final VoidCallback? onOpen;
+
+  /// What the open button calls the editor: `Neovim` or `editor`.
+  final String editorWord;
 
   /// A task whose original notes hold this item already, if any.
   final String? promotedAs;
@@ -44,7 +48,7 @@ class LegacyDetail extends StatelessWidget {
         ),
       ),
       PanelFooter(
-        leading: [if (onOpen != null) SmallButton('Open in Neovim', icon: Icons.open_in_new, onPressed: onOpen)],
+        leading: [if (onOpen != null) SmallButton('Open in $editorWord', icon: Icons.open_in_new, onPressed: onOpen)],
         trailing: [
           SmallButton(
             promotedAs == null ? 'Promote to task' : 'Promote again',

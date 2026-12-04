@@ -71,6 +71,10 @@ class Session extends ChangeNotifier {
 
   /// There is an editor to open files in; the controls that need one are not drawn without it.
   bool get hasEditor => editor != null;
+
+  /// What the open buttons call the editor: Neovim over the relay; in a local folder the program
+  /// Settings names (nvim-qt, VS Code, …), which the labels call "editor".
+  String get editorWord => editor == null || editor is! ExternalEditor ? 'Neovim' : 'editor';
   Cursor? cursor;
   RepoInfo? repo;
 
@@ -277,7 +281,7 @@ class Session extends ChangeNotifier {
       final branches = await b.branches();
       if (mine != _attempt) return await b.close();
       backend = b;
-      editor = ExternalEditor(editors, root: b.root);
+      editor = ExternalEditor(editors, root: b.root, revisionText: b.fileAt);
       conn = Conn.connected;
       cursor = null;
       repo = RepoInfo({'cwd': b.root, 'root': b.root, 'head': branches.current, 'detached': RepoWatcher.detachedAt(b.root)});

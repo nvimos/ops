@@ -185,14 +185,17 @@ class Editors {
       if (path != null) _append(found, _fromPath(known.id, known.label, path, known.capabilities));
     }
 
-    _append(
-      found,
-      const EditorOption(
-        id: 'notepad',
-        label: 'Notepad',
-        command: 'notepad {file}',
-      ),
-    );
+    // Notepad comes with Windows; elsewhere nothing found says "pick one" instead of failing on it.
+    if (_env.isWindows) {
+      _append(
+        found,
+        const EditorOption(
+          id: 'notepad',
+          label: 'Notepad',
+          command: 'notepad {file}',
+        ),
+      );
+    }
 
     if (found.isEmpty) {
       return const [
@@ -243,6 +246,11 @@ class Editors {
       );
     }
   }
+
+  /// Open [folder] where Settings says folders go: the chosen editor when [inEditor] (and it can),
+  /// else the system's opener (Explorer, `open`, `xdg-open`).
+  Future<void> openFolderAs(String folder, {required bool inEditor}) =>
+      inEditor ? open(file: folder, folder: true) : openFolderInSystem(folder);
 
   /// Open [folder] with the system's default action for folders: the file manager.
   Future<void> openFolderInSystem(String folder) async {
