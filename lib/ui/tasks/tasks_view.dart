@@ -347,7 +347,8 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       for (final n in browser.navSources()) PaletteEntry(n.label, 'view', Icons.description_outlined, () => browser.go(n)),
       if (t != null) ...[
         for (final s in ws.statuses) PaletteEntry('Set status: $s', t.id, Icons.flag_outlined, () => setStatus(t, s)),
-        if (hasEditor) PaletteEntry('Open ${t.id} in Neovim', 'file', Icons.open_in_new, () => openInNeovim(t.path, 1)),
+        if (hasEditor)
+          PaletteEntry('Open ${t.id} in ${inEditor(editorWord)}', 'file', Icons.open_in_new, () => openInNeovim(t.path, 1)),
       ],
       for (final x in ws.tasks) PaletteEntry('${x.id}  ${x.title}', x.status, Icons.task_alt, () => openTask(x.id)),
       for (final c in ws.changes.where((c) => !c.archived))
@@ -391,9 +392,13 @@ class TasksViewState extends State<TasksView> implements TaskActions {
   /// Read every planning file again, for a list that looks stale (`r`, the button by the project).
   void refresh() => ws.load();
 
-  /// Open a file in the connected Neovim; with Ctrl held (Ctrl+click), in a new nvim-qt instead.
+  /// Open a file in the connected Neovim (in a local folder: the editor Settings names); with Ctrl
+  /// held (Ctrl+click), in a new nvim-qt instead.
   @override
   bool get hasEditor => session.hasEditor;
+
+  @override
+  String get editorWord => session.editorWord;
 
   @override
   void openInNeovim(String path, int line) {
@@ -753,6 +758,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       widen: widen,
       onChange: openChange,
       onOpen: hasEditor ? () => openInNeovim(sp.doc.path, r.start + 1) : null,
+      editorWord: editorWord,
     );
   }
 
@@ -762,6 +768,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     widen: widen,
     onPromote: () => promote(l),
     onOpen: hasEditor ? () => openInNeovim('legacy/${l.file}', l.line + 1) : null,
+    editorWord: editorWord,
     promotedAs: ws.promotedAs(l),
     onTask: openTask,
   );

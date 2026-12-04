@@ -222,7 +222,10 @@ Widget pillRow(List<Widget> children) => Wrap(spacing: 6, runSpacing: 4, childre
 
 Widget labelPill(String l) => Pill(l, color: C.muted);
 
-/// The panel header's "open the file in Neovim" button.
+/// "Neovim" as it is, any other editor word with "the": `Open the file in the editor`.
+String inEditor(String word) => word == 'Neovim' ? word : 'the $word';
+
+/// The panel header's "open the file in Neovim" (or in the editor of a local folder) button.
 class OpenInNeovimButton extends StatelessWidget {
   const OpenInNeovimButton({super.key, required this.onTap, this.tip = 'Open the file in Neovim (o)'});
 

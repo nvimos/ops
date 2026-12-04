@@ -195,11 +195,7 @@ class ReposState extends ChangeNotifier {
   /// manager; the error text, or null.
   Future<String?> openInFileManager(String path) async {
     try {
-      if (session.prefs.text(Settings.folderOpenerKey) == 'editor') {
-        await session.editors.open(file: path, folder: true);
-      } else {
-        await session.editors.openFolderInSystem(path);
-      }
+      await session.editors.openFolderAs(path, inEditor: session.prefs.text(Settings.folderOpenerKey) == 'editor');
       return null;
     } on EditorException catch (e) {
       return '$e';
