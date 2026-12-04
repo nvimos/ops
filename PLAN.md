@@ -2081,6 +2081,12 @@ products and their vision, of how things work, with utmost humility and gratitud
   - Changes stage and unstage of whole files: the file moves to the other list at once;
     the status after git answers keeps it there or puts it back, and the error shows
   - hunk staging waits for git: the other hunks' line numbers shift
+- hidden modes stay idle on git hints (TASK-192)
+  - the shell tells the session which mode is shown (`Session.shownMode`); Pull request, Changes, History,
+    Add and Ignore (also its ignore panes) and Tasks (with Pull request) skip a hint while hidden, mark
+    themselves stale, and refresh once when shown; a mode that is not stale makes no call when shown
+  - stays live while hidden: the status store (Changes and Add and Ignore read it), the Tasks planning
+    watcher, the connection, jobs and everything the status bar shows
 - an interaction costs what it changes on screen, not what the app holds (2026-11-19)
   - a cursor move (arrows, J/K, a click on a row) moves the highlight: the rows of Add and Ignore,
     Changes and Tasks are built once per change of what they show, not per key

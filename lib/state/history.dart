@@ -8,6 +8,7 @@ import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
 import 'session.dart';
+import 'shown_gate.dart';
 
 export 'history_columns.dart';
 export 'history_graph.dart';
@@ -67,7 +68,8 @@ String? defaultBranchOf(Branches br) {
 class HistoryState extends ChangeNotifier {
   /// [fetchEvery] and [now] are for tests: the interval of the auto-fetch and its clock.
   HistoryState(this.session, {Duration fetchEvery = autoFetchEvery, DateTime Function()? now}) {
-    session.historyChanged.addListener(_onGit); // not every working-tree write (TASK-250)
+    _gate = ShownGate(session.shownMode, const {'history'}, _onGit);
+    session.historyChanged.addListener(_onHistory); // not every working-tree write (TASK-250)
     autoFetch = HistoryAutoFetch(session, isActive: () => _active, onMoved: refresh, every: fetchEvery, now: now);
   }
 
@@ -204,6 +206,13 @@ class HistoryState extends ChangeNotifier {
     if (_loaded) return;
     _loaded = true;
     refresh();
+  }
+
+  /// Hidden, a hint only marks the mode stale; it reloads once when shown (TASK-192).
+  late final ShownGate _gate;
+
+  void _onHistory() {
+    if (_loaded && !_gate.defer()) refresh();
   }
 
   void _onGit() {
@@ -574,7 +583,8 @@ class HistoryState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    session.historyChanged.removeListener(_onGit);
+    session.historyChanged.removeListener(_onHistory);
+    _gate.dispose();
     autoFetch.dispose();
     selection.dispose();
     detail.dispose();

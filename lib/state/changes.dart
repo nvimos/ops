@@ -11,6 +11,7 @@ import 'action_queue.dart';
 import 'page_stepper.dart';
 import 'prefs.dart' show RemotePick;
 import 'session.dart';
+import 'shown_gate.dart';
 import 'status_store.dart';
 
 /// The panes of the Changes view, in visual order: the branch switcher, CONFLICTS (files git marks
@@ -21,6 +22,7 @@ enum ChangesPane { branch, conflicts, staged, unstaged, diff }
 /// State of the Changes view: working tree vs HEAD, the selected file's diff, and actions.
 class ChangesState extends ChangeNotifier {
   ChangesState(this.session) {
+    _gate = ShownGate(session.shownMode, const {'changes'}, _reconcileNow);
     store.addListener(notifyListeners);
     store.refreshed.addListener(_onRefreshed);
     session.diffPrefs.addListener(notifyListeners);
@@ -173,7 +175,16 @@ class ChangesState extends ChangeNotifier {
     await _reconciling;
   });
 
+  /// Hidden, a new status only marks the mode stale: the selected file's diff and the remotes are
+  /// read once when it is shown (TASK-192). The status itself stays live in the shared store.
+  late final ShownGate _gate;
+
   void _onRefreshed() {
+    if (!_gate.defer()) _reconcileNow();
+  }
+
+  void _reconcileNow() {
+    if (_disposed) return;
     _reconciling = _reconcile();
     unawaited(loadRemotes());
   }
@@ -778,6 +789,7 @@ class ChangesState extends ChangeNotifier {
     _diffTimer?.cancel();
     store.removeListener(notifyListeners);
     store.refreshed.removeListener(_onRefreshed);
+    _gate.dispose();
     session.diffPrefs.removeListener(notifyListeners);
     diffScroll.dispose();
     for (final n in selectBottom) {

@@ -106,6 +106,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   void initState() {
     super.initState();
     st.selection.addListener(_onState); // data changes come through it too
+    st.session.shownMode.addListener(_syncSide); // hidden with its mode: the ignore panes read nothing
     // The view and the width the user left behind, as in Purrage.
     final prefs = st.session.prefs;
     _sideView = prefs.text(Settings.sideViewKey) == 'preview' ? SideView.preview : SideView.ignore;
@@ -128,6 +129,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   @override
   void dispose() {
     st.selection.removeListener(_onState);
+    st.session.shownMode.removeListener(_syncSide);
     _previewQuiet?.cancel();
     _preview?.dispose();
     _ignorePane?.dispose();
@@ -211,7 +213,11 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   /// Tell the ignore panes whether they are on screen: hidden, they read nothing and mark themselves
   /// stale until shown again.
-  void _syncSide() => _ignorePane?.setVisible(_sideOpen && _sideView == SideView.ignore);
+  void _syncSide() {
+    final mode = st.session.shownMode.value;
+    final modeShown = mode == null || mode == 'addIgnore';
+    _ignorePane?.setVisible(modeShown && _sideOpen && _sideView == SideView.ignore);
+  }
 
   /// The pane's edge moved: draw it wider or narrower now; [done] saves the width.
   /// Each step is timed from the pointer event to the frame on screen (`addIgnore.resizeSide`).

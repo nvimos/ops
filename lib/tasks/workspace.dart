@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../backend/repo_backend.dart';
 import '../backend/models.dart';
 import '../state/session.dart';
+import '../state/shown_gate.dart';
 import 'archive.dart';
 import 'auto_status.dart';
 import 'commit_marks.dart';
@@ -20,11 +21,20 @@ import '../timing/ui_timing.dart';
 /// file as the backend's planning watcher reports them (see Reloading).
 class Workspace extends ChangeNotifier {
   Workspace(this.session) {
+    _gate = ShownGate(session.shownMode, const {'tasks', 'pullRequest'}, _gitMoved);
     session.gitChanged.addListener(_onGit);
     _watchPlanning();
     load();
-    _statTimer = Timer.periodic(statEvery, (_) => statCheck());
+    _statTimer = Timer.periodic(statEvery, (_) {
+      if (!_gate.defer()) statCheck();
+    });
   }
+
+  /// Tasks (and Pull request, which reads the branches and the review links) show what git hints
+  /// move; hidden, a moved index or ref and the stat timer only mark it stale, and one
+  /// [_gitMoved] runs when shown (TASK-192). The planning watcher and the first and new-backend
+  /// loads stay live.
+  late final ShownGate _gate;
 
   final Session session;
 
@@ -172,7 +182,7 @@ class Workspace extends ChangeNotifier {
     final hint = session.gitHint;
     final why = asList(hint['why']).map(str).toSet();
     final moved = hint['refs'] == true || hint['index'] == true || why.contains('fs');
-    if (!moved) return;
+    if (!moved || _gate.defer()) return;
     _gitDebounce?.cancel();
     _gitDebounce = Timer(const Duration(milliseconds: 200), _gitMoved);
   }
@@ -1084,6 +1094,7 @@ class Workspace extends ChangeNotifier {
     _statTimer?.cancel();
     _planningSub?.cancel();
     session.gitChanged.removeListener(_onGit);
+    _gate.dispose();
     autoStatus.dispose();
     super.dispose();
   }
