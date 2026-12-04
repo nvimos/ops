@@ -686,7 +686,7 @@ class _ShellState extends State<Shell> {
       _dirs ??= ReposState(s);
       _add ??= AddIgnoreState(s);
       _graph ??= HistoryState(s)..active(_mode == Mode.history);
-      _log ??= LogState(s);
+      _log ??= LogState(s)..watch(_ws!);
       _settings ??= SettingsState(s, onDepth: (d) => _dirs?.browser.useDepth(d));
       _dirs!.onScan = _log!.addScan;
       if (s.openProjectOnConnect && !_openedProject) {
@@ -830,7 +830,7 @@ class _ShellState extends State<Shell> {
       TasksView(key: _tasksKey, ws: _ws!, onReview: _review, onRail: _focusRail),
       DirsView(key: _dirsKey, state: _dirs!, onRail: _focusRail, onOpen: _openProject),
       SettingsView(key: _settingsKey, state: _settings!, layout: _rail, onRail: _focusRail),
-      LogView(log: _log!),
+      LogView(log: _log!, onOpenTask: _openTask),
       _help(),
     ];
   }

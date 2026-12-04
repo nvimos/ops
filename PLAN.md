@@ -818,6 +818,10 @@ _not strictly normative_
     does not cover them (Settings can set a fixed distance)
   - snackbars: no `SnackBarTheme`, so they have Material's default look and not the app's colours;
     errors stay 6 s, the auto-status note 3 s (longer while the mouse is on it)
+  - Log, session actions (TASK-239): an auto-Done (every box ticked) also adds the line
+    `TASK-n completed` (detail: from status, automatic) with an Open button that jumps to the task;
+    its Undo adds `TASK-n completion undone`; the copy button in the Log header puts the session's
+    lines (all entries, oldest first) on the clipboard; session memory only, nothing is written to disk
   - dialogs: `AlertDialog` for questions and `Dialog` (`DialogFrame`) for forms, both on `surface`;
     the forms have a 1 px border and radius 8, the questions keep Material's default shape;
     buttons right-aligned, 8 px apart, the action last; red only for what discards

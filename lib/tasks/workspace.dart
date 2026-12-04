@@ -586,6 +586,9 @@ class Workspace extends ChangeNotifier {
   /// The last status the app set by itself after a tick (see [toggleCheck]); the view offers Undo.
   final autoStatus = ValueNotifier<AutoStatus?>(null);
 
+  /// The [AutoStatus] whose Undo just succeeded (the Log notes it).
+  final autoStatusUndone = ValueNotifier<AutoStatus?>(null);
+
   /// Toggle a checkbox. Ticking the last open box of a task (or of its change's tasks.md) moves the
   /// task on: to Needs Test when only hand checks are left, to Done when nothing is.
   ///
@@ -624,7 +627,10 @@ class Workspace extends ChangeNotifier {
   /// Undo an [AutoStatus]: put the task's status back.
   Future<String?> undoAutoStatus(AutoStatus a) async {
     final t = task(a.taskId);
-    return t == null ? null : setTaskStatus(t, a.from);
+    if (t == null) return null;
+    final err = await setTaskStatus(t, a.from);
+    if (err == null) autoStatusUndone.value = a;
+    return err;
   }
 
   /// Archive a change: `openspec archive` when the CLI is installed; otherwise merge its deltas
@@ -1085,6 +1091,7 @@ class Workspace extends ChangeNotifier {
     _planningSub?.cancel();
     session.gitChanged.removeListener(_onGit);
     autoStatus.dispose();
+    autoStatusUndone.dispose();
     super.dispose();
   }
 }

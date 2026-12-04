@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nvimos_poc/state/log_state.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/auto_status.dart';
 import 'package:nvimos_poc/tasks/markdown.dart';
@@ -59,6 +60,7 @@ void main() {
     await s.connect();
     final ws = Workspace(s);
     await until(() => ws.loaded);
+    final log = LogState(s)..watch(ws);
 
     final t1 = ws.task('TASK-1')!;
     expect(await ws.toggleCheck(t1.path, t1.acceptance.single), isNull);
@@ -66,8 +68,16 @@ void main() {
     expect(ws.autoStatus.value!.to, 'Needs Test');
     expect(await ws.toggleCheck(t1.path, ws.task('TASK-1')!.verify.single), isNull);
     expect(ws.task('TASK-1')!.status, 'Done');
+    // The Log names the completion (not the Needs Test move), and keeps the task for the jump.
+    expect(log.entries.map((e) => e.title), ['TASK-1 completed']);
+    expect(log.entries.single.taskId, 'TASK-1');
     expect(await ws.undoAutoStatus(ws.autoStatus.value!), isNull);
     expect(ws.task('TASK-1')!.status, 'Needs Test');
+    expect(log.entries.map((e) => e.title), ['TASK-1 completion undone', 'TASK-1 completed']);
+    expect(log.sessionText().split('\n').map((l) => l.split('  ').last), [
+      'TASK-1 completed (status: Needs Test -> Done)',
+      'TASK-1 completion undone (status: Done -> Needs Test)',
+    ]);
 
     // Unticking leaves the status alone.
     ws.autoStatus.value = null;
@@ -85,6 +95,7 @@ void main() {
     expect(ws.changeFor(ws.task('TASK-2')!)!.status, 'Done');
     await until(() => File('${repo.path}/openspec/changes/two/proposal.md').readAsStringSync().contains('Status: Done'));
 
+    log.dispose();
     ws.dispose();
     s.dispose();
     await nvim.stop();
