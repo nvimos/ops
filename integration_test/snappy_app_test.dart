@@ -20,6 +20,7 @@ import 'package:nvimos_poc/ui/tasks/tasks_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
 
+import '../test/support/memory_sampler.dart';
 import '../test/support/snappy.dart';
 import '../test/support/snappy_files.dart';
 import '../test/support/temp_dirs.dart';
@@ -37,6 +38,10 @@ const views = ['Inbox', 'Open tasks', 'To Do', 'In Progress', 'Needs Test', 'Don
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
   binding.framePolicy = LiveTestWidgetsFlutterBindingFramePolicy.fullyLive;
+  // The app's memory over both tests, phase by phase; the last test hands the report to the driver
+  // as `memory`, which logs it apart from the frame timings.
+  final memory = MemorySampler(process: 'ops (profile)');
+  setUpAll(memory.start);
 
   testWidgets('snappy app: frame timings of every Tasks view', (t) async {
     // Cleaned up in tear-downs, so a failing run leaves nothing in %TEMP% either.
@@ -84,6 +89,7 @@ void main() {
     for (final view in views) {
       final entry = find.byWidgetPredicate((w) => w is NavItem && w.label == view);
       if (entry.evaluate().isEmpty) continue;
+      memory.mark('Tasks $view');
       await measure('$view/switch', () => t.tap(entry.first));
       await press(t, LogicalKeyboardKey.arrowRight); // from the sidebar into the list
       await settle(t);
@@ -172,6 +178,7 @@ void main() {
 
     Future<void> select(Mode m) async => t.widget<ModeRail>(find.byType(ModeRail)).onSelect(m);
 
+    memory.mark('Changes mode');
     await measure('Changes mode/switch', () => select(Mode.changes));
     final changes = t.state<ChangesViewState>(find.byType(ChangesView)).st;
     await until(() => changes.unstaged.isNotEmpty);
@@ -180,6 +187,7 @@ void main() {
     await measure('Changes mode/stage', () => press(t, LogicalKeyboardKey.space));
     await until(() => !changes.busy);
 
+    memory.mark('Add and Ignore mode');
     await measure('Add and Ignore mode/switch', () => select(Mode.addIgnore));
     final add = t.state<AddIgnoreViewState>(find.byType(AddIgnoreView)).st;
     await until(() => add.visible.isNotEmpty);
@@ -188,6 +196,7 @@ void main() {
     await measure('Add and Ignore mode/stage', () => press(t, LogicalKeyboardKey.space));
     await until(() => !add.actions.busy);
 
+    memory.mark('Pull request mode');
     await measure('Pull request mode/switch', () => select(Mode.pullRequest));
     final pr = t.widget<PrView>(find.byType(PrView)).state!;
     await until(() => !pr.loading && (pr.diff?.files.isNotEmpty ?? false) && pr.commits.isNotEmpty);
@@ -201,6 +210,7 @@ void main() {
 
     await t.pumpWidget(const SizedBox());
     await s.disconnect();
+    binding.reportData = {...?binding.reportData, 'memory': await memory.stop()};
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
 

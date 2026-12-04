@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:integration_test/integration_test_driver.dart';
 
+import '../test/support/memory_log.dart';
+
 /// The host side of `make snappy-app`: receives the frame timings of
 /// `integration_test/snappy_app_test.dart`, records the run and compares it with the baseline.
 ///
@@ -10,6 +12,8 @@ import 'package:integration_test/integration_test_driver.dart';
 /// - `%APPDATA%/nvimos/snappy-app/<yyyy-mm-dd-HHMM>.json`: the whole run, engine summary per key
 /// - `%APPDATA%/nvimos/snappy-app/history.tsv`: one line per key and run (date, commit, key,
 ///   p90 build, p90 raster, missed frames), the trend over runs
+/// - the app's memory, apart from the timings (`test/support/memory_log.dart`):
+///   `<stamp>-snappy-app.memory.json` and a line in `memory.tsv`
 ///
 /// Checks, per `<view>/<interaction>` key, on the p90 frame build and raster times:
 /// - over [budget] (one 60 Hz frame) fails
@@ -39,10 +43,15 @@ Future<void> record(Map<String, dynamic>? data) async {
   final commit = _commit();
   final keys = <String, Map<String, num>>{
     for (final MapEntry(:key, :value) in data.entries)
-      if (value is Map) key: _pick(value.cast<String, dynamic>()),
+      if (value is Map && key != 'memory') key: _pick(value.cast<String, dynamic>()),
   };
 
   final dir = _snappyAppDir()..createSync(recursive: true);
+  if (data['memory'] case final Map memory) {
+    final report = memory.cast<String, Object?>();
+    writeMemoryLog(dir, run: 'snappy-app', report: report, commit: commit);
+    stdout.writeln('${memoryTable(report)}\n');
+  }
   File('${dir.path}/$stamp.json').writeAsStringSync(
     const JsonEncoder.withIndent(' ').convert({'date': now.toIso8601String(), 'commit': commit, 'keys': keys, 'raw': data}),
   );
@@ -83,7 +92,11 @@ Future<void> record(Map<String, dynamic>? data) async {
 
 /// `%APPDATA%/nvimos/snappy-app` (or `$HOME/…` off Windows). Not under the repo: wipeable `out/`
 /// is for regenerable junk; perf trails stay in local state (see PLAN.md Performance).
+/// `tool/snappy_app.ps1` runs the app with APPDATA in a temp folder and names the real place in
+/// `SNAPPY_RECORD_DIR`; the driver inherits the temp APPDATA too.
 Directory _snappyAppDir() {
+  final record = Platform.environment['SNAPPY_RECORD_DIR'];
+  if (record != null && record.isNotEmpty) return Directory(record);
   final base = Platform.environment['APPDATA'] ??
       Platform.environment['HOME'] ??
       Platform.environment['USERPROFILE'];

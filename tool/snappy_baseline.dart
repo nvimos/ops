@@ -11,7 +11,7 @@ const runs = 3;
 void main() {
   final dir = _snappyAppDir();
   final files = dir.existsSync()
-      ? (dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json')).toList()
+      ? (dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json') && !f.path.endsWith('.memory.json')).toList()
           ..sort((a, b) => a.path.compareTo(b.path)))
       : <File>[];
   if (files.isEmpty) {
