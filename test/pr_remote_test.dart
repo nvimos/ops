@@ -173,11 +173,11 @@ void main() {
     // what the modal lists: the checked-out base's changed file; another branch has none
     expect((await pr.fastForwardBlockers('main')).map((f) => f.path), ['a.txt']);
     expect(await pr.fastForwardBlockers('topic'), isEmpty);
-    // Stash and fast-forward: main moves, the edit waits in the stash
+    // Stash and fast-forward: main moves, and the edit comes back on top (as the relay does)
     expect(await pr.fastForward('main', how: CheckoutHow.stash), isNull);
     await until(() => !pr.loading && pr.fastForwards.isEmpty);
-    expect(await File('${repo.work.path}/a.txt').readAsString(), isNot('edited\n'));
-    expect(await git(repo.work, ['stash', 'list']), isNotEmpty);
+    expect(await File('${repo.work.path}/a.txt').readAsString(), 'edited\n');
+    expect((await git(repo.work, ['stash', 'list'])).trim(), isEmpty);
   });
 
   testWidgets('the view dims Merge and Rebase for a remote head and says why; the bar fast-forwards', (t) async {

@@ -240,6 +240,9 @@ void main() {
     expect(await _sha(repo.work, 'HEAD'), await _sha(repo.work, 'origin/main'));
     expect((await b.remoteBranches()).track['main']!.behind, 0);
     expect(File('${repo.work.path}/peer.txt').existsSync(), true);
+    // the changes are back in the working tree, and no stash is left behind
+    expect(File('${repo.work.path}/a.txt').readAsStringSync(), 'edited\n');
+    expect((await git(repo.work, ['stash', 'list'])).trim(), isEmpty);
   });
 
   test('fast-forward of another branch moves it without touching the checkout', () async {

@@ -379,12 +379,20 @@ class LocalBackend implements RepoBackend {
       await _git(['merge', '--ff-only', '-q', upstream]);
       return;
     }
+    // Unlike a switch, the changes come back: the branch is the same one, only further on (as the
+    // relay does). A pop that does not apply keeps them in the stash and says so.
     await _git(['stash', 'push', '-q', '-m', 'nvimos: before fast-forwarding $branch']);
     try {
       await _git(['merge', '--ff-only', '-q', upstream]);
     } on Object {
       await _git(['stash', 'pop', '-q'], ok: {0, 1});
       rethrow;
+    }
+    final popped = await _git(['stash', 'pop', '-q'], ok: {0, 1});
+    if (popped.exitCode != 0) {
+      throw GitException(
+        'nvimos: fast-forwarded, but your changes did not apply back (kept in the stash): ${popped.stderr.trim()}',
+      );
     }
   }
 
