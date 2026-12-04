@@ -14,6 +14,7 @@ import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
+import 'support/memory_sampler.dart';
 import 'support/nvim.dart';
 import 'support/snappy_files.dart';
 import 'support/temp_dirs.dart';
@@ -83,6 +84,9 @@ void main() {
 
   testWidgets('snappy: Changes, Add and Ignore and Pull request on the files fixture', (t) async {
     final fixture = FilesFixture.load();
+    // The memory of the run (flutter_tester, git not included), printed after the timings.
+    final memory = MemorySampler(process: 'flutter_tester')..start();
+    addTearDown(() => t.runAsync(memory.stop));
     late Session s;
     await t.runAsync(() async {
       Prefs.baseOverride = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_appdata_')).path;
@@ -196,6 +200,7 @@ void main() {
         '${mode.padRight(15)} ${'$items'.padLeft(5)}  ${[for (final MapEntry(:key, :value) in cols.entries) '$key $value'].join('  ')}';
 
     // Changes ---------------------------------------------------------------------------------------
+    memory.mark('Changes');
     final switched = await switchTo('Changes', Mode.changes);
     final changes = t.state<ChangesViewState>(find.byType(ChangesView)).st;
     await waitFor(() => changes.status != null && changes.unstaged.isNotEmpty, 'the Changes lists');
@@ -223,6 +228,7 @@ void main() {
     }));
 
     // Add and Ignore --------------------------------------------------------------------------------
+    memory.mark('Add and Ignore');
     final aSwitch = await switchTo('Add and Ignore', Mode.addIgnore);
     final add = t.state<AddIgnoreViewState>(find.byType(AddIgnoreView)).st;
     await waitFor(() => add.visible.isNotEmpty, 'the Add and Ignore rows');
@@ -246,6 +252,7 @@ void main() {
     }));
 
     // Pull request ----------------------------------------------------------------------------------
+    memory.mark('Pull request');
     final pSwitch = await switchTo('Pull request', Mode.pullRequest);
     final pr = t.widget<PrView>(find.byType(PrView)).state!;
     await waitFor(() => !pr.loading && (pr.diff?.files.isNotEmpty ?? false) && pr.commits.isNotEmpty, 'the PR diff and commits');
@@ -285,6 +292,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 100));
     }
     await t.runAsync(() async {
+      await memory.finish('snappy_files');
       await t.pumpWidget(const SizedBox());
       await s.disconnect();
       s.dispose();

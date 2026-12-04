@@ -12,6 +12,8 @@ $appData = Join-Path ([System.IO.Path]::GetTempPath()) ('nvimos_appdata_snappy_'
 New-Item -ItemType Directory -Path $appData | Out-Null
 $saved = $env:APPDATA
 try {
+    # The driver records the run (timings, memory) in the real local state, not the temp APPDATA.
+    $env:SNAPPY_RECORD_DIR = Join-Path $saved 'nvimos/snappy-app'
     $env:APPDATA = $appData
     $env:SNAPPY_STRICT = if ($Strict) { '1' } else { '0' }
     & $Flutter drive --profile -d windows --driver=test_driver/integration_test.dart --target=integration_test/snappy_app_test.dart

@@ -123,9 +123,11 @@ timings: ## UI timings the app recorded
 measure: ## time Tasks checkbox clicks
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/timing_measure_test.dart
 
-# The widget test on the snapshot, a table per view; also part of make test.
-snappy: ## responsiveness checks (Tasks, file modes)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' test/snappy_tasks_test.dart test/snappy_files_test.dart
+# The widget test on the snapshot, a table per view; also part of make test. The memory of each
+# file's run (flutter_tester, with the Dart heap: --enable-vmservice) is printed and logged in
+# %APPDATA%/nvimos/snappy (memory.tsv and one .memory.json per run); make test logs none.
+snappy: ## responsiveness checks (Tasks, file modes), memory logged
+	$$env:SNAPPY_MEMORY_LOG = (Join-Path $$env:APPDATA 'nvimos/snappy'); pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --enable-vmservice test/snappy_tasks_test.dart test/snappy_files_test.dart
 
 strict ?=
 

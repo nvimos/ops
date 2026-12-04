@@ -15,6 +15,7 @@ import 'package:nvimos_poc/ui/theme.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
 
 import 'session_test.dart' show until;
+import 'support/memory_sampler.dart';
 import 'support/nvim.dart';
 import 'support/snappy.dart';
 import 'support/temp_dirs.dart';
@@ -108,6 +109,9 @@ void main() {
       await until(() => ws.loaded && !ws.loading, timeout: const Duration(seconds: 30));
       return (nvim, s, ws);
     }))!;
+    // The memory of the run (flutter_tester, Neovim not included), printed after the timings.
+    final memory = MemorySampler(process: 'flutter_tester')..start();
+    addTearDown(() => t.runAsync(memory.stop));
     final key = GlobalKey<TasksViewState>();
     await t.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -191,6 +195,7 @@ void main() {
         continue;
       }
       where = '$view switch';
+      memory.mark(view);
       final switched = await step(() => t.tap(entry.first));
       check(view, 'switch', switched);
       await t.sendKeyEvent(LogicalKeyboardKey.arrowRight); // from the sidebar into the list
@@ -256,6 +261,7 @@ void main() {
     // Facet switches with a query typed (OpenSpec change ops-tasks-incremental-reload): the switch
     // filters what is in memory; it reads no file, parses nothing, starts no load.
     where = 'query';
+    memory.mark('query');
     await t.enterText(find.descendant(of: find.byType(TaskListHeader), matching: find.byType(EditableText)), 'ops');
     await t.pump(const Duration(milliseconds: 300));
     final count = UiTiming.instance.samples;
@@ -280,6 +286,7 @@ void main() {
         '${overflows.isEmpty ? '' : '\nlayout overflows (not timing failures):\n${overflows.join('\n')}'}');
 
     await t.runAsync(() async {
+      await memory.finish('snappy_tasks');
       ws.dispose();
       s.dispose();
       await nvim.stop();

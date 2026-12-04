@@ -512,6 +512,23 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     code change, build within about 0.3 ms)
   - `make snappy-baseline` takes the slowest of the last 3 runs per key as the baseline; take it on
     purpose (after a speed-up, on a new machine) and commit it by hand
+  - memory (2026-12-04): both levels sample the process's RSS every 250 ms and on each phase
+    (`MemorySampler`, `test/support/memory_sampler.dart`; a view of Tasks, a file mode) and print
+    peak and average per phase; no gate, the numbers are to get an idea
+    - logged apart from the timings (`test/support/memory_log.dart`): `memory.tsv` (one line per
+      run: peak, avg, the OS's max RSS, Dart heap, external, image cache) and
+      `<stamp>-<run>.memory.json` (the phases) in `%APPDATA%/nvimos/snappy-app` (`make snappy-app`,
+      the profile app, the real number) and `%APPDATA%/nvimos/snappy` (`make snappy`: the
+      `flutter_tester` process in debug, Neovim and git not included). `make test` runs the same
+      files and only prints: it sets no `SNAPPY_MEMORY_LOG`
+    - the breakdown: the Dart heap (used, capacity) and external memory come over the VM service
+      (`getMemoryUsage`; `make snappy` passes `--enable-vmservice`), the image cache from
+      `PaintingBinding`; "the rest" is RSS less heap capacity and external: the engine, Skia/GPU,
+      code. A widget test on its fake clock reads the heap only while it waits in real time, so
+      most of its samples have the RSS alone
+    - `tool/snappy_app.ps1` names the real record folder in `SNAPPY_RECORD_DIR`: the app and the
+      driver run with APPDATA in a temp folder, and since the records moved to `%APPDATA%`
+      (2026-12-03) the driver wrote them there, deleted with the folder
   - in a profile build keys have no debug names: `sendKeyEvent` needs the `physicalKey`
   - the file modes (TASK-252) have a second fixture beside the Tasks snapshot,
     `test/fixtures/files_snappy.json`: a one-off capture (2026-12-03, TASK-253) of the user's home
