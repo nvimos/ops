@@ -316,6 +316,7 @@ class _ShellState extends State<Shell> {
     if (m != _mode) _rememberFocus();
     if (m != Mode.repos) _dirs?.showStart(false); // coming back to Repos shows its list
     _graph?.active(m == Mode.history);
+    SessionScope.read(context).shownMode.value = m.name; // hidden modes skip git hints until shown
     setState(() => _mode = m);
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusShownMode(m));
   }
@@ -688,6 +689,19 @@ class _ShellState extends State<Shell> {
     _openedProject = false;
   }
 
+  /// Tell the states which mode is on screen. The first time at once (no state listens yet); a
+  /// change that did not come through [_setMode] (the rail hid the shown mode) after the frame.
+  void _syncShownMode(Session s) {
+    if (s.shownMode.value == _mode.name) return;
+    if (s.shownMode.value == null) {
+      s.shownMode.value = _mode.name;
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) s.shownMode.value = _mode.name;
+    });
+  }
+
   // Layout -------------------------------------------------------------------------------------
 
   @override
@@ -695,6 +709,7 @@ class _ShellState extends State<Shell> {
     final s = SessionScope.of(context);
     _resetForNewBackend(s);
     _followProject(s);
+    _syncShownMode(s);
     if (s.conn == Conn.connected) {
       if (_pr == null) WidgetsBinding.instance.addPostFrameCallback((_) => _focusConnected());
       _pr ??= PrState(s);

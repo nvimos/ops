@@ -8,6 +8,7 @@ import 'merge_conflict.dart';
 import 'page_stepper.dart';
 import 'picker_focus.dart';
 import 'session.dart';
+import 'shown_gate.dart';
 
 export 'diff_prefs.dart' show DiffLayout;
 export 'list_pair.dart' show dirOf, compareTreeOrder;
@@ -19,9 +20,17 @@ enum PrPane { files, commits, diff }
 /// commit's diff when narrowed to it.
 class PrState extends ChangeNotifier {
   PrState(this.session) {
-    session.historyChanged.addListener(refresh); // branches, not working-tree writes (TASK-250)
+    _gate = ShownGate(session.shownMode, const {'pullRequest'}, refresh);
+    session.historyChanged.addListener(_onHistory); // branches, not working-tree writes (TASK-250)
     session.diffPrefs.addListener(notifyListeners);
     refresh();
+  }
+
+  /// Hidden, a hint only marks the mode stale; it refreshes once when shown (TASK-192).
+  late final ShownGate _gate;
+
+  void _onHistory() {
+    if (!_gate.defer()) refresh();
   }
 
   final Session session;
@@ -676,7 +685,8 @@ class PrState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _gen++;
-    session.historyChanged.removeListener(refresh);
+    session.historyChanged.removeListener(_onHistory);
+    _gate.dispose();
     session.diffPrefs.removeListener(notifyListeners);
     baseFocus.dispose();
     headFocus.dispose();

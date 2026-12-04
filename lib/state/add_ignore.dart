@@ -11,6 +11,7 @@ import '../local/trash.dart';
 import '../timing/ui_timing.dart';
 import 'action_queue.dart';
 import 'session.dart';
+import 'shown_gate.dart';
 import 'status_store.dart';
 
 /// The sections of the file-first list; [tracked] (clean tracked files) only while all files show.
@@ -74,6 +75,7 @@ class AddIgnoreState extends ChangeNotifier {
   }) : _remove = remove ?? ((paths) => Trash().send(paths, permanent: !session.deleteToTrash)) {
     _trackedFiles = trackedFiles ?? _gitTrackedFiles;
     store.addListener(notifyListeners);
+    _gate = ShownGate(session.shownMode, const {'addIgnore'}, _followStatus);
     store.refreshed.addListener(_onRefreshed);
     store.refresh();
     if (showTracked) _loadTracked();
@@ -550,7 +552,16 @@ class AddIgnoreState extends ChangeNotifier {
 
   static String _targetName(IgnoreFileRef f) => f.exclude ? 'exclude' : f.path.split('/').last;
 
+  /// Hidden, a new status only marks the mode stale: the tracked list and the selection follow it
+  /// once when shown (TASK-192). The status itself stays live in the shared store.
+  late final ShownGate _gate;
+
   void _onRefreshed() {
+    if (!_gate.defer()) _followStatus();
+  }
+
+  void _followStatus() {
+    if (_disposed) return;
     if (showTracked) _loadTracked();
     final keys = {for (final row in visible) row.key};
     _selection.retainWhere(keys.contains);
@@ -581,6 +592,7 @@ class AddIgnoreState extends ChangeNotifier {
     _disposed = true;
     store.removeListener(notifyListeners);
     store.refreshed.removeListener(_onRefreshed);
+    _gate.dispose();
     ignoreWrites.dispose();
     _selectionNotice.dispose();
     super.dispose();

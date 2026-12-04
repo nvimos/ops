@@ -606,6 +606,9 @@ says the rule, why, and the trap it came from.
     instead of editing it makes this trivial and safe); without one, drop the cache on every notice
     that can change it, and let a notice that only moves the cursor or selection keep it
   - a test pins it: after a cursor move the derived list is `identical` to the one before
+- A state that re-queries the backend on a git hint asks a `ShownGate` (`lib/state/shown_gate.dart`,
+  fed by `Session.shownMode`) first: hidden, it only marks itself stale and refreshes once when its
+  mode is shown (TASK-192). A new such state does the same; test: a hint while hidden makes no call.
 - Notifiers: a cursor move and a data change are different notices. Listeners that recompute data
   should not run on cursor moves; separate the notifiers or mark the notice.
 - `ListenableBuilder` / `ValueListenableBuilder`: listen to the narrowest listenable, wrap the

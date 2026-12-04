@@ -164,6 +164,10 @@ class Session extends ChangeNotifier {
   /// (History, Pull request) don't reload for every file an editor or app writes (TASK-250).
   final historyChanged = ValueNotifier<int>(0);
 
+  /// The name of the mode on screen (`Mode.name`), set by the shell; null with no shell. A state
+  /// that re-queries on git hints skips them while hidden (`ShownGate`).
+  final shownMode = ValueNotifier<String?>(null);
+
   /// Bumps when the "fetch remotes automatically" setting changes (the settings state tells), so
   /// History starts or stops its timer.
   final fetchSettingChanged = ValueNotifier<int>(0);
