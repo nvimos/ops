@@ -193,6 +193,64 @@ void main() {
     expect(state.cursor, cleared);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
+  testWidgets('Repos start screen: the cursor survives Esc away and back; / and the filter narrow Recent (TASK-241)', (t) async {
+    final s = recording(); // Recent: C:/one, C:/two
+    await size(t);
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/a'), dir('C:/fake/b')],
+    }, repos: {'C:/fake/a', 'C:/fake/b'});
+    final state = FixedRepos(s, browser: fake.browser('C:/fake'), hints: ProjectHints(prefs: s.prefs), fixed: const []);
+    addTearDown(state.dispose);
+    final view = GlobalKey<DirsViewState>();
+    await t.pumpWidget(
+      SessionScope(
+        session: s,
+        child: MaterialApp(theme: buildTheme(), home: Scaffold(body: DirsView(key: view, state: state))),
+      ),
+    );
+    for (var i = 0; i < 20 && state.entries.length < 2; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump();
+    }
+    view.currentState!.focus.requestFocus();
+    await t.pump();
+
+    // 1. The cursor: on the second entry, away to the repo list and back, still there.
+    await key(t, LogicalKeyboardKey.escape);
+    expect(state.startShown, isTrue);
+    await key(t, LogicalKeyboardKey.keyJ, character: 'j');
+    await key(t, LogicalKeyboardKey.escape);
+    expect(state.startShown, isFalse);
+    await key(t, LogicalKeyboardKey.escape);
+    expect(state.startShown, isTrue);
+    expect(focused(), 'recent list');
+    await key(t, LogicalKeyboardKey.enter);
+    expect(s.opened.last, 'C:/two', reason: 'the cursor was kept');
+
+    // 3. `/` on the start screen: the filter field.
+    await key(t, LogicalKeyboardKey.slash, character: '/');
+    expect(focused(), 'dirs filter');
+
+    // 2. Typing narrows Recent; Down goes back to it, on the first match.
+    await t.enterText(find.byType(TextField).first, 'one');
+    await t.pump();
+    expect(find.text('C:/two'), findsNothing);
+    expect(find.text('C:/one'), findsOneWidget);
+    expect(state.startShown, isTrue, reason: 'filtering does not leave the start screen');
+    await key(t, LogicalKeyboardKey.arrowDown);
+    expect(focused(), 'recent list');
+    await key(t, LogicalKeyboardKey.enter);
+    expect(s.opened.last, 'C:/one');
+
+    // Enter in the filter opens the match too.
+    await key(t, LogicalKeyboardKey.slash, character: '/');
+    s.opened.clear();
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pump();
+    expect(s.opened, ['C:/one']);
+    expect(focused(), 'recent list');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
   testWidgets('disconnected shell: the list has the keyboard, Left and Tab reach the rail and back', (t) async {
     final s = recording();
     await size(t);

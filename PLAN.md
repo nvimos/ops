@@ -313,6 +313,7 @@ Start screen (not connected, or `Esc` in Repos)
 | `Delete`           | forget the recent entry                                 |
 | `Tab` / `Shift+Tab` | every field and button in visual order, then the mode rail |
 | `Left`             | from the list, or the start of a field: the mode rail   |
+| `/`                | in Repos: the filter field, which narrows Recent; `Esc`, `Down` or `Tab` back to the list, `Enter` opens the first match |
 
 Settings
 
@@ -2098,7 +2099,11 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - Refresh: look again (`r`)
   - Start (on the list) / Repos (on the start screen): toggle the start screen; same as Esc after
     the filter steps
-  - while the start screen shows, the filter field stays visible but is out of the focus order
+  - while the start screen shows, the filter narrows its Recent entries (by folder or address) and
+    picks no repo; `/` on the screen focuses it, `Esc` / `Down` / `Tab` go back to Recent on the
+    first match, `Enter` opens it (TASK-241, 2026-12-04; it used to be out of the focus order)
+  - the start screen's Recent cursor is kept while the list shows: `Esc` away and back finds it
+    where it was
   - the field fills the rest of the row
 - rows follow Purrage's Directories list: the folder icon, the folder right-aligned in monospace
   `muted` with its trailing slash, then the base name
