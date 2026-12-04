@@ -208,8 +208,36 @@ void main() {
     testWidgets('many long ids do not overflow the header or a row', (t) async {
       final long = [for (var i = 0; i < 6; i++) 'Proposal: a-proposal-with-a-very-long-name-that-goes-on-and-on-and-on-$i'];
       await review(t, ['Task: TASK-17\n${long.join('\n')}'], width: 700);
+      expect(find.descendant(of: header, matching: find.text('Commits…')), findsOneWidget);
+      await t.tap(find.descendant(of: header, matching: find.text('Commits…')));
+      await t.pump();
       expect(chips(t, header), hasLength(7));
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('the Commits label switches between one line and every name', (t) async {
+      final long = [for (var i = 0; i < 6; i++) 'Proposal: a-proposal-with-a-very-long-name-that-goes-on-and-on-and-on-$i'];
+      await review(t, ['Task: TASK-17\n${long.join('\n')}'], width: 700);
+      final oneLine = t.getSize(header).height;
+      expect(find.descendant(of: header, matching: find.byType(Wrap)), findsNothing);
+
+      await t.tap(find.descendant(of: header, matching: find.text('Commits…')));
+      await t.pump();
+      expect(find.descendant(of: header, matching: find.text('Commits')), findsOneWidget);
+      expect(find.descendant(of: header, matching: find.byType(Wrap)), findsOneWidget);
+      expect(t.getSize(header).height, greaterThan(oneLine), reason: 'every name shows');
+
+      await t.tap(find.descendant(of: header, matching: find.text('Commits')));
+      await t.pump();
+      expect(t.getSize(header).height, oneLine, reason: 'back to one line');
+    });
+
+    testWidgets('names that fit stay beside the label without an ellipsis', (t) async {
+      await review(t, [_both]);
+      expect(find.descendant(of: header, matching: find.text('Commits')), findsOneWidget);
+      expect(find.descendant(of: header, matching: find.text('Commits…')), findsNothing);
+      expect(chips(t, header), ['TASK-17', 'invoice-schema']);
+      expect(t.getSize(header).height, lessThan(40), reason: 'one line');
     });
 
     testWidgets('the ids are looked up again only for other commits or planning', (t) async {

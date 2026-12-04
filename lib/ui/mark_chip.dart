@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/review_marks.dart';
 import '../tasks/commit_marks.dart';
+import 'text_width.dart';
 import 'theme.dart';
 
 /// The review's marks, and what a click on one of them does.
@@ -52,29 +53,113 @@ class MarkChip extends StatelessWidget {
 }
 
 /// Above the panes of a review: every task and proposal its commits name; nothing without one.
-class MarksHeader extends StatelessWidget {
+///
+/// One line by default. The label is the switch: clicked, it shows every name at once, on as many
+/// lines as they need (the old wrapping bar); clicked again, it goes back to one line.
+class MarksHeader extends StatefulWidget {
   const MarksHeader({super.key, required this.links});
 
   final ReviewLinks links;
 
   @override
+  State<MarksHeader> createState() => _MarksHeaderState();
+}
+
+class _MarksHeaderState extends State<MarksHeader> {
+  bool _expanded = false;
+
+  void _toggle() => setState(() => _expanded = !_expanded);
+
+  @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: links.marks,
-    builder: (context, _) => links.marks.all.isEmpty ? const SizedBox.shrink() : _bar(links.marks.all),
+    listenable: widget.links.marks,
+    builder: (context, _) => widget.links.marks.all.isEmpty ? const SizedBox.shrink() : _bar(widget.links.marks.all),
   );
 
   Widget _bar(List<MarkRef> marks) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
-    child: Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        const Text('Commits name', style: T.small),
-        for (final m in marks) MarkChip(mark: m, onOpen: links.onOpen),
-      ],
+    child: _expanded ? _wrapped(marks) : _oneLine(marks),
+  );
+
+  Widget _label({required bool more}) => Tooltip(
+    message: _expanded ? 'Show the commit names on one line' : 'Show every commit name',
+    child: InkWell(
+      mouseCursor: SystemMouseCursors.click,
+      canRequestFocus: false, // the panes have the keys
+      borderRadius: BorderRadius.circular(4),
+      onTap: _toggle,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // The ellipsis says the names did not fit and a click shows them all.
+            Text(more ? 'Commits…' : 'Commits', style: T.small),
+            const SizedBox(width: 3),
+            Icon(_expanded ? Icons.expand_less : Icons.expand_more, size: 14, color: C.muted),
+          ],
+        ),
+      ),
     ),
+  );
+
+  /// The default: one line. When every name fits, they show beside the label; when they do not,
+  /// the label says so with an ellipsis and a click expands the bar.
+  Widget _oneLine(List<MarkRef> marks) => LayoutBuilder(
+    builder: (context, box) {
+      final more = _overflows(marks, box.maxWidth);
+      if (more) return Row(children: [_label(more: true)]);
+      return Row(
+        children: [
+          _label(more: false),
+          const SizedBox(width: 8),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(), // a fitting row, kept from overflowing
+              child: Row(
+                children: [
+                  for (final m in marks)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: MarkChip(mark: m, onOpen: widget.links.onOpen),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
+  /// Whether the label and every name are wider than the line. The widths are measured from the
+  /// same text and padding [MarkChip] draws, so the label can say "Commits…" before a row of names
+  /// is cut off.
+  bool _overflows(List<MarkRef> marks, double width) {
+    var used = _labelWidth('Commits…') + 8;
+    for (final m in marks) {
+      used += _chipWidth(m.id) + 8;
+    }
+    return used > width;
+  }
+
+  static double _labelWidth(String text) =>
+      textWidth(text, T.small) + 3 + 14 + 8; // the word, the gap, the chevron, the padding
+
+  static double _chipWidth(String id) =>
+      textWidth(id, const TextStyle(fontSize: 12, fontFamily: mono)) + 14; // padding and border
+
+  /// Every name, wrapped as the bar always was.
+  Widget _wrapped(List<MarkRef> marks) => Wrap(
+    spacing: 8,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      _label(more: false),
+      for (final m in marks) MarkChip(mark: m, onOpen: widget.links.onOpen),
+    ],
   );
 }
 

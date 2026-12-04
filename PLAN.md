@@ -1302,8 +1302,11 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
     - this text is selectable
   - hovering a row shows short sha, author and age ("3h ago", "2d ago")
   - the commit marks (OpenSpec change `ops-pr-task-jump`, `state/review_marks.dart`)
-    - a row under the view bar, "Commits name", has every task and proposal id the commits of
+    - a row under the view bar, "Commits", has every task and proposal id the commits of
       `base..head` name, the newest commit's first; without any there is no row
+    - it is one line by default: names that fit show beside the label; when they do not, the label
+      reads "Commits…" and a click expands the row to wrap every name (a second click folds it
+      back); the label has the pointer, a tooltip and the toggle's action
     - a commit's row ends with its own ids, smaller, in at most 130 px; long ids are cut short
     - a click opens the task or proposal in Tasks (also one the project filter hides); Back returns
     - an id this repository does not have is plain text
