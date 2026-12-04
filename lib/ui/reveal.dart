@@ -58,11 +58,16 @@ RenderSliverMultiBoxAdaptor? _sliverList(ScrollController controller) {
 /// yet (far off screen) the average height of the rows that are built says where to scroll; it
 /// repeats, frame by frame, until the row exists, so a change of font size or row layout needs no
 /// change here.
-void revealIndex(ScrollController controller, GlobalKey key, int index) {
+void revealIndex(ScrollController controller, GlobalKey key, int index) =>
+    revealRow(controller, () => key.currentContext, index);
+
+/// [revealIndex] with the row found by [row] (its context while it is built, else null): for rows
+/// that each listen to the selection, where one key could not move between two of them in a frame.
+void revealRow(ScrollController controller, BuildContext? Function() row, int index) {
   var tries = 0;
   void step() {
     if (!controller.hasClients) return;
-    final built = key.currentContext;
+    final built = row();
     if (built != null) return revealContext(controller, built);
     if (++tries > 60) return;
     final list = _sliverList(controller);

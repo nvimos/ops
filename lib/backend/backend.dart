@@ -235,9 +235,19 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<Status> status() async => Status(asMap(await _git('status')));
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) async {
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) async {
     final r = await _git('diff_file', [path, staged]);
     return r is Map ? DiffFile(asMap(r)) : null;
+  }
+
+  /// A relay older than `diff_all` has none: the files load one by one.
+  @override
+  Future<List<DiffFile>?> diffAll({required bool staged}) async {
+    try {
+      return asList(await _newGit('diff_all', [staged])).map((e) => DiffFile(asMap(e))).toList();
+    } on RelayLacks {
+      return null;
+    }
   }
 
   @override

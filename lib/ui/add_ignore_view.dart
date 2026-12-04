@@ -279,7 +279,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     final key = paths.join('|');
     if (key == _previewKey) return;
     _previewKey = key;
-    _previewState.load(paths);
+    unawaited(UiTiming.instance.time('addIgnore.preview', () => _previewState.load(paths)));
   }
 
   /// The preview's state, made when the pane first shows; PDF pages and rendered or raw as set, and

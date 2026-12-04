@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -376,7 +377,7 @@ class ChangesViewState extends State<ChangesView> {
             child: Row(
               children: [
                 ResizablePane(autoWidth: _autoWidth(), minWidth: _minSidebar, child: _sidebar()),
-                Expanded(child: _main()),
+                Expanded(child: ListenableBuilder(listenable: st.preview, builder: (context, _) => _main())),
               ],
             ),
           ),
@@ -405,6 +406,20 @@ class ChangesViewState extends State<ChangesView> {
   /// The narrowest sidebar that shows every file and folder in full, plus the branch title and
   /// the commit box's hint.
   double _autoWidth() {
+    final key = (st.staged, st.unstaged, st.status?.branch, st.collapsedDirs[0].join('\n'), st.collapsedDirs[1].join('\n'));
+    if (key != _widthOf) {
+      _widthOf = key;
+      _width = _measureWidth();
+    }
+    return _width;
+  }
+
+  /// What [_autoWidth] was worked out for: it measures every row's text, so it runs only when the
+  /// lists, the branch or the folded folders change, not on a step.
+  Object? _widthOf;
+  double _width = _minSidebar;
+
+  double _measureWidth() {
     final lists = [
       for (final (i, files) in [st.staged, st.unstaged].indexed)
         ...fileTreeWidths(
@@ -446,8 +461,8 @@ class ChangesViewState extends State<ChangesView> {
               onSelect: (path) => st.pick(path, staged: false),
             ),
       sections: [
-        FileSectionData('STAGED', st.staged, staged: true, collapsedDirs: st.collapsedDirs[0], active: st.pane == ChangesPane.staged, selectBottom: st.selectBottom[0], pager: st.pagers[0]),
-        FileSectionData('CHANGES', st.unstaged, staged: false, collapsedDirs: st.collapsedDirs[1], active: st.pane == ChangesPane.unstaged, selectBottom: st.selectBottom[1], pager: st.pagers[1]),
+        FileSectionData('STAGED', st.staged, staged: true, collapsedDirs: st.collapsedDirs[0], active: st.pane == ChangesPane.staged, selectBottom: st.selectBottom[0], pager: st.pagers[0], selection: st.selectedIn[0]),
+        FileSectionData('CHANGES', st.unstaged, staged: false, collapsedDirs: st.collapsedDirs[1], active: st.pane == ChangesPane.unstaged, selectBottom: st.selectBottom[1], pager: st.pagers[1], selection: st.selectedIn[1]),
       ],
       pair: st.lists,
       clean: st.status != null && st.status!.files.isEmpty,
@@ -478,12 +493,35 @@ class ChangesViewState extends State<ChangesView> {
     );
   }
 
+  /// The diff pane; it has its own notice ([ChangesState.preview]), so a step rebuilds it and not
+  /// the lists. While the selected file loads, the diff before it stays, dimmed and inert.
   Widget _main() {
-    final f = st.diff;
+    final f = st.shownDiff, pending = st.diffPending;
     if (st.layout == DiffLayout.conflict) return ConflictPane(controller: st.conflicts);
     if (st.error != null) return ErrorPane(st.error!, onRetry: st.refresh);
     if (st.selected == null) return const Empty('No changes. Edit in Neovim; files show up here as you save.');
     if (f == null) return const Empty('Loading…');
+    return IgnorePointer(
+      ignoring: pending,
+      child: Opacity(opacity: pending ? 0.45 : 1, child: _diff(f)),
+    );
+  }
+
+  /// The same instance while its inputs are the same: a step whose diff is still loading only dims
+  /// the one shown, and must not rebuild its lines.
+  Widget _diff(DiffFile f) {
+    final key = (f, st.layout, st.wrap, st.hunkHeaders, st.selectedStaged, st.hunk, st.session.hasEditor);
+    if (key != _diffOf) {
+      _diffOf = key;
+      _diffWidget = _buildDiff(f);
+    }
+    return _diffWidget!;
+  }
+
+  Object? _diffOf;
+  Widget? _diffWidget;
+
+  Widget _buildDiff(DiffFile f) {
     return ChangesDiff(
       file: f,
       sideBySide: st.layout == DiffLayout.sideBySide,
@@ -525,10 +563,14 @@ class FileSectionData {
     this.active = false,
     this.selectBottom,
     this.pager,
+    this.selection,
   });
 
   final String title;
   final List<StatusFile> files;
+
+  /// The selected file of this list as a notice (see [FileTree.selection]).
+  final ValueListenable<String?>? selection;
 
   /// Page Up / Page Down on this list (see [FileTree.pager]).
   final PageStepper? pager;
@@ -772,6 +814,7 @@ class FileSection extends StatelessWidget {
         ),
     ],
     selected: selected,
+    selection: data.selection,
     onSelect: onSelect,
     onStep: onStep,
     collapsed: data.collapsedDirs,

@@ -20,9 +20,9 @@ class CountingBackend extends ViewBackend {
   }
 
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) {
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) {
     diffs++;
-    return super.diffFile(path, staged: staged);
+    return super.diffFile(path, staged: staged, untracked: untracked);
   }
 
   @override

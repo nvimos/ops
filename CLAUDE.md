@@ -226,6 +226,19 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
   - the preview loaded on every step; now after the frame, and only where the cursor rests
   - `git status` reloads overlapped (each 3 s, one per hint); the store now runs one at a time and
     folds a burst into one more run
+- Changes on the same fixture, 2026-12-04 (TASK-264): a step was 288 ms p50 in the snappy test
+  before any diff came, and the diff 450 ms p50 more (`changes.diff`) after a fixed 120 ms wait
+  - the step: the whole view rebuilt, and `_autoWidth` measured the text of all 1,337 rows per
+    build; now `ChangesState.selectedIn` (per list) and `preview` carry a step, the rows listen
+    (`FileTree.selection`, which Pull request does not use yet), the width is cached on the lists'
+    identity. A step builds only the new diff's lines (92 ms, mostly that)
+  - the diff: an untracked file cost three git processes (`git diff`, `git status -- path`,
+    `git diff --no-index`), each ~0.5 s on this machine. Now the caller passes `untracked:` and the
+    local backend reads the file (`_untrackedDiff`, identical to git's output, tested); the tracked
+    files of each side come in one `diffAll` per status change into `DiffCache`; a hit draws in
+    the step, a miss keeps the old diff dimmed; neighbours are read ahead (`prefetchReach`)
+  - the batch differs from one file's diff on renames (`-M` pairs the paths a path limit cannot):
+    renames stay out of the cache, since the hunk actions use the one-file form
 - Tasks list moves, 2026-11-28 (150-380 ms per `j` on `nvimos-meta` in a widget test, felt as a
   delay); three causes stacked:
   - per-read parsing: `Task.labels` / `acceptance` / `verify` and `Change.taskId` / `status` /

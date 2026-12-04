@@ -645,21 +645,18 @@ class LocalBackend implements RepoBackend {
     });
   }
 
+  static const _diffArgs = ['--no-ext-diff', '--no-color', '-M', '--src-prefix=a/', '--dst-prefix=b/'];
+
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) async {
-    const common = [
-      '--no-color',
-      '-M',
-      '--src-prefix=a/',
-      '--dst-prefix=b/',
-    ];
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) async {
     if (staged) {
-      final result = await _git(['diff', '--cached', ...common, '--', path]);
+      final result = await _git(['diff', '--cached', ..._diffArgs, '--', path]);
       return _firstDiff(result.stdout);
     }
+    if (untracked == true) return await _untrackedDiff(path) ?? _noIndexDiff(path);
 
-    final result = await _git(['diff', ...common, '--', path]);
-    if (result.stdout.trim().isNotEmpty) return _firstDiff(result.stdout);
+    final result = await _git(['diff', ..._diffArgs, '--', path]);
+    if (result.stdout.trim().isNotEmpty || untracked == false) return _firstDiff(result.stdout);
 
     // An untracked file is invisible to `git diff`; compare it with /dev/null.
     final status = await _git([
@@ -670,16 +667,84 @@ class LocalBackend implements RepoBackend {
       '--',
       path,
     ]);
-    final untracked = status.stdout
+    final isUntracked = status.stdout
         .split('\u0000')
         .any((record) => record.startsWith('?? '));
-    if (!untracked) return null;
+    if (!isUntracked) return null;
+    return _noIndexDiff(path);
+  }
 
+  /// An untracked file against /dev/null, by git.
+  Future<DiffFile?> _noIndexDiff(String path) async {
     final created = await _git(
       ['diff', '--no-index', '--no-color', '--', '/dev/null', path],
       ok: const {0, 1},
     );
     return _firstDiff(created.stdout);
+  }
+
+  /// The largest untracked file whose diff is built here; a bigger one goes to git.
+  static const untrackedLimit = 1 << 20;
+
+  /// An untracked file as all added, read here: what `git diff --no-index /dev/null <path>` gives,
+  /// without a git process (most of a home folder is untracked, and each process is slow on
+  /// Windows). Binary as git decides it (a NUL in the first 8,000 bytes). Null for what this does
+  /// not cover (not a plain file, over [untrackedLimit]): the caller asks git.
+  Future<DiffFile?> _untrackedDiff(String path) async {
+    final file = File('$root/$path');
+    final List<int> bytes;
+    try {
+      final stat = await file.stat();
+      if (stat.type != FileSystemEntityType.file || stat.size > untrackedLimit) return null;
+      bytes = await file.readAsBytes();
+    } on FileSystemException {
+      return null;
+    }
+    final file0 = {'path': path, 'old_path': path, 'status': 'added', 'binary': false, 'additions': 0, 'deletions': 0};
+    final head = bytes.length < 8000 ? bytes : bytes.sublist(0, 8000);
+    if (head.contains(0)) return DiffFile({...file0, 'binary': true, 'hunks': const []});
+    if (bytes.isEmpty) return DiffFile({...file0, 'hunks': const []});
+    final text = utf8.decode(bytes, allowMalformed: true);
+    final lines = text.split('\n');
+    final eol = text.endsWith('\n');
+    if (eol) lines.removeLast();
+    final n = lines.length;
+    return DiffFile({
+      ...file0,
+      'additions': n,
+      'hunks': [
+        {
+          'header': n == 1 ? '@@ -0,0 +1 @@' : '@@ -0,0 +1,$n @@',
+          'old_start': 0,
+          'old_count': 0,
+          'new_start': 1,
+          'new_count': n,
+          'section': '',
+          'lines': [
+            for (var i = 0; i < n; i++)
+              {'kind': 'add', 'text': lines[i], 'new': i + 1, if (!eol && i == n - 1) 'no_eol': true},
+          ],
+        },
+      ],
+    });
+  }
+
+  @override
+  Future<List<DiffFile>?> diffAll({required bool staged}) async {
+    final result = await _git(['diff', if (staged) '--cached', ..._diffArgs]);
+    return parseDiff(_plainSections(result.stdout));
+  }
+
+  /// [text] without the sections of unmerged files (`diff --cc`), which [parseDiff] does not read.
+  static String _plainSections(String text) {
+    if (!text.contains('\ndiff --cc ') && !text.startsWith('diff --cc ')) return text;
+    final out = StringBuffer();
+    var keep = true;
+    for (final line in text.split('\n')) {
+      if (line.startsWith('diff ')) keep = line.startsWith('diff --git ');
+      if (keep) out.writeln(line);
+    }
+    return out.toString();
   }
 
   DiffFile? _firstDiff(String text) {

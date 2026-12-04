@@ -50,12 +50,10 @@ const lists = <String, Set<Type>>{
 /// Gates the current code is known to miss, with the task that fixes them: printed, not failed.
 /// `<mode> rows`: a move or a wheel step rebuilds the [lists] widgets. All three modes did when the
 /// checks were added (2026-12-02). Add and Ignore meets it since TASK-251 (a selection notice each
-/// row listens to). Changes and Pull request still rebuild their section headers and folder rows:
-/// their views pass the selected path into `FileTree`, which builds every row again; the same
-/// selection notice there is a rework of both views and the tree, left for a follow-up.
+/// row listens to), Changes since TASK-264 (`FileTree.selection`). Pull request still rebuilds its
+/// folder rows: its view passes the selected path into `FileTree`, which builds every row again.
 const pending = <String, String>{
-  'Changes rows': 'follow-up of TASK-251: a selection notice for FileTree',
-  'Pull request rows': 'follow-up of TASK-251: a selection notice for FileTree',
+  'Pull request rows': 'follow-up of TASK-251: FileTree.selection for Pull request',
 };
 
 class Step {
@@ -77,10 +75,11 @@ void main() {
     expect(int.parse(log.trim()), FilesFixture.prCommits);
   }, timeout: const Timeout(Duration(minutes: 2)));
 
-  // Add and Ignore's part is a real gate below (TASK-251); these two are measured and printed there.
-  test('a cursor move or wheel step rebuilds no list rows or headers (Changes, Pull request)', () {},
-      skip: 'follow-up of TASK-251: Changes and Pull request rebuild their headers and folder rows per move '
-          '(FileTree gets the selected path, not a selection notice); measured and printed below');
+  // Add and Ignore's (TASK-251) and Changes' (TASK-264) parts are real gates below; this one is
+  // measured and printed there.
+  test('a cursor move or wheel step rebuilds no list rows or headers (Pull request)', () {},
+      skip: 'follow-up of TASK-251: Pull request rebuilds its folder rows per move '
+          '(its FileTree gets the selected path, not a selection notice); measured and printed below');
 
   testWidgets('snappy: Changes, Add and Ignore and Pull request on the files fixture', (t) async {
     final fixture = FilesFixture.load();
@@ -166,8 +165,7 @@ void main() {
         final before = derived();
         final st = await step(input);
         keeps(mode, what, st, before, derived());
-        check(mode, what, st);
-        all.add(st);
+        check(mode, what, st);        all.add(st);
       }
       final sorted = [...all.map((m) => m.ms)]..sort();
       final p50 = sorted[sorted.length ~/ 2];
@@ -206,6 +204,10 @@ void main() {
     final cMove = await steps('Changes', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), changesLists);
     final cList = find.byType(FileTree).last; // CHANGES, under STAGED
     await middleClick(cList);
+    // The moves were in STAGED: the first notch makes CHANGES the active list and lights its title,
+    // a change of the whole view. The steps after it are the ones that stay inside the list.
+    await notch(cList);
+    await settle(ms: 300);
     final cWheel = await steps('Changes', 'wheel', () => notch(cList), changesLists);
     await middleClick(cList);
     final cStage = await step(() => t.sendKeyEvent(LogicalKeyboardKey.space));

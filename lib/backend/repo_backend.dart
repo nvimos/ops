@@ -128,7 +128,14 @@ abstract interface class RepoBackend {
   Future<CommitInfo> commitInfo(String sha, {bool combined = false});
   Future<PrDiff> diff(String base, String head);
   Future<Status> status();
-  Future<DiffFile?> diffFile(String path, {required bool staged});
+  /// One file's diff: [staged] index vs HEAD, else work tree vs index (an untracked file as all
+  /// added). [untracked] is what the caller's status says about the file, so the backend need not
+  /// ask git again; null: the backend finds out.
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked});
+
+  /// Every changed tracked file's diff on one side in one go, as [diffFile] would give each
+  /// (untracked and unmerged files are not in it); null when the backend cannot (an older relay).
+  Future<List<DiffFile>?> diffAll({required bool staged});
   Future<void> stage(String path);
   Future<void> unstage(String path);
   Future<void> discard(String path);

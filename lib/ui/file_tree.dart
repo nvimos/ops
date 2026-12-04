@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'page_step.dart';
@@ -50,9 +51,14 @@ class FileTree extends StatefulWidget {
     this.onStep,
     this.wheelStep = 1,
     this.pager,
+    this.selection,
   });
 
   final List<TreeFile> files;
+
+  /// The selected file as a notice, in place of [selected]: a step then rebuilds only the two rows
+  /// whose highlight changes, not the tree (TASK-264).
+  final ValueListenable<String?>? selection;
 
   /// Page Up / Page Down from the view: the list scrolls a page less one row and the file on the row
   /// that was last on screen (or the nearest file) is selected (TASK-254).
@@ -84,21 +90,41 @@ const _treePad = 4.0;
 class _FileTreeState extends State<FileTree> {
   final _scroll = ScrollController();
 
+  String? get _selected => widget.selection != null ? widget.selection!.value : widget.selected;
+
+  /// The rows, worked out once per list of files and set of folded folders, not per step.
+  List<TreeEntry> get _rows {
+    if (!identical(_rowsOf, widget.files) || !setEquals(_foldedOf, widget.collapsed)) {
+      _rowsOf = widget.files;
+      _foldedOf = {...widget.collapsed};
+      _rowsCache = treeRows(widget.files, widget.collapsed);
+    }
+    return _rowsCache;
+  }
+
+  List<TreeFile>? _rowsOf;
+  Set<String>? _foldedOf;
+  List<TreeEntry> _rowsCache = const [];
+
+  /// The file rows built now, by path, while [FileTree.selection] drives the highlight.
+  final _built = <String, BuildContext>{};
+
   @override
   void initState() {
     super.initState();
     widget.selectBottom?.addListener(_onBottomRequest);
     widget.pager?.attach(_page);
+    widget.selection?.addListener(_reveal);
   }
 
   /// A page in [dir]: the list scrolls by the rows that fit less one, and the selection moves the
   /// same number of rows (folder rows count; landing on one, the nearest file in [dir] is taken).
   void _page(int dir) {
     if (!mounted) return;
-    final rows = treeRows(widget.files, widget.collapsed);
+    final rows = _rows;
     if (rows.isEmpty) return;
     final n = pageList(_scroll, dir, builtRowExtent(_scroll) ?? 24);
-    final i = rows.indexWhere((e) => e is FileEntry && e.file.path == widget.selected);
+    final i = rows.indexWhere((e) => e is FileEntry && e.file.path == _selected);
     final at = i < 0 ? 0 : (i + dir * n).clamp(0, rows.length - 1);
     int? file(int from, int step) {
       for (var k = from; k >= 0 && k < rows.length; k += step) {
@@ -117,7 +143,7 @@ class _FileTreeState extends State<FileTree> {
   /// nearest the bottom edge; a folder row there is passed over).
   void _selectBottom() {
     if (!mounted) return;
-    final rows = treeRows(widget.files, widget.collapsed);
+    final rows = _rows;
     var i = lastFullyVisibleIndex(_scroll) ?? rows.length - 1;
     while (i >= 0 && rows[i] is! FileEntry) {
       i--;
@@ -137,13 +163,18 @@ class _FileTreeState extends State<FileTree> {
       old.pager?.detach(_page);
       widget.pager?.attach(_page);
     }
-    if (widget.selected != old.selected) _reveal();
+    if (widget.selection != old.selection) {
+      old.selection?.removeListener(_reveal);
+      widget.selection?.addListener(_reveal);
+    }
+    if (widget.selection == null && widget.selected != old.selected) _reveal();
   }
 
   @override
   void dispose() {
     widget.selectBottom?.removeListener(_onBottomRequest);
     widget.pager?.detach(_page);
+    widget.selection?.removeListener(_reveal);
     _scroll.dispose();
     super.dispose();
   }
@@ -153,9 +184,12 @@ class _FileTreeState extends State<FileTree> {
 
   /// Scrolls the selected file into view (see [revealIndex]); no row height is assumed.
   void _reveal() {
-    final rows = treeRows(widget.files, widget.collapsed);
-    final i = rows.indexWhere((e) => e is FileEntry && e.file.path == widget.selected);
-    if (i >= 0) revealIndex(_scroll, _selectedKey, i);
+    if (!mounted) return;
+    final selected = _selected;
+    final i = _rows.indexWhere((e) => e is FileEntry && e.file.path == selected);
+    if (i < 0) return;
+    if (widget.selection == null) return revealIndex(_scroll, _selectedKey, i);
+    revealRow(_scroll, () => _built[_selected], i);
   }
 
   @override
@@ -166,7 +200,7 @@ class _FileTreeState extends State<FileTree> {
   }
 
   Widget _list({required bool scrolls}) {
-    final rows = treeRows(widget.files, widget.collapsed);
+    final rows = _rows;
     return ListView.builder(
       controller: _scroll,
       physics: scrolls ? null : const NeverScrollableScrollPhysics(),
@@ -180,16 +214,85 @@ class _FileTreeState extends State<FileTree> {
           onTap: widget.onToggleDir == null ? null : () => widget.onToggleDir!(dir),
           trailing: widget.folderTrailing?.call(dir),
         ),
-        FileEntry(:final file, :final nested) => FileRow(
-          key: file.path == widget.selected ? _selectedKey : null,
-          file: file,
-          nested: nested,
-          selected: file.path == widget.selected,
-          onTap: () => widget.onSelect(file.path),
-        ),
+        FileEntry(:final file, :final nested) => _fileRow(file, nested),
       },
     );
   }
+
+  Widget _fileRow(TreeFile file, bool nested) {
+    final selection = widget.selection;
+    if (selection == null) {
+      return FileRow(
+        key: file.path == widget.selected ? _selectedKey : null,
+        file: file,
+        nested: nested,
+        selected: file.path == widget.selected,
+        onTap: () => widget.onSelect(file.path),
+      );
+    }
+    return _RowHighlight(
+      key: ValueKey(file.path),
+      selection: selection,
+      path: file.path,
+      built: _built,
+      builder: (lit) => FileRow(file: file, nested: nested, selected: lit, onTap: () => widget.onSelect(file.path)),
+    );
+  }
+}
+
+/// One file row's highlight: it listens to the selection and rebuilds its row only when the
+/// selection came to it or left it, so a step rebuilds two rows (TASK-264). While built it is in
+/// [built] under its path, for scrolling it into view.
+class _RowHighlight extends StatefulWidget {
+  const _RowHighlight({super.key, required this.selection, required this.path, required this.built, required this.builder});
+
+  final ValueListenable<String?> selection;
+  final String path;
+  final Map<String, BuildContext> built;
+  final Widget Function(bool lit) builder;
+
+  @override
+  State<_RowHighlight> createState() => _RowHighlightState();
+}
+
+class _RowHighlightState extends State<_RowHighlight> {
+  late bool _lit = widget.selection.value == widget.path;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.selection.addListener(_check);
+    widget.built[widget.path] = context;
+  }
+
+  @override
+  void didUpdateWidget(_RowHighlight old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.selection, widget.selection)) {
+      old.selection.removeListener(_check);
+      widget.selection.addListener(_check);
+    }
+    if (old.path != widget.path) {
+      if (identical(old.built[old.path], context)) old.built.remove(old.path);
+      widget.built[widget.path] = context;
+    }
+    _lit = widget.selection.value == widget.path;
+  }
+
+  @override
+  void dispose() {
+    widget.selection.removeListener(_check);
+    if (identical(widget.built[widget.path], context)) widget.built.remove(widget.path);
+    super.dispose();
+  }
+
+  void _check() {
+    final now = widget.selection.value == widget.path;
+    if (now != _lit) setState(() => _lit = now);
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_lit);
 }
 
 /// A row of the tree: a folder (not for top-level files) or a file of an unfolded folder.
