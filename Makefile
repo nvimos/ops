@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -130,12 +130,22 @@ snappy: ## responsiveness checks (Tasks, file modes), memory logged
 	$$env:SNAPPY_MEMORY_LOG = (Join-Path $$env:APPDATA 'nvimos/snappy'); pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --enable-vmservice test/snappy_tasks_test.dart test/snappy_files_test.dart
 
 strict ?=
+churn  ?= 1
 
 # The profile app on Windows (a window opens for a few minutes): frame timings per view, recorded in
 # %APPDATA%/nvimos/snappy-app (local state, not git) and compared with
-# test/fixtures/snappy_app_baseline.json; strict=1: drift fails too.
-snappy-app: ## frame timings in the profile app (strict=1)
-	pwsh -NoProfile -File tool/snappy_app.ps1 -Flutter "$(flutter)" $(if $(strict),-Strict,)
+# test/fixtures/snappy_app_baseline.json; strict=1: drift fails too. The Tasks part runs with the
+# planning churn ticking boxes in its fixture (TASK-266); churn=0 turns it off.
+snappy-app: ## frame timings in the profile app (strict=1, churn=0)
+	pwsh -NoProfile -File tool/snappy_app.ps1 -Flutter "$(flutter)" -Churn '$(churn)' $(if $(strict),-Strict,)
+
+dir     ?=
+seconds ?= 60
+
+# Ticks and unticks checkboxes at random in a planning folder (dir=, a temp copy: anything outside
+# the temp folder is refused), every 200-800 ms for seconds= (default 60), one line per write.
+planning-churn: ## churn checkboxes in a temp planning copy (dir=, seconds=)
+	$(flutter_root)/bin/dart.bat run tool/planning_churn.dart '$(dir)' --seconds=$(seconds)
 
 # The slowest of the last 3 snappy-app runs per key (from %APPDATA%/nvimos/snappy-app); commit the
 # baseline fixture by hand.

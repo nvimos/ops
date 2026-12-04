@@ -24,6 +24,7 @@ import '../test/support/memory_sampler.dart';
 import '../test/support/snappy.dart';
 import '../test/support/snappy_files.dart';
 import '../test/support/temp_dirs.dart';
+import '../tool/planning_churn.dart' show PlanningChurn;
 
 /// Snappy UI checks on the real app (`make snappy-app`, OpenSpec change `ops-snappy-ui-checks`):
 /// the Tasks mode in a profile build on Windows, on the project snapshot, with the frame timings
@@ -34,6 +35,14 @@ import '../test/support/temp_dirs.dart';
 /// Local mode (no Neovim): the folder is opened with the local backend, as `ops.exe <folder>` does.
 
 const views = ['Inbox', 'Open tasks', 'To Do', 'In Progress', 'Needs Test', 'Done', 'Dropped', 'All tasks', 'Changes', 'Milestones'];
+
+/// TASK-266: the planning churn ticks boxes in the fixture while the Tasks mode is measured, as an
+/// agent at work would; `make snappy-app churn=0` builds with it off.
+const churnOn = String.fromEnvironment('SNAPPY_CHURN', defaultValue: '1') != '0';
+
+/// The facets switched again with a filter typed, under the churn (TASK-236's check).
+const filtered = ['Open tasks', 'To Do', 'In Progress', 'All tasks', 'Changes'];
+const filterQuery = 'ops';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +87,11 @@ void main() {
     final b = key.currentState!.browser;
     final rows = find.descendant(of: find.byType(TaskRows), matching: find.byType(HoverRow));
 
+    // Started after the first load, stopped before the tear-downs delete the fixture.
+    final churn = PlanningChurn(repo.path, seed: 266);
+    if (churnOn) churn.start();
+    addTearDown(churn.stop);
+
     /// One measured interaction: its frames, plus the quiet frames after it until the engine has
     /// reported their timings (it sends them in batches).
     Future<void> measure(String name, Future<void> Function() input) =>
@@ -112,6 +126,22 @@ void main() {
       await settle(t);
     }
 
+    // A filter typed, then the facets again: each switch should draw at once while the churn's
+    // writes reload their files underneath (TASK-236).
+    memory.mark('Tasks filtered');
+    await t.enterText(find.descendant(of: find.byType(FilterField), matching: find.byType(TextField)), filterQuery);
+    await settle(t);
+    for (final view in filtered) {
+      final entry = find.byWidgetPredicate((w) => w is NavItem && w.label == view);
+      if (entry.evaluate().isEmpty) continue;
+      await measure('$view/filtered switch', () => t.tap(entry.first));
+    }
+
+    await churn.stop();
+    binding.reportData = {
+      ...?binding.reportData,
+      'churn': {'on': churnOn, 'writes': churn.writes, 'files': churn.touched.length, 'candidates': churn.files.length},
+    };
     await t.pumpWidget(const SizedBox());
   }, timeout: const Timeout(Duration(minutes: 5)));
 
