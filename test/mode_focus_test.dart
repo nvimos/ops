@@ -7,7 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
-import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail;
+import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail, ModeText;
+import 'package:nvimos_poc/ui/settings_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
@@ -95,6 +96,108 @@ void main() {
     await alt(t, LogicalKeyboardKey.digit2);
     await settle(t);
     expect((mode(t), focused()), (Mode.changes, 'changes'));
+    await unmount(t, s);
+  });
+
+  // The user's round of 2026-12-04: a mode switch, then a key, in the modes that failed it.
+
+  Future<void> railTap(WidgetTester t, Mode m) async {
+    await t.tap(find.descendant(of: find.byType(ModeRail), matching: find.byIcon(m.icon)));
+    await settle(t);
+  }
+
+  for (final from in [Mode.repos, Mode.log]) {
+    testWidgets('from $from (the crawler) to Tasks: the keys are in Tasks', (t) async {
+      final s = await mount(t, from);
+      await railTap(t, Mode.tasks);
+      expect((mode(t), focused()), (Mode.tasks, 'tasks'), reason: 'a rail click');
+      await railTap(t, from);
+      await alt(t, LogicalKeyboardKey.digit5);
+      await settle(t);
+      expect((mode(t), focused()), (Mode.tasks, 'tasks'), reason: 'Alt+5');
+      await t.sendKeyEvent(LogicalKeyboardKey.keyJ);
+      await settle(t);
+      expect((mode(t), focused()), (Mode.tasks, 'tasks'), reason: 'j acts in Tasks, nothing else takes it');
+      await unmount(t, s);
+    });
+  }
+
+  testWidgets('Settings: j scrolls its page, ? opens Help, / its search', (t) async {
+    final s = await mount(t, Mode.tasks);
+    await t.binding.setSurfaceSize(const Size(1400, 420)); // a page longer than the view
+    await settle(t);
+    await railTap(t, Mode.settings);
+    expect(focused(), 'settings');
+    ScrollPosition page() => t
+        .state<ScrollableState>(find.descendant(
+          of: find.descendant(of: find.byType(SettingsView), matching: find.byType(ListView)).first,
+          matching: find.byType(Scrollable),
+        ).first)
+        .position;
+    expect(page().maxScrollExtent, greaterThan(0));
+
+    await t.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await settle(t);
+    final down = page().pixels;
+    expect(down, greaterThan(0), reason: 'j scrolls the page');
+    await t.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await settle(t);
+    expect(page().pixels, 0);
+    await t.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await settle(t);
+    expect(page().pixels, greaterThan(down), reason: 'Page Down: a view less one line');
+
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(t);
+    expect(mode(t), Mode.help, reason: '? is Help, not the search');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.slash, character: '?');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(t);
+    expect((mode(t), focused()), (Mode.settings, 'settings'), reason: '? again: back where it was');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.slash, character: '/');
+    await settle(t);
+    expect(focused(), 'settings search');
+    await unmount(t, s);
+  });
+
+  testWidgets('Help: the arrows move between keys in view, Left and Right too', (t) async {
+    final s = await mount(t, Mode.tasks);
+    await railTap(t, Mode.help);
+    String? key() => focused()?.startsWith('help key') == true ? focused() : null;
+    void inView(String why) {
+      final f = FocusManager.instance.primaryFocus!;
+      expect(key(), isNotNull, reason: '$why: a key has the focus, not ${f.debugLabel}');
+      final view = t.getRect(find.byElementPredicate((e) => e == Scrollable.of(f.context!).context));
+      expect(view.top <= f.rect.top + .5 && f.rect.bottom <= view.bottom + .5, isTrue,
+          reason: '$why: ${f.debugLabel} at ${f.rect} is in view $view');
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await settle(t);
+    inView('Right from the mode');
+    expect(key(), 'help key Alt+[]', reason: 'the first key in view, not one far below');
+    for (var i = 0; i < 25; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(t);
+      inView('Down $i');
+    }
+    final left = FocusManager.instance.primaryFocus!.rect.left;
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await settle(t);
+    inView('Right');
+    expect(FocusManager.instance.primaryFocus!.rect.left, greaterThan(left), reason: 'the next column');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(t);
+    inView('Left');
+    expect(FocusManager.instance.primaryFocus!.rect.left, left, reason: 'back in the first column');
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await settle(t);
+    inView('Left at the edge');
+    expect(FocusManager.instance.primaryFocus!.rect.left, left, reason: 'nothing to the left: it stays');
     await unmount(t, s);
   });
 }

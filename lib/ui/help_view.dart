@@ -35,7 +35,7 @@ const keyTable = [
       ('gg  G', 'first or last item'),
       ('{ }', 'three items up or down in a list'),
       ('Ctrl+DU', 'half a page down or up'),
-      ('Page{up}{down}', 'a page less one item up or down: the last row seen stays on screen (lists, diffs, the preview, Help)'),
+      ('Page{up}{down}', 'a page less one item up or down: the last row seen stays on screen (lists, diffs, the preview, Help, Settings)'),
       ('Enter', 'open or pick the item'),
       ('o', 'open it in Neovim (not local)'),
       ('hl, ad, {left}{right}', 'navigate'),
@@ -163,6 +163,7 @@ const keyTable = [
     'Settings',
     [
       ('hl, ad, {left}{right}', 'on the tab row: the previous or next tab'),
+      ('jk, ws, {up}{down}', 'scroll the page 3 lines, with Shift 10; the page keys a view less one line'),
       ('/', 'search every setting; only the matches show, from all tabs'),
       ('Esc', 'in the search field: clear it, the tab comes back; Down goes into the results'),
     ],
@@ -170,8 +171,8 @@ const keyTable = [
   (
     'Mouse',
     [
-      ('Shift+wheel', 'Facets, task list: item'),
-      ('Middle click', 'Facets, task list: wheel steps items or scrolls'),
+      ('Shift+wheel', 'Facets, task list, file lists, Repos: the wheel step in items'),
+      ('Middle click', 'Facets, task list, file lists, Repos: wheel steps items or scrolls'),
       ('Click', 'pick or select; checkbox ticks; Active Directory again: Tasks'),
       ('Right click,Ctrl+click', 'checkbox: next mark'),
       ('Ctrl+click', 'task: open its file in nvim-qt'),
@@ -317,17 +318,97 @@ class HelpViewState extends State<HelpView> {
   /// lie on screen now, so a resize changes the neighbours. Letters keep typing in the search.
   KeyEventResult _onGridKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
-    final dir = switch (e.logicalKey) {
-      LogicalKeyboardKey.arrowUp => TraversalDirection.up,
-      LogicalKeyboardKey.arrowDown => TraversalDirection.down,
-      LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
-      LogicalKeyboardKey.arrowRight => TraversalDirection.right,
-      _ => null,
-    };
-    final ctx = FocusManager.instance.primaryFocus?.context;
-    if (dir == null || ctx == null) return KeyEventResult.ignored;
-    Actions.maybeInvoke(ctx, DirectionalFocusIntent(dir));
+    final dir = _arrow(e);
+    final from = FocusManager.instance.primaryFocus;
+    if (dir == null || from == null) return KeyEventResult.ignored;
+    moveInGrid(dir);
     return KeyEventResult.handled;
+  }
+
+  static TraversalDirection? _arrow(KeyEvent e) => switch (e.logicalKey) {
+    LogicalKeyboardKey.arrowUp => TraversalDirection.up,
+    LogicalKeyboardKey.arrowDown => TraversalDirection.down,
+    LogicalKeyboardKey.arrowLeft => TraversalDirection.left,
+    LogicalKeyboardKey.arrowRight => TraversalDirection.right,
+    _ => null,
+  };
+
+  /// The key cells on screen now (a search hides some).
+  Iterable<FocusNode> get _cells => _keyNodes.values.where((n) => n.context?.mounted == true && n.canRequestFocus);
+
+  /// An arrow in Help (TASK-247): the neighbouring key in that direction, scrolled into view. Up and
+  /// Down stay in the column; Left and Right go to the next column, on the key nearest in height. At
+  /// an edge nothing moves. Without a key focused (the mode just shown) any arrow takes the first key
+  /// in view. Flutter's directional focus jumped to a key far out of view (F5 at the bottom from the
+  /// mode, or out of the grid altogether from the left column's last keys).
+  void moveInGrid(TraversalDirection dir) {
+    final from = FocusManager.instance.primaryFocus;
+    final next = from != null && _keyNodes.containsValue(from) ? _neighbour(from, dir) : _firstInView();
+    if (next == null) return;
+    final up = from != null && next.rect.center.dy < from.rect.center.dy;
+    next.requestFocus();
+    Scrollable.ensureVisible(
+      next.context!,
+      alignmentPolicy: up ? ScrollPositionAlignmentPolicy.keepVisibleAtStart : ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+    );
+  }
+
+  FocusNode? _firstInView() {
+    final cells = _cells.toList();
+    if (cells.isEmpty) return null;
+    final view = _scrollRect();
+    final shown = [for (final n in cells) if (view == null || n.rect.top >= view.top - .5) n];
+    final pool = shown.isEmpty ? cells : shown;
+    return pool.reduce((a, b) {
+      final (ra, rb) = (a.rect, b.rect);
+      return (ra.top - rb.top).abs() < .5 ? (ra.left <= rb.left ? a : b) : (ra.top < rb.top ? a : b);
+    });
+  }
+
+  Rect? _scrollRect() {
+    final ctx = _cells.firstOrNull?.context;
+    final box = ctx == null ? null : Scrollable.maybeOf(ctx)?.context.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.localToGlobal(Offset.zero) & box.size : null;
+  }
+
+  FocusNode? _neighbour(FocusNode from, TraversalDirection dir) {
+    final at = from.rect;
+    final others = [for (final n in _cells) if (n != from) n];
+    FocusNode? nearest(Iterable<FocusNode> pool, double Function(Rect r) distance) {
+      FocusNode? best;
+      var bestD = double.infinity;
+      for (final n in pool) {
+        final d = distance(n.rect);
+        if (d < bestD) (best, bestD) = (n, d);
+      }
+      return best;
+    }
+
+    switch (dir) {
+      case TraversalDirection.up || TraversalDirection.down:
+        final down = dir == TraversalDirection.down;
+        final column = others.where((n) {
+          final r = n.rect;
+          final beyond = down ? r.center.dy > at.center.dy + .5 : r.center.dy < at.center.dy - .5;
+          return beyond && r.left < at.right && r.right > at.left;
+        });
+        return nearest(column, (r) => (r.center.dy - at.center.dy).abs());
+      case TraversalDirection.left || TraversalDirection.right:
+        final right = dir == TraversalDirection.right;
+        final side = others.where((n) => right ? n.rect.left >= at.right : n.rect.right <= at.left).toList();
+        final edge = nearest(side, (r) => (r.left - at.left).abs());
+        if (edge == null) return null;
+        final column = side.where((n) => (n.rect.left - edge.rect.left).abs() < .5);
+        return nearest(column, (r) => (r.center.dy - at.center.dy).abs());
+    }
+  }
+
+  /// An arrow while the Help mode itself has the keys: into the grid, on the first key in view.
+  bool arrow(KeyEvent e) {
+    final dir = _arrow(e);
+    if (dir == null) return false;
+    moveInGrid(dir);
+    return true;
   }
 
   /// `/`: empty the field and the highlights, and type in the field.

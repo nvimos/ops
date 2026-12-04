@@ -9,6 +9,7 @@ import '../state/settings.dart';
 import 'error_view.dart';
 import 'mode_rail.dart' show Mode, ModeText, RailState;
 import 'nav_keys.dart';
+import 'page_step.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -55,6 +56,7 @@ class SettingsViewState extends State<SettingsView> {
 
   @override
   void dispose() {
+    _pageScroll.dispose();
     focus.dispose();
     tabsFocus.dispose();
     searchFocus.dispose();
@@ -81,10 +83,31 @@ class SettingsViewState extends State<SettingsView> {
     return ctx != null && (ctx.widget is EditableText || ctx.findAncestorWidgetOfExactType<EditableText>() != null);
   }
 
-  /// The page: Tab and Left go to the rail, Shift+Tab back to the tab row.
+  /// The page as it scrolls: the open tab or the search results (one shows at a time).
+  final _pageScroll = ScrollController();
+
+  /// Up / Down (j / k) scroll the page by three lines, Shift ten, as a diff does; Page Up / Down a
+  /// view less one line. The page has no cursor of its own: its fields and buttons are Tab stops.
+  bool _scrollPage(KeyEvent e) {
+    final line = T.body.fontSize! * (T.body.height ?? 1.3);
+    final page = pageKey(e);
+    if (page != null) {
+      pagePane(_pageScroll, page, line);
+      return true;
+    }
+    final nav = navKey(e);
+    if (nav == null || !nav.vertical || !_pageScroll.hasClients) return false;
+    final p = _pageScroll.position;
+    _pageScroll.jumpTo((p.pixels + nav.delta * (nav.big ? 10 : 3) * line).clamp(p.minScrollExtent, p.maxScrollExtent));
+    return true;
+  }
+
+  /// The page: Tab and Left go to the rail, Shift+Tab back to the tab row. `/` is the character, so
+  /// `?` (the same key with Shift) goes on to the shell and opens Help.
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (!_plainKeyDown(e)) return KeyEventResult.ignored;
-    if (!_typing() && e.logicalKey == LogicalKeyboardKey.slash) {
+    if (!_typing() && _scrollPage(e)) return KeyEventResult.handled;
+    if (!_typing() && e.character == '/') {
       searchFocus.requestFocus();
       return KeyEventResult.handled;
     }
@@ -182,6 +205,7 @@ class SettingsViewState extends State<SettingsView> {
 
   Widget _tabPage() => ListView(
     key: ValueKey(st.tab), // each tab starts at its top
+    controller: _pageScroll,
     padding: const EdgeInsets.symmetric(vertical: 8),
     children: [for (final e in SettingsState.entriesOf(st.tab)) ..._entry(e)],
   );
@@ -198,6 +222,7 @@ class SettingsViewState extends State<SettingsView> {
     if (items.isEmpty) return _Note('No setting matches ${st.query.trim()}');
     return ListView.builder(
       key: const ValueKey('search results'),
+      controller: _pageScroll,
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: items.length,
       itemBuilder: (context, i) => switch (items[i]) {

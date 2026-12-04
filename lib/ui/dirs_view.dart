@@ -11,10 +11,11 @@ import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'page_step.dart';
 import 'path_cells.dart';
-import 'reveal.dart' show builtRowExtent;
+import 'reveal.dart' show builtRowExtent, revealIndex;
 import 'search_field_scope.dart';
 import 'text_width.dart';
 import 'theme.dart';
+import 'wheel_mode.dart';
 import 'widgets.dart';
 
 /// The Repos mode: the repositories the crawl finds, ordered by the hints (the open one, the start
@@ -46,10 +47,10 @@ class DirsViewState extends State<DirsView> {
   Timer? _auto;
   static const _far = 1 << 20;
   late final _keys = KeySequence({
-    '{': () => st.move(-3),
-    '}': () => st.move(3),
-    'gg': () => st.move(-_far),
-    'G': () => st.move(_far),
+    '{': () => _move(-3),
+    '}': () => _move(3),
+    'gg': () => _move(-_far),
+    'G': () => _move(_far),
     'gi': focusFilter, // go input: the filter field, as in the other modes
     'n': () => st.session.kind == BackendKind.nvim ? st.toggleNewNeovim() : null,
     'r': st.load,
@@ -59,8 +60,17 @@ class DirsViewState extends State<DirsView> {
 
   final _scroll = ScrollController();
 
+  /// On the cursor's row, so a move can bring it into view.
+  final _cursorRow = GlobalKey(debugLabel: 'repos cursor row');
+
+  /// Every cursor move (keys, the wheel mode's steps): the cursor and its row kept in view.
+  void _move(int delta) {
+    st.move(delta);
+    revealIndex(_scroll, _cursorRow, st.cursor);
+  }
+
   /// Page Up / Page Down (TASK-254): the list a page less one row, the cursor as many rows.
-  void _page(int dir) => st.move(dir * pageList(_scroll, dir, builtRowExtent(_scroll) ?? 32));
+  void _page(int dir) => _move(dir * pageList(_scroll, dir, builtRowExtent(_scroll) ?? 32));
 
   void _toRail() => widget.onRail?.call();
 
@@ -196,8 +206,8 @@ class DirsViewState extends State<DirsView> {
     if (st.startShown) return _startKey(e);
     if (_filterFocus.hasFocus) return _filterKey(k);
     final action = switch (k) {
-      LogicalKeyboardKey.keyD when hw.isControlPressed => () => st.move(10),
-      LogicalKeyboardKey.keyU when hw.isControlPressed => () => st.move(-10),
+      LogicalKeyboardKey.keyD when hw.isControlPressed => () => _move(10),
+      LogicalKeyboardKey.keyU when hw.isControlPressed => () => _move(-10),
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
       _ when pageKey(e) != null => () => _page(pageKey(e)!),
       LogicalKeyboardKey.enter => _pickCursor,
@@ -214,7 +224,7 @@ class DirsViewState extends State<DirsView> {
     // The arrows, hjkl and wasd are one set of keys (see nav_keys.dart); a pending `g` owns the next key.
     final nav = _keys.pending || hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : navKey(e);
     if (nav != null) {
-      if (nav.vertical) st.move(nav.delta);
+      if (nav.vertical) _move(nav.delta);
       if (nav.dir == NavDir.left) _toRail();
       return KeyEventResult.handled;
     }
@@ -289,13 +299,21 @@ class DirsViewState extends State<DirsView> {
     if (st.error != null) return ErrorPane(st.error!, onRetry: st.load);
     if (st.entries.isEmpty) return Empty(st.loading || st.browser.scanning ? 'Looking for repositories…' : 'No repositories found.');
     if (st.shown.isEmpty) return const Empty('No directory matches.');
-    return _RepoList(
-      controller: _scroll,
-      entries: st.shownEntries,
-      cursor: st.cursor,
-      active: st.active,
-      onTap: _tap,
-      onMenu: _menu,
+    // A middle click on the list (TASK-240): the wheel steps the cursor a row a notch, as in Tasks
+    // and Add and Ignore; Shift + the wheel steps Settings' wheel step.
+    return WheelMode(
+      onStep: _move,
+      step: st.session.wheelStep,
+      builder: (context, steps) => _RepoList(
+        controller: _scroll,
+        scrolls: !steps,
+        cursorRow: _cursorRow,
+        entries: st.shownEntries,
+        cursor: st.cursor,
+        active: st.active,
+        onTap: _tap,
+        onMenu: _menu,
+      ),
     );
   }
 }
@@ -554,6 +572,8 @@ class _DrivesState extends State<_Drives> {
 class _RepoList extends StatelessWidget {
   const _RepoList({
     required this.controller,
+    required this.scrolls,
+    required this.cursorRow,
     required this.entries,
     required this.cursor,
     required this.active,
@@ -562,6 +582,12 @@ class _RepoList extends StatelessWidget {
   });
 
   final ScrollController controller;
+
+  /// False while the wheel steps the cursor ([WheelMode]): the list does not scroll on its own.
+  final bool scrolls;
+
+  /// On the cursor's row.
+  final GlobalKey cursorRow;
   final List<RepoEntry> entries;
   final int cursor;
   final String? active;
@@ -575,8 +601,10 @@ class _RepoList extends StatelessWidget {
     final a = active?.toLowerCase();
     return ListView.builder(
       controller: controller,
+      physics: scrolls ? null : const NeverScrollableScrollPhysics(),
       itemCount: entries.length,
       itemBuilder: (context, i) => DirRow(
+        key: i == cursor ? cursorRow : null,
         entry: entries[i],
         selected: i == cursor,
         active: entries[i].path.toLowerCase() == a,

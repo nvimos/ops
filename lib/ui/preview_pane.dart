@@ -30,6 +30,9 @@ class PreviewPane extends StatelessWidget {
   /// The scroll position the keyboard scrolls while the pane has the focus (Add and Ignore).
   final ScrollController? scrollController;
 
+  /// The height of one raw text line (`T.code`): what a page key leaves of the last page.
+  static final double lineHeight = T.code.fontSize! * T.code.height!;
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -598,7 +598,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     }
     final page = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : pageKey(e);
     if (page != null) {
-      pagePane(_previewScroll, page, 18);
+      pagePane(_previewScroll, page, PreviewPane.lineHeight);
       return KeyEventResult.handled;
     }
     final nav = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : navKey(e);
