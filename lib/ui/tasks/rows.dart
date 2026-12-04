@@ -5,6 +5,7 @@ import '../../tasks/browser.dart';
 import '../../tasks/inbox.dart';
 import '../../tasks/markdown.dart';
 import '../../tasks/model.dart';
+import '../../tasks/sorter.dart';
 import '../../tasks/workspace.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -83,6 +84,164 @@ Widget rowContent(Object data, Workspace ws) => switch (data) {
   Requirement r => SpecRow(r, ws),
   String name => MilestoneRow(name, ws),
   _ => const SizedBox(),
+};
+
+/// One column of a list: its label, the sort a click on it picks, and the room its cells take
+/// in the rows ([width] null: the column that takes the rest).
+class ColumnLabel {
+  const ColumnLabel(this.label, {this.mode, this.width, this.indent = 0, this.right = false, this.tip});
+
+  final String label;
+  final SortMode<dynamic>? mode;
+  final double? width;
+
+  /// The gap the rows leave before the cell's text (a `_Trailing`'s left padding).
+  final double indent;
+  final bool right;
+
+  /// The column's full name, for a short label (`Pri`).
+  final String? tip;
+}
+
+/// The labels above a list, each over the cells it names; no dividers, the rows stay as they are.
+/// A click on a label sorts by its column, a second click turns the order round.
+class ListColumns extends StatelessWidget {
+  const ListColumns({super.key, required this.sorter, required this.columns});
+
+  static const height = 22.0;
+
+  final Sorter<dynamic> sorter;
+
+  /// The labels for the width the rows get (rows drop columns when narrow; so do the labels).
+  final List<ColumnLabel> Function(double width) columns;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    height: height,
+    padding: const EdgeInsets.symmetric(horizontal: 14),
+    child: LayoutBuilder(
+      builder: (context, box) => ListenableBuilder(
+        listenable: sorter,
+        builder: (context, _) => Row(children: [for (final c in columns(box.maxWidth)) _cell(c)]),
+      ),
+    ),
+  );
+
+  Widget _cell(ColumnLabel c) {
+    final label = Padding(
+      padding: EdgeInsets.only(left: c.indent),
+      child: Align(
+        alignment: c.right ? Alignment.centerRight : Alignment.centerLeft,
+        child: c.label.isEmpty || c.mode == null
+            ? Text(c.label, style: T.tiny, maxLines: 1, softWrap: false, overflow: TextOverflow.visible)
+            : _SortLabel(c, sorter),
+      ),
+    );
+    return c.width == null ? Expanded(child: label) : SizedBox(width: c.width, child: label);
+  }
+}
+
+class _SortLabel extends StatelessWidget {
+  const _SortLabel(this.c, this.sorter);
+
+  final ColumnLabel c;
+  final Sorter<dynamic> sorter;
+
+  @override
+  Widget build(BuildContext context) {
+    final on = identical(sorter.mode, c.mode);
+    final name = (c.tip ?? c.label).toLowerCase();
+    final tip = on
+        ? 'Sorted by $name, ${sorter.descending ? 'descending' : 'ascending'}; click to reverse'
+        : 'Sort by $name';
+    // Narrow columns (an icon's width) let the label run past their edge instead of failing layout.
+    return OverflowBox(
+      maxWidth: double.infinity,
+      alignment: c.right ? Alignment.centerRight : Alignment.centerLeft,
+      child: Semantics(
+        container: true,
+        child: Tooltip(
+          message: tip,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => sorter.sortBy(c.mode!),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(c.label, style: on ? T.tiny.copyWith(color: C.text, fontWeight: FontWeight.w600) : T.tiny),
+                  if (on) Icon(sorter.descending ? Icons.arrow_downward : Icons.arrow_upward, size: 11, color: C.text),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The column labels of a view, matching the cells its rows lay out (see each row below).
+Widget listColumns(TaskBrowser b) => switch (b.view) {
+  TView.tasks => ListColumns(
+    sorter: b.taskSort,
+    columns: (w) => [
+      ColumnLabel('Pri', mode: b.taskCols.priority, width: 24, tip: 'Priority'),
+      ColumnLabel('ID', mode: b.taskCols.id, width: 62),
+      ColumnLabel('St', mode: b.taskCols.status, width: 24, tip: 'Status'),
+      ColumnLabel('Title', mode: b.taskCols.title),
+      if (w > 420) ColumnLabel('Checks', mode: b.taskCols.checks, width: _Checks.width, indent: _Checks.gap),
+    ],
+  ),
+  TView.changes => ListColumns(
+    sorter: b.changeSort,
+    columns: (w) => [
+      ColumnLabel('St', mode: b.changeCols.stage, width: 24, tip: 'Stage'),
+      ColumnLabel('Title', mode: b.changeCols.title),
+      if (w > ChangeRow.wideAt) ...[
+        ColumnLabel('Task', mode: b.changeCols.task, width: ChangeRow.taskWidth, indent: 8),
+        ColumnLabel('Archived', mode: b.changeCols.archived, width: ChangeRow.dateWidth, indent: 8),
+        ColumnLabel('Checks', mode: b.changeCols.checks, width: _Checks.width, indent: _Checks.gap),
+      ],
+    ],
+  ),
+  TView.inbox => ListColumns(
+    sorter: b.inboxSort,
+    columns: (w) => [
+      const ColumnLabel('', width: 24),
+      ColumnLabel('ID', mode: b.inboxCols.id, width: 62),
+      ColumnLabel('Title', mode: b.inboxCols.title),
+      ColumnLabel('Reason', mode: b.inboxCols.why, width: 80, right: true),
+    ],
+  ),
+  TView.specs => ListColumns(
+    sorter: b.specSort,
+    columns: (w) => [
+      const ColumnLabel('', width: 25),
+      ColumnLabel('Requirement', mode: b.specCols.name),
+      ColumnLabel('Scenarios', mode: b.specCols.scenarios, width: SpecRow.countWidth, right: true),
+      ColumnLabel('Changes', mode: b.specCols.changes, width: SpecRow.countWidth, right: true),
+    ],
+  ),
+  TView.legacy => ListColumns(
+    sorter: b.legacySort,
+    columns: (w) => [
+      ColumnLabel('Done', mode: b.legacyCols.done, width: 25),
+      ColumnLabel('Text', mode: b.legacyCols.text),
+      if (w > LegacyRow.wideAt) ColumnLabel('Section', mode: b.legacyCols.section, width: _Section.width, right: true),
+    ],
+  ),
+  TView.milestones => ListColumns(
+    sorter: b.milestoneSort,
+    columns: (w) => [
+      const ColumnLabel('', width: 25),
+      ColumnLabel('Milestone', mode: b.milestoneCols.name),
+      ColumnLabel('Date', mode: b.milestoneCols.due, width: MilestoneRow.dateWidth, right: true),
+      ColumnLabel('Changes', mode: b.milestoneCols.changes, width: MilestoneRow.countWidth, right: true),
+      ColumnLabel('Done', mode: b.milestoneCols.done, width: MilestoneRow.doneWidth, right: true),
+    ],
+  ),
 };
 
 class GroupHeader extends StatelessWidget {
@@ -177,6 +336,9 @@ class _Checks extends StatelessWidget {
 
   static const double bar = 30, count = 38, gap = 10;
 
+  /// The whole cell, the gap included (the column label takes the same).
+  static const double width = gap + bar + 6 + count;
+
   final List<Check> checks;
 
   @override
@@ -195,21 +357,25 @@ class ChangeRow extends StatelessWidget {
   final Change c;
   final Workspace ws;
 
+  /// From this width the task, date and checks show; each in a cell of its own width, so they line
+  /// up under their column labels.
+  static const double wideAt = 560, taskWidth = 72, dateWidth = 78;
+
   @override
   Widget build(BuildContext context) {
     final t = ws.taskFor(c);
     final date = c.archiveDate;
     return LayoutBuilder(
       builder: (context, box) {
-        final wide = box.maxWidth > 560;
+        final wide = box.maxWidth > wideAt;
         return Row(
           children: [
             StatusIcon(c.stage),
             const SizedBox(width: 10),
             Expanded(child: RichLine(c.title, maxLines: 1)),
             if (c.deltas.isNotEmpty) ...[const SizedBox(width: 8), Pill('${c.deltas.length} req', color: C.purple)],
-            if (wide && t != null) _Trailing(t.id, code: true),
-            if (wide && date != null) _Trailing(fmtDate(date)),
+            if (wide) SizedBox(width: taskWidth, child: t == null ? null : _Trailing(t.id, code: true)),
+            if (wide) SizedBox(width: dateWidth, child: date == null ? null : _Trailing(fmtDate(date))),
             if (wide) _Checks(c.allChecks),
           ],
         );
@@ -265,6 +431,9 @@ class SpecRow extends StatelessWidget {
   final Requirement r;
   final Workspace ws;
 
+  /// The scenario and change counts each take a cell this wide, right-aligned under their labels.
+  static const double countWidth = 90;
+
   @override
   Widget build(BuildContext context) {
     final n = ws.changesTouching(r.name).length;
@@ -274,11 +443,14 @@ class SpecRow extends StatelessWidget {
         const Icon(Icons.rule, size: 15, color: C.muted),
         const SizedBox(width: 10),
         Expanded(child: RichLine(r.name, maxLines: 1)),
-        if (s > 0) _Trailing('$s scenario${s == 1 ? '' : 's'}'),
-        if (n > 0) _Trailing('$n change${n == 1 ? '' : 's'}'),
+        _count(s > 0 ? '$s scenario${s == 1 ? '' : 's'}' : null),
+        _count(n > 0 ? '$n change${n == 1 ? '' : 's'}' : null),
       ],
     );
   }
+
+  Widget _count(String? text) =>
+      SizedBox(width: countWidth, child: text == null ? null : Align(alignment: Alignment.centerRight, child: _Trailing(text)));
 }
 
 class LegacyRow extends StatelessWidget {
@@ -286,6 +458,9 @@ class LegacyRow extends StatelessWidget {
 
   final LegacyItem l;
   final String? promoted;
+
+  /// From this width the section shows.
+  static const double wideAt = 560;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -300,7 +475,7 @@ class LegacyRow extends StatelessWidget {
         Expanded(child: RichLine(l.text, maxLines: 1, style: T.body.copyWith(color: l.done ? C.muted : C.text))),
         if (l.untested) ...[const SizedBox(width: 8), const Pill('untested', color: C.yellow)],
         if (promoted != null) _Promoted(promoted!),
-        if (box.maxWidth > 560) _Section(l.section),
+        if (box.maxWidth > wideAt) _Section(l.section),
       ],
     ),
   );
@@ -323,11 +498,14 @@ class _Section extends StatelessWidget {
 
   final String text;
 
+  /// The cell with its gap.
+  static const double width = 170;
+
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 10),
     child: SizedBox(
-      width: 160,
+      width: width - 10,
       child: Text(text, style: T.tiny, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
     ),
   );
@@ -339,6 +517,12 @@ class MilestoneRow extends StatelessWidget {
   final String name;
   final Workspace ws;
 
+  /// The date, the count and the progress each in a cell of a fixed width, under their labels.
+  static const double dateWidth = 80, countWidth = 130, doneWidth = 10 + 50 + 6 + doneCount;
+
+  /// The "done/total" text of the progress, fixed so the bars line up.
+  static const double doneCount = 38;
+
   @override
   Widget build(BuildContext context) {
     final list = milestoneChanges(ws, name);
@@ -349,11 +533,13 @@ class MilestoneRow extends StatelessWidget {
         Icon(open ? Icons.outlined_flag : Icons.flag, size: 15, color: open ? C.yellow : C.accent),
         const SizedBox(width: 10),
         Expanded(child: Text(name, style: T.body)),
-        if (date != null) ...[Text(fmtDate(date), style: T.tiny), const SizedBox(width: 12)],
-        Text('${list.length} changes', style: T.tiny),
-        const SizedBox(width: 10),
-        Progress(list.where((c) => c.stage == 'Completed').length, list.length, width: 50),
+        _cell(dateWidth, date == null ? null : Text(fmtDate(date), style: T.tiny)),
+        _cell(countWidth, Text('${list.length} changes', style: T.tiny, overflow: TextOverflow.ellipsis)),
+        _cell(doneWidth, Progress(list.where((c) => c.stage == 'Completed').length, list.length, width: 50, countWidth: doneCount)),
       ],
     );
   }
+
+  static Widget _cell(double width, Widget? child) =>
+      SizedBox(width: width, child: child == null ? null : Align(alignment: Alignment.centerRight, child: child));
 }

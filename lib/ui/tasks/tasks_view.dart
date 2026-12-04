@@ -665,6 +665,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
         onQuery: browser.setQuery,
         action: _viewAction(),
       ),
+      listColumns(browser),
       Expanded(
         child: Listener(
           onPointerDown: (_) => _clicked(TasksPane.list),

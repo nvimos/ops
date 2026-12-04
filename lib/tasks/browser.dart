@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
 import 'inbox.dart';
+import 'markdown.dart' show Check;
 import 'milestones.dart';
 import 'model.dart';
 import 'sorter.dart';
@@ -340,7 +341,7 @@ class TaskBrowser extends ChangeNotifier {
 
   /// How the tasks, and the changes, are ordered inside each group (the buttons in the header).
   late final taskSort = _sorter<Task>([
-    SortMode('By name', 'name', Icons.sort_by_alpha, (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())),
+    taskCols.title,
     SortMode('By modification time', 'modified', Icons.update, (a, b) => a.mtime.compareTo(b.mtime)),
     SortMode('By creation time', 'created', Icons.event, (a, b) => _byHint ? a.createdHint.compareTo(b.createdHint) : a.created.compareTo(b.created),
         warning: () => creationSuspicious
@@ -348,14 +349,112 @@ class TaskBrowser extends ChangeNotifier {
                   'created. Ordering by the creation date found inside each task instead.'
             : null),
     SortMode('By length of the title', 'length', Icons.straighten, (a, b) => a.title.length.compareTo(b.title.length)),
+    taskCols.priority,
+    taskCols.id,
+    taskCols.status,
+    taskCols.checks,
   ], start: 1);
 
   late final changeSort = _sorter<Change>([
     SortMode('By id', 'id', Icons.tag, (a, b) => a.id.compareTo(b.id)),
-    SortMode('By name', 'name', Icons.sort_by_alpha, (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase())),
+    changeCols.title,
     SortMode('By modification time', 'modified', Icons.update, (a, b) => a.mtime.compareTo(b.mtime)),
     SortMode('By length of the title', 'length', Icons.straighten, (a, b) => a.title.length.compareTo(b.title.length)),
+    changeCols.stage,
+    changeCols.task,
+    changeCols.archived,
+    changeCols.checks,
   ], start: 2);
+
+  // The columns of each view (the labels above the list): each label sorts by its mode, inside
+  // the groups. Views that had no sorting start as listed.
+
+  static int _byText(String a, String b) => a.toLowerCase().compareTo(b.toLowerCase());
+
+  /// Done checks as a share of all, so an empty list (0) sorts before a started one.
+  static double _share(List<Check> c) => c.isEmpty ? -1 : c.where((x) => x.done).length / c.length;
+
+  static const _priorities = ['urgent', 'high', 'medium', 'low', ''];
+
+  late final taskCols = (
+    priority: SortMode<Task>('By priority', 'priority', Icons.flag_outlined,
+        (a, b) => _rank(_priorities, a.priority.toLowerCase()).compareTo(_rank(_priorities, b.priority.toLowerCase())),
+        cycles: false),
+    id: SortMode<Task>('By number', 'number', Icons.tag, (a, b) => a.number.compareTo(b.number), cycles: false),
+    status: SortMode<Task>('By status', 'status', Icons.radio_button_checked,
+        (a, b) => _rank(ws.statuses, a.status).compareTo(_rank(ws.statuses, b.status)), cycles: false),
+    title: SortMode<Task>('By name', 'name', Icons.sort_by_alpha, (a, b) => _byText(a.title, b.title)),
+    checks: SortMode<Task>('By checks done', 'checks', Icons.checklist,
+        (a, b) => _share([...a.acceptance, ...a.verify]).compareTo(_share([...b.acceptance, ...b.verify])), cycles: false),
+  );
+
+  /// Where [v] stands in [order]; unknown values last.
+  static int _rank(List<String> order, String v) {
+    final i = order.indexOf(v);
+    return i < 0 ? order.length : i;
+  }
+
+  static const _stages = ['Active', 'Draft', 'Completed'];
+
+  late final changeCols = (
+    stage: SortMode<Change>('By stage', 'stage', Icons.radio_button_checked,
+        (a, b) => _rank(_stages, a.stage).compareTo(_rank(_stages, b.stage)), cycles: false),
+    title: SortMode<Change>('By name', 'name', Icons.sort_by_alpha, (a, b) => _byText(a.title, b.title)),
+    task: SortMode<Change>('By task', 'task', Icons.task_alt,
+        (a, b) => (ws.taskFor(a)?.number ?? 1 << 30).compareTo(ws.taskFor(b)?.number ?? 1 << 30), cycles: false),
+    archived: SortMode<Change>('By archive date', 'archived', Icons.event,
+        (a, b) => (a.archiveDate ?? DateTime(9999)).compareTo(b.archiveDate ?? DateTime(9999)), cycles: false),
+    checks: SortMode<Change>('By checks done', 'checks', Icons.checklist,
+        (a, b) => _share(a.allChecks).compareTo(_share(b.allChecks)), cycles: false),
+  );
+
+  late final inboxCols = (
+    id: SortMode<InboxItem>('By id', 'id', Icons.tag, (a, b) => (a.task?.number ?? 1 << 30).compareTo(b.task?.number ?? 1 << 30)),
+    title: SortMode<InboxItem>('By name', 'name', Icons.sort_by_alpha, (a, b) => _byText(_inboxTitle(a), _inboxTitle(b))),
+    why: SortMode<InboxItem>('By reason', 'reason', Icons.info_outline, (a, b) => _byText(a.why, b.why)),
+  );
+
+  static String _inboxTitle(InboxItem i) => i.task?.title ?? i.change?.title ?? i.legacy?.text ?? i.branch?.subject ?? '';
+
+  late final inboxSort = _sorter<InboxItem>([Sorter.asListed(), inboxCols.id, inboxCols.title, inboxCols.why]);
+
+  late final specCols = (
+    name: SortMode<Requirement>('By name', 'name', Icons.sort_by_alpha, (a, b) => _byText(a.name, b.name)),
+    scenarios: SortMode<Requirement>('By scenarios', 'scenarios', Icons.rule,
+        (a, b) => a.scenarios.length.compareTo(b.scenarios.length)),
+    changes: SortMode<Requirement>('By changes', 'changes', Icons.description_outlined,
+        (a, b) => ws.changesTouching(a.name).length.compareTo(ws.changesTouching(b.name).length)),
+  );
+
+  late final specSort = _sorter<Requirement>([Sorter.asListed(), specCols.name, specCols.scenarios, specCols.changes]);
+
+  late final legacyCols = (
+    done: SortMode<LegacyItem>('By done', 'done', Icons.check_box_outlined, (a, b) => (a.done ? 1 : 0).compareTo(b.done ? 1 : 0)),
+    text: SortMode<LegacyItem>('By text', 'text', Icons.sort_by_alpha, (a, b) => _byText(a.text, b.text)),
+    section: SortMode<LegacyItem>('By section', 'section', Icons.segment, (a, b) => _byText(a.section, b.section)),
+  );
+
+  late final legacySort = _sorter<LegacyItem>([Sorter.asListed(), legacyCols.done, legacyCols.text, legacyCols.section]);
+
+  late final milestoneCols = (
+    name: SortMode<String>('By name', 'name', Icons.sort_by_alpha, _byText),
+    due: SortMode<String>('By date', 'date', Icons.event,
+        (a, b) => (_milestoneDate(a) ?? DateTime(9999)).compareTo(_milestoneDate(b) ?? DateTime(9999))),
+    changes: SortMode<String>('By number of changes', 'changes', Icons.description_outlined,
+        (a, b) => ws.changesOf(a).length.compareTo(ws.changesOf(b).length)),
+    done: SortMode<String>('By share completed', 'done', Icons.checklist,
+        (a, b) => _completed(a).compareTo(_completed(b))),
+  );
+
+  DateTime? _milestoneDate(String name) => ws.milestones.where((m) => m.name == name).firstOrNull?.date;
+
+  double _completed(String name) {
+    final list = ws.changesOf(name);
+    return list.isEmpty ? -1 : list.where((c) => c.stage == 'Completed').length / list.length;
+  }
+
+  late final milestoneSort =
+      _sorter<String>([Sorter.asListed(), milestoneCols.name, milestoneCols.due, milestoneCols.changes, milestoneCols.done]);
 
   bool _byHint = false;
 
@@ -483,8 +582,8 @@ class TaskBrowser extends ChangeNotifier {
           : (i.legacy != null ? LegacyKey(i.legacy!.file, i.legacy!.line) : i.branch?.name ?? ''));
 
   List<ListRow> _inboxRows() {
-    final items = inbox(ws, lastSeen())
-        .where((i) => _matches('${i.task?.title ?? ''} ${i.change?.title ?? ''} ${i.legacy?.text ?? ''} ${i.why}'));
+    final items = inboxSort.sorted(inbox(ws, lastSeen())
+        .where((i) => _matches('${i.task?.title ?? ''} ${i.change?.title ?? ''} ${i.legacy?.text ?? ''} ${i.why}')));
     return grouped([sinceSection, ...attentionSections], groupBy_(items, (i) => [i.section]), _inboxKey);
   }
 
@@ -503,7 +602,7 @@ class TaskBrowser extends ChangeNotifier {
   }
 
   List<ListRow> _legacyRows() {
-    final items = ws.legacy.where((l) => _matches('${l.file} ${l.section} ${l.text} ${l.notes.join(' ')}')).toList();
+    final items = legacySort.sorted(ws.legacy.where((l) => _matches('${l.file} ${l.section} ${l.text} ${l.notes.join(' ')}')));
     final groups = groupBy_(items, (l) => [l.group]);
     // Years first, newest on top; then the other notes files by name.
     bool year(String g) => RegExp(r'^\d{4}$').hasMatch(g);
@@ -518,7 +617,7 @@ class TaskBrowser extends ChangeNotifier {
     final title = ws.milestonesFromFile ? 'Milestones' : 'By month of archiving';
     return grouped(
       ['Planned', title],
-      {'Planned': planned.where(_matches).toList(), title: dated.where(_matches).toList()},
+      {'Planned': milestoneSort.sorted(planned.where(_matches)), title: milestoneSort.sorted(dated.where(_matches))},
       (n) => MilestoneKey(n),
     );
   }
@@ -527,7 +626,7 @@ class TaskBrowser extends ChangeNotifier {
     for (final sp in ws.specs)
       ...grouped(
         [sp.capability],
-        {sp.capability: sp.requirements.where((r) => _matches('${sp.capability} ${r.name} ${r.text}')).toList()},
+        {sp.capability: specSort.sorted(sp.requirements.where((r) => _matches('${sp.capability} ${r.name} ${r.text}')))},
         (r) => SpecKey(sp.capability, r.name),
       ),
   ];

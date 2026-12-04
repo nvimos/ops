@@ -1623,6 +1623,18 @@ keyboard J/K/Enter/Esc/C and /.
   - tasks cycle name, modified, created, length; Changes cycle id, name, modified, length
   - the default is modification time, newest first (descending)
   - the order holds inside each group, whatever the grouping; equal keys keep their order
+- Column labels (`ListColumns`, `listColumns` in `ui/tasks/rows.dart`; TASK-265): a thin row of labels
+  between the header and the list, each over the cells it names; no dividers, the rows look as before
+  - Tasks: Pri, ID, St, Title, Checks; Changes: St, Title, Task, Archived, Checks; Inbox: ID, Title,
+    Reason; Specs: Requirement, Scenarios, Changes; Legacy: Done, Text, Section; Milestones:
+    Milestone, Date, Changes, Done
+  - a click on a label sorts by that column, ascending first; a click on the same label reverses;
+    the sorted label is bold with its arrow; a short label's tooltip names the column
+  - the columns a narrow row drops lose their label too; cells that had no fixed width (the task and
+    date of a change, the counts of a spec, a milestone's date, count and progress) have one now
+  - the label's sort is the list's sorter: the sort buttons show it (its word), and their cycle
+    passes the column-only modes by
+  - Inbox, Specs, Legacy and Milestones had no sorting: they start "as listed" (the order they had)
   - creation time reads `created_date`; when over 80% of the tasks (from 5 tasks up) share one value it is
     not trusted: the order uses a date found inside the task instead (a label `created:YYYY-MM-DD`, else
     `created_at` or `created` in the header; how it is recorded is not settled), and the tooltip says the
