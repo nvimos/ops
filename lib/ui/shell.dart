@@ -14,6 +14,7 @@ import '../tasks/workspace.dart';
 import '../timing/ui_timing.dart';
 import 'add_ignore_view.dart';
 import 'changes_view.dart';
+import 'commit_draft_dialog.dart';
 import 'connect.dart';
 import 'dirs_view.dart';
 import 'error_view.dart';
@@ -347,6 +348,19 @@ class _ShellState extends State<Shell> {
     _ => _focus.requestFocus(),
   };
 
+  bool _commitDialogOpen = false;
+
+  /// Ctrl+Shift+C: the commit message as a dialog over whatever mode is shown.
+  Future<void> _openCommitDialog() async {
+    if (_commitDialogOpen) return;
+    _commitDialogOpen = true;
+    try {
+      await showCommitDraftDialog(context, SessionScope.read(context));
+    } finally {
+      _commitDialogOpen = false;
+    }
+  }
+
   /// Shift+C: the Changes mode, with the branch switcher focused and its list open.
   void _openBranchSwitcher() {
     _setMode(Mode.changes);
@@ -395,6 +409,8 @@ class _ShellState extends State<Shell> {
       // App-wide, also while typing.
       final k when hw.isAltPressed && !hw.isControlPressed => _altKey(k),
       LogicalKeyboardKey.keyB when hw.isControlPressed && !hw.isAltPressed => _run(_toggleRail),
+      LogicalKeyboardKey.keyC when hw.isControlPressed && hw.isShiftPressed && !hw.isAltPressed && !hw.isMetaPressed =>
+        _run(_openCommitDialog),
       LogicalKeyboardKey.keyD when hw.isControlPressed && _inPr && !_typing() => _run(() => _pr!.moveCursor(10)),
       LogicalKeyboardKey.keyU when hw.isControlPressed && _inPr && !_typing() => _run(() => _pr!.moveCursor(-10)),
       LogicalKeyboardKey.tab when _inPicker && !hw.isControlPressed && !hw.isAltPressed => _run(_prTab),

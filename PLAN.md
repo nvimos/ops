@@ -141,6 +141,10 @@ Global
 | `M-1` … `M-9`      | mode by its place on the rail; the keyboard goes into   |
 |                    | the mode, as `M-]` does                                 |
 | `Ctrl+B`           | expand / collapse the sidebar                           |
+| `Ctrl+Shift+C`     | the commit message as a dialog over any mode (same text |
+|                    | as the Changes field): Accept commits what is staged,   |
+|                    | Hide / X / Esc / click outside keep the text, Cancel    |
+|                    | clears it; resizable text area, about 90 x 6, size kept |
 | `<` / `>` (rail)   | collapse / expand the sidebar, while the rail has the   |
 |                    | keyboard                                                |
 | `Ctrl+K`           | command palette: every action and record (Tasks)        |
