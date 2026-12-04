@@ -8,6 +8,7 @@ import '../backend/models.dart';
 import '../timing/ui_timing.dart';
 import 'list_pair.dart';
 import 'action_queue.dart';
+import 'diff_cache.dart';
 import 'page_stepper.dart';
 import 'prefs.dart' show RemotePick;
 import 'session.dart';
@@ -23,9 +24,10 @@ enum ChangesPane { branch, conflicts, staged, unstaged, diff }
 class ChangesState extends ChangeNotifier {
   ChangesState(this.session) {
     _gate = ShownGate(session.shownMode, const {'changes'}, _reconcileNow);
-    store.addListener(notifyListeners);
+    store.addListener(_onStore);
     store.refreshed.addListener(_onRefreshed);
     session.historyChanged.addListener(_onRefs);
+    session.gitChanged.addListener(_onHint);
     session.diffPrefs.addListener(notifyListeners);
     refresh();
   }
@@ -39,8 +41,43 @@ class ChangesState extends ChangeNotifier {
   Status? get status => store.status;
   String? selected;
   bool selectedStaged = false;
-  DiffFile? diff;
+
+  /// The selected file's diff; null until it is loaded.
+  DiffFile? get diff => _diffOf == (selected, selectedStaged) ? _diff : null;
+
+  /// What the diff pane shows: the selected file's diff, or while that loads the one before it
+  /// ([diffPending]), dimmed, so a step never blanks the pane.
+  DiffFile? get shownDiff => _diff;
+
+  /// The pane shows the previous file's diff while the selected one loads.
+  bool get diffPending => _diff != null && _diffOf != (selected, selectedStaged);
+
+  DiffFile? _diff;
+  (String?, bool)? _diffOf;
+
+  void _setDiff(DiffFile? d, String? path, bool staged) {
+    _diff = d;
+    _diffOf = (path, staged);
+  }
+
   String? error; // the last refresh's error (full text); the view shows it in place of the diff
+
+  /// The selected file of each list, STAGED (0) and CHANGES (1); null in the list the selection is
+  /// not in. A cursor step inside a list notifies these and [preview], not the whole state: only the
+  /// two rows whose highlight changes and the diff pane rebuild (TASK-264).
+  final selectedIn = [ValueNotifier<String?>(null), ValueNotifier<String?>(null)];
+
+  /// The diff pane's notice: a step, or a diff that came in.
+  Listenable get preview => _preview;
+  final _preview = _Notice();
+
+  /// The active pane as the view last drew it: a step that changes the pane notifies the whole state.
+  ChangesPane? _paneShown;
+
+  void _publishSelection() {
+    selectedIn[0].value = selectedStaged ? selected : null;
+    selectedIn[1].value = selectedStaged ? null : selected;
+  }
 
   /// An action is waiting or running.
   bool get busy => actions.busy;
@@ -75,7 +112,16 @@ class ChangesState extends ChangeNotifier {
 
   @override
   void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+    if (_disposed) return;
+    _paneShown = _pane;
+    _publishSelection();
+    super.notifyListeners();
+  }
+
+  /// The store changed; while an action is pending the diffs it touches are not known: all go.
+  void _onStore() {
+    if (store.pending > 0) _cache.clear();
+    notifyListeners();
   }
 
   /// The local branches, for the branch switcher.
@@ -173,6 +219,7 @@ class ChangesState extends ChangeNotifier {
   /// Reload the status (the store's) and follow it.
   Future<void> refresh() => UiTiming.instance.time('changes.refresh', () async {
     _remotesStale = true;
+    _cache.clear();
     await store.refresh();
     await _reconciling;
   });
@@ -188,6 +235,7 @@ class ChangesState extends ChangeNotifier {
   void _reconcileNow() {
     if (_disposed) return;
     _reconciling = _reconcile();
+    unawaited(_reconciling.then((_) => _fill()));
     // The remotes and tracks change with refs, not with files: a status refresh for a file write
     // reads them only when a ref hint came since, or the repository is another one.
     if (_remotesStale || _remotesRoot != session.repo?.root) unawaited(loadRemotes());
@@ -195,6 +243,116 @@ class ChangesState extends ChangeNotifier {
 
   /// A ref moved (a commit, a fetch, a switch): the next status refresh reads the remotes again.
   void _onRefs() => _remotesStale = true;
+
+  // The diff cache (TASK-264) ----------------------------------------------------------------------
+
+  final _cache = DiffCache();
+  int _cacheEpoch = -1;
+
+  /// The cache, emptied first when the backend is another one than it was filled from.
+  DiffCache get _diffs {
+    if (_cacheEpoch != session.epoch) {
+      _cacheEpoch = session.epoch;
+      _cache
+        ..clear()
+        ..batches = true;
+    }
+    return _cache;
+  }
+
+  /// A git hint: an edit in the work tree drops those files' diffs; the index or a ref moving, or a
+  /// hint that names no files (Neovim's), drops them all.
+  void _onHint() {
+    final h = session.gitHint;
+    final paths = h['paths'];
+    final refs = h['refs'];
+    final narrow = paths is List && paths.isNotEmpty && h['index'] != true && (refs == null || refs == false);
+    narrow ? _cache.drop(paths.map(str)) : _cache.clear();
+  }
+
+  /// Whether a step to [path] on the side [staged] would draw at once, from the cache.
+  @visibleForTesting
+  bool debugCached(String path, {required bool staged}) => _diffs.get(path, staged) != null;
+
+  /// Whether the status calls [path] untracked on the side [staged]; null when it is not listed.
+  bool? _untracked(String path, bool staged) {
+    if (staged) return false;
+    for (final f in unstaged) {
+      if (f.path == path) return f.untracked;
+    }
+    return isConflicted(path) ? false : null;
+  }
+
+  bool _filling = false, _fillAgain = false;
+
+  /// Reads each side's batch (one `git diff` for all its tracked files) when the cache has none for
+  /// what is on disk now. One at a time; a call while one runs makes it go round once more.
+  Future<void> _fill() async {
+    if (_filling) {
+      _fillAgain = true;
+      return;
+    }
+    _filling = true;
+    try {
+      do {
+        _fillAgain = false;
+        for (final side in [false, true]) {
+          final b = session.backend, c = _diffs;
+          if (b == null || _disposed || !c.batches) return;
+          if (c.filled(side)) continue;
+          final since = c.gen;
+          final tracked = side ? staged.isNotEmpty : unstaged.any((f) => !f.untracked);
+          if (!tracked) {
+            c.fill(side, const [], since: since);
+            continue;
+          }
+          final files = await UiTiming.instance.time('changes.diffAll', () => b.diffAll(staged: side));
+          if (files == null) {
+            c.batches = false;
+            return;
+          }
+          c.fill(side, files, since: since, skip: {for (final f in conflicted) f.path});
+        }
+      } while (_fillAgain && !_disposed);
+    } catch (_) {
+      // A failed batch only costs speed: the files load one by one.
+    } finally {
+      _filling = false;
+    }
+  }
+
+  /// How many files on each side of the cursor are loaded ahead of it.
+  static const prefetchReach = 3;
+
+  int _prefetchGen = 0, _lastIndex = -1;
+
+  /// Loads the files around the cursor that the cache lacks, nearest first and the way the cursor
+  /// went first, one at a time: what the next steps show is there before them. A step starts
+  /// it over from the new place; what was loaded is kept. Tracked files wait for their batch.
+  Future<void> _prefetch() async {
+    final gen = ++_prefetchGen;
+    await Future<void>.delayed(Duration.zero);
+    final order = _order, i = order.indexWhere((e) => e.$1 == selected && e.$2 == selectedStaged);
+    if (i < 0) return;
+    final dir = i < _lastIndex ? -1 : 1;
+    _lastIndex = i;
+    for (var k = 1; k <= prefetchReach; k++) {
+      for (final at in [i + dir * k, i - dir * k]) {
+        if (gen != _prefetchGen || _disposed) return;
+        if (at < 0 || at >= order.length) continue;
+        final (path, staged) = order[at];
+        final b = session.backend, c = _diffs, untracked = _untracked(path, staged);
+        if (b == null || c.get(path, staged) != null || isConflicted(path)) continue;
+        if (untracked != true && c.batches) continue;
+        final since = c.gen;
+        try {
+          c.put(path, staged, await b.diffFile(path, staged: staged, untracked: untracked), since: since);
+        } catch (_) {
+          return;
+        }
+      }
+    }
+  }
 
   bool _remotesStale = true;
   String? _remotesRoot;
@@ -239,9 +397,13 @@ class ChangesState extends ChangeNotifier {
       // file and the side without starting a new refresh.
       path = selected;
       requestedStaged = selectedStaged;
-      final fetched = path == null ? null : await b.diffFile(path, staged: requestedStaged);
+      final since = _diffs.gen;
+      final fetched = path == null
+          ? null
+          : await b.diffFile(path, staged: requestedStaged, untracked: _untracked(path, requestedStaged));
+      if (path != null) _diffs.put(path, requestedStaged, fetched, since: since);
       if (!_stillSelected(gen, path, requestedStaged)) return;
-      diff = fetched;
+      _setDiff(fetched, path, requestedStaged);
       error = null;
     } catch (e) {
       if (!_stillSelected(gen, path, requestedStaged)) return;
@@ -259,44 +421,72 @@ class ChangesState extends ChangeNotifier {
     return path == selected && requestedStaged == selectedStaged;
   }
 
+  /// Select a file: a diff the cache has shows at once; else the previous one stays, dimmed, until
+  /// this one is loaded. A step inside a list notifies [selectedIn] and [preview] only; one that
+  /// changes the side, the active pane, a CONFLICTS row or a folded folder notifies the whole state.
   void select(String path, {required bool staged}) {
+    final wide = staged != selectedStaged || _pane != _paneShown || isConflicted(path) || isConflicted(selected);
     if (path != selected || staged != selectedStaged) hunk = -1;
     selected = path;
     selectedStaged = staged;
-    collapsedDirs[staged ? 0 : 1].remove(dirOf(path));
-    diff = null;
-    notifyListeners();
-    _loadDiffSoon();
+    final unfolded = collapsedDirs[staged ? 0 : 1].remove(dirOf(path));    final resting = !_sinceSelect.isRunning || _sinceSelect.elapsed >= diffDelay;
+    _sinceSelect
+      ..reset()
+      ..start();
+    final hit = _diffs.get(path, staged);
+    if (hit != null) {
+      _diffTimer?.cancel();
+      _diffGen++; // a load still running for the file before is not shown
+      _setDiff(hit, path, staged);
+      if (store.error == null) error = null;
+      UiTiming.instance.record('changes.diff.hit', Duration.zero);
+    } else {
+      _loadDiffSoon(now: resting);
+    }
+    if (wide || unfolded) {
+      notifyListeners();
+    } else {
+      _publishSelection();
+      _preview.notify();
+    }
+    unawaited(_prefetch());
   }
 
-  /// How long the selection must rest before its diff is fetched: holding an arrow key walks
-  /// through many files, and only the one it stops on needs a request.
+  /// How long the selection must rest before a diff the cache lacks is fetched: holding an arrow
+  /// key walks through many files, and only the one it stops on needs a request. A step after a
+  /// rest loads at once.
   static const diffDelay = Duration(milliseconds: 120);
 
   Timer? _diffTimer;
   int _diffGen = 0;
+  final _sinceSelect = Stopwatch();
 
-  void _loadDiffSoon() {
+  void _loadDiffSoon({bool now = false}) {
     _diffTimer?.cancel();
-    _diffTimer = Timer(diffDelay, () => UiTiming.instance.time('changes.diff', _loadDiff));
+    if (now) {
+      unawaited(UiTiming.instance.time('changes.diff', _loadDiff));
+    } else {
+      _diffTimer = Timer(diffDelay, () => UiTiming.instance.time('changes.diff', _loadDiff));
+    }
   }
 
   /// Fetches the diff of the selected file only (not the status again); a result for a file that is
-  /// no longer selected is dropped.
+  /// no longer selected is kept in the cache but not shown.
   Future<void> _loadDiff() async {
     final b = session.backend, path = selected;
     if (b == null || path == null || _disposed) return;
-    final staged = selectedStaged, gen = ++_diffGen;
+    final staged = selectedStaged, gen = ++_diffGen, since = _diffs.gen;
     try {
-      final d = await b.diffFile(path, staged: staged);
+      final d = await b.diffFile(path, staged: staged, untracked: _untracked(path, staged));
+      _diffs.put(path, staged, d, since: since);
       if (gen != _diffGen || _disposed) return;
-      diff = d;
+      _setDiff(d, path, staged);
       error = null;
     } catch (e) {
       if (gen != _diffGen || _disposed) return;
       error = '$e';
     }
-    notifyListeners();
+    _preview.notify();
   }
 
   /// Files in list order: the conflicts, staged, then the rest, each with its side.
@@ -795,17 +985,25 @@ class ChangesState extends ChangeNotifier {
     _gen++;
     _diffGen++;
     _diffTimer?.cancel();
-    store.removeListener(notifyListeners);
+    _prefetchGen++;
+    store.removeListener(_onStore);
     store.refreshed.removeListener(_onRefreshed);
     session.historyChanged.removeListener(_onRefs);
+    session.gitChanged.removeListener(_onHint);
     _gate.dispose();
     session.diffPrefs.removeListener(notifyListeners);
     diffScroll.dispose();
-    for (final n in selectBottom) {
+    for (final n in [...selectBottom, ...selectedIn]) {
       n.dispose();
     }
+    _preview.dispose();
     super.dispose();
   }
+}
+
+/// A notice with no value: listeners read the state.
+class _Notice extends ChangeNotifier {
+  void notify() => notifyListeners();
 }
 
 /// How a remote branch is checked out: detached, or as a local branch tracking it ([name]: its

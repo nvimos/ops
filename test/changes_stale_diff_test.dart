@@ -18,7 +18,7 @@ class _DiffHold implements RepoBackend {
   final calls = <_DiffCall>[];
 
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) {
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) {
     final call = _DiffCall(path, staged);
     calls.add(call);
     return call.future;

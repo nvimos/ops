@@ -1411,9 +1411,20 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     - moving a file that is not selected leaves the selection where it is
 - when STAGED has nothing left (Unstage all, the last file unstaged, a commit) and had the most-room
   flag, the flag goes to CHANGES, which unfolds
-- selecting a file shows it at once, but its diff is fetched after the selection has rested 120 ms,
-  with one request (not status and branches again): holding an arrow key through many files asks for
-  only the last one's diff; a refresh that returns for a file or side no longer selected does not paint it
+- selecting a file shows its diff with the step, as text thrown on the screen (TASK-264)
+  - the diffs are kept in memory: each side's tracked files are read in one go (one `git diff`,
+    one `git diff --cached`) after a status change, and a step to one of them draws at once, with
+    no request and no wait
+  - an untracked file's diff is read from the file itself (no git), and the files around the
+    cursor are read ahead, three on each side, the way it moves first
+  - a file the memory lacks (a rename, an unmerged file, one not read ahead yet) is asked for on its
+    own: at once after a rest, else when the selection has rested 120 ms, so holding an arrow key
+    asks only for where it stops; until it comes, the previous diff stays, dimmed, and its
+    buttons do nothing
+  - what goes stale is forgotten: an edit in a file drops its diffs, the index or a ref moving, an
+    action, `r` or another repository drop them all
+  - a step inside a list redraws the two rows whose highlight changes and the diff, not the lists
+  - a refresh that returns for a file or side no longer selected does not paint it
 - the commit message field has two buttons at its right end
   - an X that clears it, shown while there is text
   - a button for a large window ("Edit the message in a larger window"): a modal, about 60 % of the

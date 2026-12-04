@@ -47,7 +47,7 @@ class ViewBackend implements RepoBackend {
   });
 
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) async => DiffFile(_file(path));
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) async => DiffFile(_file(path));
 
   @override
   Future<Set<String>> merged(String base) async => {'totals'};

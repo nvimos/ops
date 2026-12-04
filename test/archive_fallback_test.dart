@@ -348,7 +348,10 @@ class _Gate implements RepoBackend {
   @override
   Future<Status> status() => inner.status();
   @override
-  Future<DiffFile?> diffFile(String path, {required bool staged}) => inner.diffFile(path, staged: staged);
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) =>
+      inner.diffFile(path, staged: staged, untracked: untracked);
+  @override
+  Future<List<DiffFile>?> diffAll({required bool staged}) => inner.diffAll(staged: staged);
   @override
   Future<void> stage(String path) => inner.stage(path);
   @override
