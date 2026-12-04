@@ -58,6 +58,71 @@ class MilestoneKey {
 List<Change> milestoneChanges(Workspace ws, String name) =>
     ws.changesOf(name)..sort((a, b) => (b.archiveDate ?? DateTime(9999)).compareTo(a.archiveDate ?? DateTime(9999)));
 
+/// One line of a milestone's detail: a proposal, a task under it, or a group label.
+sealed class MilestoneItem {
+  const MilestoneItem();
+}
+
+/// A proposal: one of the milestone's changes, or the proposal of a task planned here that is
+/// itself planned elsewhere ([here] false).
+class MilestoneProposal extends MilestoneItem {
+  const MilestoneProposal(this.change, {this.here = true});
+  final Change change;
+  final bool here;
+}
+
+/// A task planned for the milestone; [nested] under the proposal line above it.
+class MilestoneTask extends MilestoneItem {
+  const MilestoneTask(this.task, {this.nested = true});
+  final Task task;
+  final bool nested;
+}
+
+class MilestoneGroup extends MilestoneItem {
+  const MilestoneGroup(this.label);
+  final String label;
+}
+
+/// Label of the group of planned tasks that name no proposal.
+const tasksWithoutProposal = 'Tasks without a proposal';
+
+/// A milestone's lines: each of its changes with the planned tasks that belong to it, then the
+/// proposals of planned tasks whose change is planned elsewhere, then the tasks with no proposal.
+List<MilestoneItem> milestoneItems(Workspace ws, String name) {
+  final byProposal = <String, List<Task>>{};
+  final loose = <Task>[];
+  final proposals = <String, Change>{};
+  for (final t in ws.tasksOf(name)) {
+    final c = ws.proposalOf(t);
+    if (c == null) {
+      loose.add(t);
+    } else {
+      byProposal.putIfAbsent(c.dir, () => []).add(t);
+      proposals[c.dir] = c;
+    }
+  }
+  final changes = milestoneChanges(ws, name);
+  final here = {for (final c in changes) c.dir};
+  return [
+    for (final c in changes) ...[
+      MilestoneProposal(c),
+      for (final t in byProposal[c.dir] ?? const <Task>[]) MilestoneTask(t),
+    ],
+    for (final MapEntry(key: dir, value: ts) in byProposal.entries)
+      if (!here.contains(dir)) ...[
+        MilestoneProposal(proposals[dir]!, here: false),
+        for (final t in ts) MilestoneTask(t),
+      ],
+    if (loose.isNotEmpty) ...[
+      const MilestoneGroup(tasksWithoutProposal),
+      for (final t in loose) MilestoneTask(t, nested: false),
+    ],
+  ];
+}
+
+/// A task counts as done for a milestone's progress when it is Done or archived.
+bool taskDone(Task t) => t.archived || t.status == 'Done';
+
 String fmtDate(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
 extension LegacyLookup on Workspace {

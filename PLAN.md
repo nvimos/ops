@@ -1665,13 +1665,24 @@ keyboard J/K/Enter/Esc/C and /.
       without a file
     - a change's detail: the same menu; it writes the task's field when the change has a task,
       and its tooltip says which file it writes
-    - the Milestones view: a change's right-click menu, Move to each milestone, none, or a new one
+    - the Milestones view: a change's right-click menu, Move to each milestone, none, or a new one;
+      a task line's right-click menu the same, for its `milestone:` field
   - else, archived: the first dated milestone closing on or after its archive date
   - else: Next, the open one
   - without milestone files the archive months stand in, one milestone per month
   - a planned name without a file is a milestone of its own, listed under Planned with Next;
     `2027 Q1`, `2027-03` or `2027` give its closing date
   - a milestone's detail: its due date, completed state, description and file, then its changes
+  - every task planned for the milestone (its `milestone:` field) is listed too, not only the one
+    task a proposal's Status line names (2026-12-04: TASK-245 shared `ops-polish-2026` and never
+    showed)
+    - under its proposal: the change it names (`Part of the OpenSpec change `<id>`` or
+      `Change: `openspec/changes/<id>/``), else the change whose Status line names it; a
+      proposal planned for another milestone is shown dimmed, as the heading of its tasks here
+    - tasks with no proposal last, under "Tasks without a proposal"
+    - a Done or archived task (and a dropped one) dimmed; a click opens the task
+    - the list row counts tasks beside changes, its progress covers both; the detail adds Tasks
+      and Task progress
 - Facets labels: collapsed at first under a LABELS header that shows how many there are
   - the chevron expands and collapses the list
   - a click on the title sorts them by name or by number of tasks (most first); the header says which

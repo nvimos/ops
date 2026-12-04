@@ -342,6 +342,7 @@ class MilestoneRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final list = milestoneChanges(ws, name);
+    final tasks = ws.tasksOf(name);
     final date = ws.milestones.where((m) => m.name == name).firstOrNull?.date;
     final open = name == openMilestone;
     return Row(
@@ -351,8 +352,13 @@ class MilestoneRow extends StatelessWidget {
         Expanded(child: Text(name, style: T.body)),
         if (date != null) ...[Text(fmtDate(date), style: T.tiny), const SizedBox(width: 12)],
         Text('${list.length} changes', style: T.tiny),
+        if (tasks.isNotEmpty) Text(' · ${tasks.length} tasks', style: T.tiny),
         const SizedBox(width: 10),
-        Progress(list.where((c) => c.stage == 'Completed').length, list.length, width: 50),
+        Progress(
+          list.where((c) => c.stage == 'Completed').length + tasks.where(taskDone).length,
+          list.length + tasks.length,
+          width: 50,
+        ),
       ],
     );
   }

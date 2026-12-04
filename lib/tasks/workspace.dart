@@ -74,6 +74,11 @@ class Workspace extends ChangeNotifier {
 
   /// Each change's milestone name, by change folder (see `planMilestones`).
   Map<String, String> _milestoneOf = {};
+
+  /// The tasks planned for each milestone (by name), and each planned task's proposal (by task id);
+  /// worked out with the milestones, so the Milestones view reads them, not the task list.
+  Map<String, List<Task>> _tasksOf = {};
+  Map<String, Change> _proposalOf = {};
   List<String> statuses = defaultStatuses;
   String projectName = '';
   Branches? branches;
@@ -1073,15 +1078,48 @@ class Workspace extends ChangeNotifier {
   void _planMilestones() {
     final planned = plannedMilestone;
     final dated = milestonesFromFile ? milestoneFiles : monthlyMilestones(changes.where((c) => planned(c).isEmpty).toList());
+    final tasksPlanned = [
+      for (final t in tasks)
+        if (taskMilestone(t) case final n when n.isNotEmpty) (task: t, name: n),
+    ];
     final plan = planMilestones(dated, [
       for (final c in changes) (key: c.dir, archived: c.archived, archiveDate: c.archiveDate, planned: planned(c)),
+      // a task planned for a milestone no change is in still makes it a milestone
+      for (final p in tasksPlanned) (key: 'task:${p.task.path}', archived: p.task.archived, archiveDate: null, planned: p.name),
     ]);
     milestones = plan.milestones;
     _milestoneOf = plan.of;
+    _planTasks(tasksPlanned);
+  }
+
+  /// Each planned task under its milestone, and its proposal: the change it names
+  /// ([Task.changeRef]; an active folder wins over an archived one), else the change whose
+  /// Status line names it ([changeFor]).
+  void _planTasks(List<({Task task, String name})> planned) {
+    final byId = <String, Change>{
+      for (final archived in [true, false])
+        for (final c in allChanges)
+          if (c.archived == archived) c.id.toLowerCase(): c,
+    };
+    final tasksOf = <String, List<Task>>{};
+    final proposalOf = <String, Change>{};
+    for (final (:task, :name) in planned) {
+      tasksOf.putIfAbsent(name, () => []).add(task);
+      final c = task.changeRef.isEmpty ? changeFor(task) : byId[task.changeRef.toLowerCase()] ?? changeFor(task);
+      if (c != null) proposalOf[task.id] = c;
+    }
+    _tasksOf = tasksOf;
+    _proposalOf = proposalOf;
   }
 
   /// The changes of the milestone named [name] ([openMilestone] included).
   List<Change> changesOf(String name) => changes.where((c) => _milestoneOf[c.dir] == name).toList();
+
+  /// The tasks planned for the milestone named [name] (by their `milestone:` field), in task order.
+  List<Task> tasksOf(String name) => _tasksOf[name] ?? const [];
+
+  /// The proposal a planned task belongs to, if any (see [_planTasks]).
+  Change? proposalOf(Task t) => _proposalOf[t.id];
 
   void _notify() {
     if (!_disposed) notifyListeners();

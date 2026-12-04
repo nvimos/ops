@@ -40,6 +40,22 @@ class Task {
   /// `milestone_id: m-<N>`, an Ops key next to `milestone:` (Backlog.md doesn't know it): which
   /// milestone file the name meant, so a renamed milestone still resolves. Empty when none.
   late final String milestoneId = front.str('milestone_id').trim();
+
+  /// The OpenSpec change the task names as its proposal, by id: the first `Part of the OpenSpec
+  /// change `<id>`` or `Change: `openspec/changes/<id>/`` (an archived folder's date dropped).
+  /// Empty when the task names none; several tasks may name one change.
+  late final String changeRef = _changeRef();
+
+  String _changeRef() {
+    for (final l in lines) {
+      final m = _changeRefRe.firstMatch(l);
+      if (m != null) return m.group(1)!.replaceFirst(_datePrefix, '');
+    }
+    return '';
+  }
+
+  static final _changeRefRe = RegExp(r'(?:OpenSpec change\s+|Change:\s*)`(?:openspec/changes/(?:archive/)?)?([^`/]+)/?`');
+  static final _datePrefix = RegExp(r'^\d{4}-\d{2}-\d{2}-');
   String get created => front.str('created_date');
   /// A creation date recorded elsewhere in the task, for when `created_date` is no use: a label
   /// `created:2026-01-31` (or `created-2026-01-31`), else the front matter's `created_at` or
