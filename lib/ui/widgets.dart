@@ -170,6 +170,7 @@ class SmallButton extends StatelessWidget {
     this.primary = false,
     this.danger = false,
     this.autofocus = false,
+    this.focusNode,
   });
 
   final String label;
@@ -181,6 +182,9 @@ class SmallButton extends StatelessWidget {
   /// Has the keyboard when its dialog opens, so Enter and Space press it.
   final bool autofocus;
 
+  /// The button's own place in a Tab cycle the view drives (the Add and Ignore side pane's switch).
+  final FocusNode? focusNode;
+
   @override
   Widget build(BuildContext context) {
     final fg = danger ? C.red : (primary ? C.bg : C.text);
@@ -188,6 +192,7 @@ class SmallButton extends StatelessWidget {
     return TextButton(
       onPressed: onPressed,
       autofocus: autofocus,
+      focusNode: focusNode,
       style: TextButton.styleFrom(
         backgroundColor: onPressed == null ? C.surface : bg,
         foregroundColor: fg,

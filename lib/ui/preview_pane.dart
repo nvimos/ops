@@ -16,7 +16,7 @@ import 'widgets.dart';
 /// PDF's first pages, or a sentence (and an Open button) for what cannot be drawn. One selection area
 /// across all of it, so a drag can take lines from several files. [PreviewState] does the reading.
 class PreviewPane extends StatelessWidget {
-  const PreviewPane({super.key, required this.state, this.onLaunch, this.onLink});
+  const PreviewPane({super.key, required this.state, this.onLaunch, this.onLink, this.scrollController});
 
   final PreviewState state;
 
@@ -26,6 +26,9 @@ class PreviewPane extends StatelessWidget {
   /// A link tapped in a rendered document: its href (as written in markdown, resolved to a URL in
   /// HTML), and the document's absolute path.
   final void Function(String href, String from)? onLink;
+
+  /// The scroll position the keyboard scrolls while the pane has the focus (Add and Ignore).
+  final ScrollController? scrollController;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -39,7 +42,11 @@ class PreviewPane extends StatelessWidget {
             final items = state.items;
             if (items.isEmpty) return const Empty('Nothing highlighted.');
             return SelectionArea(
-              child: ListView.builder(itemCount: items.length, itemBuilder: (context, i) => _item(items[i])),
+              child: ListView.builder(
+                controller: scrollController,
+                itemCount: items.length,
+                itemBuilder: (context, i) => _item(items[i]),
+              ),
             );
           },
         ),
@@ -105,7 +112,13 @@ class _Line extends StatelessWidget {
 /// ([onShow]). While the preview shows a document it can render, the button says how it is shown,
 /// `Preview rendered` or `Preview raw`, and a click flips the two ([onRender]).
 class PreviewButton extends StatelessWidget {
-  const PreviewButton({super.key, required this.state, required this.onShow, required this.onRender});
+  const PreviewButton({
+    super.key,
+    required this.state,
+    required this.onShow,
+    required this.onRender,
+    this.focusNode,
+  });
 
   /// The preview while it is the view shown; null while it is not.
   final PreviewState? state;
@@ -113,6 +126,9 @@ class PreviewButton extends StatelessWidget {
 
   /// True: show documents rendered.
   final ValueChanged<bool> onRender;
+
+  /// The button's own place in the Add and Ignore Tab cycle.
+  final FocusNode? focusNode;
 
   @override
   Widget build(BuildContext context) {
@@ -130,7 +146,13 @@ class PreviewButton extends StatelessWidget {
 
   Widget _button(String label, String tip, VoidCallback onTap) => Tooltip(
     message: tip,
-    child: SmallButton(label, icon: Icons.preview_outlined, primary: state != null, onPressed: onTap),
+    child: SmallButton(
+      label,
+      icon: Icons.preview_outlined,
+      primary: state != null,
+      onPressed: onTap,
+      focusNode: focusNode,
+    ),
   );
 }
 

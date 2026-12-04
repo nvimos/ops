@@ -74,13 +74,13 @@ void main() {
     session.dispose();
   });
 
-  Future<AddIgnoreViewState> mount(WidgetTester t) async {
+  Future<AddIgnoreViewState> mount(WidgetTester t, {VoidCallback? onRail}) async {
     await t.binding.setSurfaceSize(const Size(900, 700));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(
       SessionScope(
         session: session,
-        child: MaterialApp(theme: buildTheme(), home: Scaffold(body: AddIgnoreView(state: state))),
+        child: MaterialApp(theme: buildTheme(), home: Scaffold(body: AddIgnoreView(state: state, onRail: onRail))),
       ),
     );
     final view = t.state<AddIgnoreViewState>(find.byType(AddIgnoreView));
@@ -209,6 +209,68 @@ void main() {
       expect(find.byTooltip(tip), findsWidgets);
     }
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Right from the list goes to the preview; Left comes back to the list', (t) async {
+    final view = await mount(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyV); // the pane switches to the preview
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus, view.focus, reason: 'the list keeps the keys on a switch');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.keyH); // the vim key does what Left does
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus, view.focus);
+  });
+
+  testWidgets('Tab reaches the pane switch buttons and the pane, then the rail', (t) async {
+    var railed = 0;
+    final view = await mount(t, onRail: () => railed++);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyV); // the preview is the pane shown
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus, view.focus);
+
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore ignore tab');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview tab');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.tab);
+    await t.pump();
+    expect(railed, 1, reason: 'the cycle wraps from the pane to the rail');
+
+    // Shift+Tab from the rail enters the cycle at its last stop.
+    view.focus.requestFocus();
+    view.enterFromRail(forward: false);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview');
+  });
+
+  testWidgets('the switch button takes Enter: the pane opens its view and keeps the keys', (t) async {
+    final view = await mount(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.tab); // Ignore rules
+    await t.sendKeyEvent(LogicalKeyboardKey.tab); // Preview
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview tab');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pumpAndSettle();
+    expect(find.byType(PreviewPane), findsOneWidget);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'add and ignore preview');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus, view.focus);
+  });
 
   testWidgets('p and v show one pane at a time, the view is remembered, and the width is kept', (t) async {
     await mount(t);

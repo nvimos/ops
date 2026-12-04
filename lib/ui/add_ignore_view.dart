@@ -57,10 +57,14 @@ const double addIgnoreHeaderHeight = 28;
 class AddIgnoreViewState extends State<AddIgnoreView> {
   final focus = FocusNode(debugLabel: 'add and ignore');
   final _filterFocus = FocusNode(debugLabel: 'add and ignore filter');
+  final _ignoreTabFocus = FocusNode(debugLabel: 'add and ignore ignore tab');
+  final _previewTabFocus = FocusNode(debugLabel: 'add and ignore preview tab');
   final _ignoreFilesFocus = FocusNode(debugLabel: 'ignore files');
   final _ignoreLinesFocus = FocusNode(debugLabel: 'ignore lines');
+  final _previewFocus = FocusNode(debugLabel: 'add and ignore preview');
   final _filter = TextEditingController();
   final _scroll = ScrollController();
+  final _previewScroll = ScrollController();
   static const _far = 1 << 20;
 
   late final _keys = KeySequence({
@@ -136,20 +140,82 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     _keys.dispose();
     focus.dispose();
     _filterFocus.dispose();
+    _ignoreTabFocus.dispose();
+    _previewTabFocus.dispose();
     _ignoreFilesFocus.dispose();
     _ignoreLinesFocus.dispose();
+    _previewFocus.dispose();
     _filter.dispose();
     _scroll.dispose();
+    _previewScroll.dispose();
     _sideWidth.dispose();
     super.dispose();
   }
 
   void _toRail() => widget.onRail?.call();
 
-  /// Tab from the rail: the filter; Shift+Tab from the rail: the list.
-  void enterFromRail({required bool forward}) => forward ? focusFilter() : focus.requestFocus();
+  /// Tab from the rail: the filter; Shift+Tab: the last stop of the cycle (the pane's lines, the
+  /// preview, or the list while the pane is hidden).
+  void enterFromRail({required bool forward}) {
+    final stops = _stops.where((n) => n.context != null);
+    if (stops.isEmpty) return focus.requestFocus();
+    (forward ? stops.first : stops.last).requestFocus();
+  }
 
   void focusFilter() => _filterFocus.requestFocus();
+
+  /// Every Tab stop of the mode, in visual order: the filter, the list, the side pane's two switch
+  /// buttons, then what the pane shows (the ignore files and lines, or the preview).
+  List<FocusNode> get _stops => [
+    _filterFocus,
+    focus,
+    if (_sideOpen) ...[_ignoreTabFocus, _previewTabFocus],
+    if (_sideOpen && _sideView == SideView.ignore) ...[_ignoreFilesFocus, _ignoreLinesFocus],
+    if (_sideOpen && _sideView == SideView.preview) _previewFocus,
+  ];
+
+  /// Tab / Shift+Tab round the stops; past either end the rail takes the cycle. A stop whose pane
+  /// shows nothing (the ignore panes without a repository) has no node in the tree: skip it.
+  void _cycle(int delta) {
+    final stops = _stops;
+    final primary = FocusManager.instance.primaryFocus;
+    final at = _stopIndex(primary, stops);
+    if (at < 0) return focus.requestFocus();
+    var next = at + delta;
+    while (next >= 0 && next < stops.length && stops[next].context == null) {
+      next += delta;
+    }
+    if (next < 0 || next >= stops.length) return _toRail();
+    stops[next].requestFocus();
+  }
+
+  /// The stop [node] is on, or the nearest one above it (a text field's own node, a button in the
+  /// preview): the list node is an ancestor of everything in the view, so the walk starts there.
+  int _stopIndex(FocusNode? node, List<FocusNode> stops) {
+    if (node == null) return -1;
+    for (final n in [node, ...node.ancestors]) {
+      final at = stops.indexOf(n);
+      if (at >= 0) return at;
+    }
+    return -1;
+  }
+
+  /// Right / `l` and Tab from the list: the pane on the right, whichever view it shows.
+  void _toSide() {
+    if (!_sideOpen) return;
+    if (_sideView == SideView.preview) {
+      _previewFocus.requestFocus();
+    } else {
+      _toIgnoreFiles();
+    }
+  }
+
+  bool get _sideHasFocus =>
+      _ignoreTabFocus.hasFocus ||
+      _previewTabFocus.hasFocus ||
+      _ignoreFilesFocus.hasFocus ||
+      _ignoreLinesFocus.hasFocus ||
+      _previewFocus.hasFocus;
 
   /// The list keeps the cursor row in view: its top follows from its index (fixed heights).
   void _reveal() {
@@ -189,6 +255,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   /// The switch above the pane: open it on [view], keeping the view for next time.
   void _showSide(SideView view) {
+    final wasSide = _sideHasFocus;
     setState(() {
       _sideChosen = true;
       _sideOpen = true;
@@ -201,14 +268,19 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     });
     _syncSide();
     _loadPreview();
+    // The other view's nodes are attached on the next frame: follow the switch when the pane had
+    // the keyboard, rather than leaving it on a node that just went away.
+    if (wasSide) WidgetsBinding.instance.addPostFrameCallback((_) => _toSide());
   }
 
   void _hideSide() {
+    final wasSide = _sideHasFocus;
     setState(() {
       _sideChosen = true;
       _sideOpen = false;
     });
     _syncSide();
+    if (wasSide) focus.requestFocus();
   }
 
   /// Tell the ignore panes whether they are on screen: hidden, they read nothing and mark themselves
@@ -400,8 +472,10 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     if (_filterFocus.hasFocus) return _filterKey(e.logicalKey);
+    if (_ignoreTabFocus.hasFocus || _previewTabFocus.hasFocus) return _switchKey(e);
     if (_ignoreFilesFocus.hasFocus) return _paneKey(e, atLines: false);
     if (_ignoreLinesFocus.hasFocus) return _paneKey(e, atLines: true);
+    if (_previewFocus.hasFocus) return _previewPaneKey(e);
     final hw = HardwareKeyboard.instance;
     final page = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : pageKey(e);
     if (page != null) {
@@ -413,10 +487,10 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       action();
       return KeyEventResult.handled;
     }
-    // Ctrl + arrow jumps between the panes: the list, the ignore files, the lines.
+    // Ctrl + arrow jumps between the panes: the list, the shown side pane.
     if (hw.isControlPressed) {
       if (e.logicalKey == LogicalKeyboardKey.arrowRight) {
-        _toIgnoreFiles();
+        _toSide();
         return KeyEventResult.handled;
       }
       if (e.logicalKey == LogicalKeyboardKey.arrowLeft) {
@@ -433,17 +507,71 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
-  /// The keys of the ignore file list ([atLines] false) and of the lines (true). They are two Tab
-  /// stops; Right / `l` and Left / `h` move between the main list, the files and the lines.
+  /// The keys of the side pane's switch buttons: Tab walks on, Enter and Space press the button
+  /// itself, Esc goes back to the list. `p` and `v` keep working here.
+  KeyEventResult _switchKey(KeyEvent e) {
+    final hw = HardwareKeyboard.instance;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.tab) {
+      _cycle(hw.isShiftPressed ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.escape) {
+      focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    final ch = e.character?.toLowerCase();
+    if (ch == 'p' || ch == 'v') {
+      _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// The preview has the keyboard: Tab walks the stops, Esc / Left / `h` goes back to the list, and
+  /// Up / Down / `j` / `k` and the page keys scroll the preview.
+  KeyEventResult _previewPaneKey(KeyEvent e) {
+    final hw = HardwareKeyboard.instance;
+    final k = e.logicalKey;
+    if (k == LogicalKeyboardKey.tab) {
+      _cycle(hw.isShiftPressed ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (k == LogicalKeyboardKey.escape || k == LogicalKeyboardKey.arrowLeft) {
+      focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    final ch = e.character?.toLowerCase();
+    if (ch == 'p' || ch == 'v') {
+      _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
+      return KeyEventResult.handled;
+    }
+    final page = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : pageKey(e);
+    if (page != null) {
+      pagePane(_previewScroll, page, 18);
+      return KeyEventResult.handled;
+    }
+    final nav = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed ? null : navKey(e);
+    if (nav == null) return KeyEventResult.ignored;
+    if (nav.dir == NavDir.left) {
+      focus.requestFocus();
+      return KeyEventResult.handled;
+    }
+    if (nav.vertical && _previewScroll.hasClients) {
+      final p = _previewScroll.position;
+      final step = nav.delta * (nav.big ? 200.0 : 48.0);
+      _previewScroll.jumpTo((p.pixels + step).clamp(p.minScrollExtent, p.maxScrollExtent));
+    }
+    return KeyEventResult.handled;
+  }
+
+  /// The keys of the ignore file list ([atLines] false) and of the lines (true). They are two stops
+  /// in the Tab cycle; Right / `l` and Left / `h` move between the main list, the files and the lines.
   KeyEventResult _paneKey(KeyEvent e, {required bool atLines}) {
     final hw = HardwareKeyboard.instance;
     final k = e.logicalKey;
     if (k == LogicalKeyboardKey.tab) {
-      if (hw.isShiftPressed) {
-        atLines ? _toIgnoreFiles() : focus.requestFocus();
-      } else {
-        atLines ? focus.requestFocus() : _toIgnoreLines();
-      }
+      _cycle(hw.isShiftPressed ? -1 : 1);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.escape) {
@@ -496,15 +624,6 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     if (_sideOpen && _sideView == SideView.ignore) _ignoreFilesFocus.requestFocus();
   }
 
-  /// Tab from the main list: the ignore file list when the ignore panes are shown, else the rail.
-  void _tabForward() {
-    if (_sideOpen && _sideView == SideView.ignore) {
-      _toIgnoreFiles();
-    } else {
-      _toRail();
-    }
-  }
-
   void _toIgnoreLines() {
     if (_sideOpen && _sideView == SideView.ignore) _ignoreLinesFocus.requestFocus();
   }
@@ -531,7 +650,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     LogicalKeyboardKey.space => _addOrUntrack,
     LogicalKeyboardKey.delete => _delete,
     _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
-    LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _tabForward,
+    LogicalKeyboardKey.tab => () => _cycle(hw.isShiftPressed ? -1 : 1),
     LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
     LogicalKeyboardKey.escape => st.collapseSelection,
     _ => null,
@@ -539,23 +658,23 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   void _navigate(KeyEvent e, NavKey nav, bool shift) {
     if (nav.dir == NavDir.left) return _toRail();
-    if (nav.dir == NavDir.right) return _toIgnoreFiles();
+    if (nav.dir == NavDir.right) return _toSide();
     final arrow = e.logicalKey == LogicalKeyboardKey.arrowUp || e.logicalKey == LogicalKeyboardKey.arrowDown;
     if (shift && arrow) return st.extend(nav.delta);
     st.move(nav.delta * (nav.big ? 10 : 1));
   }
 
-  /// In the filter: Esc, Tab or arrow down go back to the list.
+  /// In the filter: Esc or arrow down goes back to the list; Tab walks the cycle.
   KeyEventResult _filterKey(LogicalKeyboardKey k) {
-    if (k == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isShiftPressed) {
-      _toRail();
+    if (k == LogicalKeyboardKey.tab) {
+      _cycle(HardwareKeyboard.instance.isShiftPressed ? -1 : 1);
       return KeyEventResult.handled;
     }
     if (k == LogicalKeyboardKey.arrowLeft && !HardwareKeyboard.instance.isShiftPressed && cursorAtStart(_filter)) {
       _toRail();
       return KeyEventResult.handled;
     }
-    const back = [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.tab, LogicalKeyboardKey.enter];
+    const back = [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.enter];
     if (!back.contains(k)) return KeyEventResult.ignored;
     focus.requestFocus();
     return KeyEventResult.handled;
@@ -590,6 +709,8 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       _SideSwitch(
         view: _sideView,
         preview: _sideView == SideView.preview ? _previewState : null,
+        ignoreFocus: _ignoreTabFocus,
+        previewFocus: _previewTabFocus,
         onPick: _showSide,
         onRender: _pickDocumentView,
         onHide: _hideSide,
@@ -602,10 +723,14 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
                 linesFocus: _ignoreLinesFocus,
                 wheelStep: st.session.wheelStep,
               )
-            : PreviewPane(
-                state: _previewState,
-                onLaunch: _launch,
-                onLink: _followLink,
+            : Focus(
+                focusNode: _previewFocus,
+                child: PreviewPane(
+                  state: _previewState,
+                  onLaunch: _launch,
+                  onLink: _followLink,
+                  scrollController: _previewScroll,
+                ),
               ),
       ),
     ],
@@ -804,6 +929,8 @@ class _SideSwitch extends StatelessWidget {
   const _SideSwitch({
     required this.view,
     required this.preview,
+    required this.ignoreFocus,
+    required this.previewFocus,
     required this.onPick,
     required this.onRender,
     required this.onHide,
@@ -813,6 +940,9 @@ class _SideSwitch extends StatelessWidget {
 
   /// The preview's state while it is the view shown.
   final PreviewState? preview;
+
+  /// The two switch buttons' places in the mode's Tab cycle.
+  final FocusNode ignoreFocus, previewFocus;
   final ValueChanged<SideView> onPick;
   final ValueChanged<bool> onRender;
   final VoidCallback onHide;
@@ -844,6 +974,7 @@ class _SideSwitch extends StatelessWidget {
           icon: Icons.rule,
           chosen: view == SideView.ignore,
           tip: 'The .gitignore files and their lines (p)',
+          focusNode: ignoreFocus,
           onTap: () => onPick(SideView.ignore),
         ),
       ),
@@ -853,7 +984,12 @@ class _SideSwitch extends StatelessWidget {
         // its own semantics node, as the tab beside it (see _SideTab)
         child: Semantics(
           container: true,
-          child: PreviewButton(state: preview, onShow: () => onPick(SideView.preview), onRender: onRender),
+          child: PreviewButton(
+            state: preview,
+            focusNode: previewFocus,
+            onShow: () => onPick(SideView.preview),
+            onRender: onRender,
+          ),
         ),
       ),
     ],
@@ -861,12 +997,20 @@ class _SideSwitch extends StatelessWidget {
 }
 
 class _SideTab extends StatelessWidget {
-  const _SideTab({required this.label, required this.icon, required this.chosen, required this.tip, required this.onTap});
+  const _SideTab({
+    required this.label,
+    required this.icon,
+    required this.chosen,
+    required this.tip,
+    required this.focusNode,
+    required this.onTap,
+  });
 
   final String label;
   final IconData icon;
   final bool chosen;
   final String tip;
+  final FocusNode focusNode;
   final VoidCallback onTap;
 
   /// Its own semantics node: the two tabs' tooltips would merge into one parent node, which keeps
@@ -877,7 +1021,7 @@ class _SideTab extends StatelessWidget {
     container: true,
     child: Tooltip(
       message: tip,
-      child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap),
+      child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap, focusNode: focusNode),
     ),
   );
 }

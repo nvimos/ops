@@ -141,7 +141,7 @@ const keyTable = [
   (
     'Ignore panes',
     [
-      ('Tab', 'the .gitignore list, then the lines'),
+      ('Tab', 'the pane switch, then the .gitignore list and the lines'),
       ('jk, sw, {up}{down}', 'pick a file, or move the line cursor'),
       ('hl, ad, {left}{right}', 'between the file list and the lines'),
       ('Ctrl+{left}{right}', 'jump between the panes'),

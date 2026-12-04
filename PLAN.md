@@ -267,8 +267,8 @@ Add and Ignore
 | `1 2 3` / `f x d`  | Ignore dialog: scope this file / extension / folder     |
 | `j` / `k`          | Ignore dialog: the file the rule goes into              |
 | `Enter` / `Esc`    | Ignore dialog: write the rule / close without writing   |
-| `Tab`              | Ignore panes: the `.gitignore` list, then the lines     |
-| `j` / `k`          | Ignore panes: pick a file / move the line cursor        |
+| `Tab`              | Add and Ignore: the pane switch, then the pane: the ignore list and lines, or the preview |
+| `j` / `k`          | Ignore panes: pick a file / move the line cursor; preview: scroll it |
 | `h` / `l`          | Ignore panes: between the file list and the lines       |
 | `Ctrl+Arrow`       | Ignore panes: jump between the panes                    |
 | `Enter`            | Ignore panes: open the file, or the line, in the editor |
@@ -1734,6 +1734,9 @@ keyboard J/K/Enter/Esc/C and /.
   at start on the view last used, remembered in `Prefs` (`sideView`)
   - a visible switch above it picks the ignore panes or the preview; the same key again hides the
     pane, the other key switches it; the close button on the switch hides it
+  - Right / `l` from the list goes to the pane shown, whatever its view, and Left / `h` comes back;
+    Tab / Shift+Tab walk the switch's two buttons and then the pane, and from the list they land on
+    the switch
   - its left edge drags (7 px, the resize cursor) between 280 px and 60 % of the window; 360 px
     until dragged, a double click on the edge goes back to it, and the width is remembered
     (`sidePaneWidth`)
@@ -1825,7 +1828,8 @@ keyboard J/K/Enter/Esc/C and /.
     for the session, and never follows the cursor row; the files that govern the cursor row's folder
     are marked (a trial), without moving the selection
   - a line cursor: `j` / `k` move it, `Delete` deletes the line, `Enter` opens the file at it; the
-    list and the lines are two Tab stops, `l` / `h` and Ctrl+arrow move between the panes
+    list and the lines are two Tab stops after the switch's buttons, `l` / `h` and Ctrl+arrow move
+    between the panes
   - a line's right-click menu: Delete, Dirname, Flip, Open; the hover buttons stay (Dirname, Delete),
     the one exception to "no hover-only row buttons"
   - Dirname takes a positive rule one folder up (refusals: "dirname only works on positive rules",
