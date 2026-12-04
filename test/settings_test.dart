@@ -15,6 +15,7 @@ import 'package:nvimos_poc/ui/settings_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/fake_system.dart';
+import 'support/semantics_focus.dart';
 import 'support/tooltip_semantics.dart';
 
 /// A machine with VS Code and Windows Terminal on PATH and nothing else.
@@ -141,7 +142,7 @@ void main() {
 
     await openTab(t, 'Window');
     // The wheel step field (first of two on Window): a number in range is saved; one out of it says so and is not.
-    final wheelField = find.byType(TextField).first;
+    final wheelField = find.byType(TextField).at(1);
     await t.enterText(wheelField, '7');
     await t.pump();
     expect(m.state.wheelStep, 7);
@@ -195,7 +196,7 @@ void main() {
 
     testWidgets('a half-typed command survives a switch, unsaved; Save still writes it', (t) async {
       final m = await mountSettings(t);
-      await t.enterText(find.byType(TextField), 'code -g {file}:{line}');
+      await t.enterText(find.byType(TextField).last, 'code -g {file}:{line}');
       await openTab(t, 'Files');
       expect(m.state.savedEditor, isNull);
       await openTab(t, 'Opening');
@@ -209,7 +210,7 @@ void main() {
     testWidgets('a refused wheel step stays, with its error, and is still not saved', (t) async {
       final m = await mountSettings(t);
       await openTab(t, 'Window');
-      await t.enterText(find.byType(TextField).first, '5000');
+      await t.enterText(find.byType(TextField).at(1), '5000');
       await openTab(t, 'Files');
       await openTab(t, 'Window');
       expect(find.widgetWithText(TextField, '5000'), findsOneWidget);
@@ -269,8 +270,8 @@ void main() {
 
       // In the command field Left moves the caret, and a letter that is a direction key types.
       await openTab(t, 'Opening');
-      await t.enterText(find.byType(TextField), 'code');
-      final text = t.widget<TextField>(find.byType(TextField)).controller!;
+      await t.enterText(find.byType(TextField).last, 'code');
+      final text = t.widget<TextField>(find.byType(TextField).last).controller!;
       expect(text.selection.baseOffset, 4);
       await key(LogicalKeyboardKey.arrowLeft);
       expect(text.selection.baseOffset, 3);
@@ -278,6 +279,76 @@ void main() {
       expect(text.selection.baseOffset, 4);
       await key(LogicalKeyboardKey.keyA, character: 'a');
       expect((m.state.tab, rail), (SettingsTab.opening, 1));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+  });
+
+  group('search:', () {
+    List<String> found(String q) {
+      final s = setUpSettings().state..setQuery(q);
+      return [for (final e in s.matches) e.id.name];
+    }
+
+    test('words in any order, as word starts, over label, description, choices, extra words and tab', () {
+      expect(found('pdf'), ['preview']);
+      expect(found('Dist TOOL'), ['tooltips'], reason: 'any order, prefixes, any case');
+      expect(found('scroll'), ['wheel'], reason: 'an extra word');
+      expect(found('detach'), ['remotePick'], reason: 'a choice');
+      expect(found('remote'), ['remotePick', 'fetchRemotes'], reason: 'the description and the label');
+      expect(found('files delete'), ['delete', 'confirm'], reason: 'the tab name counts');
+      expect(found('zzz'), isEmpty);
+    });
+
+    test('every setting is found by its own title, and every id has an entry', () {
+      expect({for (final e in settingEntries) e.id}, SettingId.values.toSet());
+      for (final e in settingEntries) {
+        expect(found(e.title), contains(e.id.name), reason: e.title);
+      }
+    });
+
+    testWidgets('typing filters across tabs, a control in the results works, Escape brings the tab back', (t) async {
+      final m = await mountSettings(t);
+      await openTab(t, 'Window');
+      await t.sendKeyEvent(LogicalKeyboardKey.slash);
+      await t.pump();
+      final view = t.state<SettingsViewState>(find.byType(SettingsView));
+      expect(view.searchFocus.hasPrimaryFocus, isTrue);
+      await typeInto(t, 'pdf');
+      expect(find.text('FILES'), findsOneWidget, reason: 'the tab heading');
+      expect(find.text('Draw the first pages of a PDF', findRichText: true), findsOneWidget);
+      expect(find.text('Wheel'), findsNothing);
+      expect(find.byTooltip(SettingsTab.files.holds), findsNothing, reason: 'the tabs step aside');
+
+      await t.tap(find.textContaining('Draw the first', findRichText: true));
+      await t.pump();
+      expect(m.state.renderPdf, isTrue, reason: 'the control works in place');
+
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(m.state.query, '');
+      expect(m.state.tab, SettingsTab.window);
+      expect(sections(t), ['WHEEL', 'TOOLTIPS', 'MODES']);
+    });
+
+    testWidgets('no match says so and keeps the text; the clear button brings the tabs back', (t) async {
+      final m = await mountSettings(t);
+      await t.enterText(find.byType(TextField).first, 'zzz');
+      await t.pump();
+      expect(find.text('No setting matches zzz'), findsOneWidget);
+      expect(find.widgetWithText(TextField, 'zzz'), findsOneWidget);
+      await t.tap(find.byTooltip('Clear'));
+      await t.pump();
+      expect(m.state.searching, isFalse);
+      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL']);
+    });
+
+    testWidgets('typing in the field keeps the keyboard', (t) async {
+      final handle = t.ensureSemantics();
+      await mountSettings(t);
+      final view = t.state<SettingsViewState>(find.byType(SettingsView));
+      view.searchFocus.requestFocus();
+      await t.pump(const Duration(milliseconds: 300)); // the semantics of the focus lag a frame behind here
+      await expectStableFocusWhileTyping(t, view.searchFocus, text: 'r');
+      handle.dispose();
     }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
   });
 }

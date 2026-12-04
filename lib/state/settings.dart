@@ -21,6 +21,102 @@ enum SettingsTab {
   final String holds;
 }
 
+/// Every setting of the Settings mode; the view has one builder per id (a `switch` with no default, so a
+/// new id cannot be forgotten there).
+enum SettingId { editor, terminal, folders, crawl, delete, confirm, preview, remotePick, fetchRemotes, wheel, tooltips, modes }
+
+/// One setting as data: the tabs and the search results are both built from [settingEntries].
+class SettingEntry {
+  SettingEntry(this.id, this.tab, this.title, this.description, {this.choices = const [], this.words = const []});
+
+  final SettingId id;
+  final SettingsTab tab;
+
+  /// The heading of the setting (shown in capitals).
+  final String title;
+  final String description;
+
+  /// The labels of its choices (Detach, Track it, Ask).
+  final List<String> choices;
+
+  /// What people call it, searched but not shown ("scroll" for the wheel step).
+  final List<String> words;
+
+  /// The words the search looks in, lowercase: title, description, choices, extra words, tab name.
+  late final List<String> tokens = SettingsState.tokenize(
+    [title, description, ...choices, ...words, tab.label].join(' '),
+  );
+
+  /// Whether every word of [queryWords] starts some word of this setting.
+  bool matches(List<String> queryWords) => queryWords.every((q) => tokens.any((t) => t.startsWith(q)));
+}
+
+/// The settings, in the order the tabs show them.
+final List<SettingEntry> settingEntries = [
+  SettingEntry(
+    SettingId.editor, SettingsTab.opening, 'Editor',
+    'Files open here at their line: Open in Neovim, a diff line, a task file.',
+    choices: ['Your own command', 'Save', 'Test', 'Use the detected one'],
+    words: ['neovim', 'nvim', 'vscode', 'code', 'program'],
+  ),
+  SettingEntry(
+    SettingId.terminal, SettingsTab.opening, 'Terminal', 'Started in a repository by its row in Repos.',
+    words: ['shell', 'console', 'windows terminal'],
+  ),
+  SettingEntry(
+    SettingId.folders, SettingsTab.opening, 'Folders', 'What a repository folder opens in.',
+    choices: ['File manager', 'The editor'],
+    words: ['explorer', 'finder'],
+  ),
+  SettingEntry(
+    SettingId.crawl, SettingsTab.opening, 'Crawl',
+    'How many levels below its start folder the crawl looks for repositories.',
+    words: ['depth', 'scan', 'search'],
+  ),
+  SettingEntry(
+    SettingId.delete, SettingsTab.files, 'Delete', 'Where the Delete action of Add and Ignore puts a file.',
+    choices: ['To the trash', 'For good'],
+    words: ['recycle bin', 'remove'],
+  ),
+  SettingEntry(
+    SettingId.confirm, SettingsTab.files, 'Confirm', 'Whether Delete asks before it acts.',
+    choices: ['Ask first', 'At once'],
+    words: ['question', 'dialog'],
+  ),
+  SettingEntry(
+    SettingId.preview, SettingsTab.files, 'Preview', 'The preview of the highlighted files in Add and Ignore (v).',
+    choices: ['Draw the first pages of a PDF'],
+    words: ['pdf', 'pages'],
+  ),
+  SettingEntry(
+    SettingId.remotePick, SettingsTab.git, 'Picking a remote branch',
+    'What picking a remote branch that no local branch tracks does (Changes).',
+    choices: [for (final p in RemotePick.values) p.label],
+    words: const ['checkout', 'origin', 'repository only'],
+  ),
+  SettingEntry(
+    SettingId.fetchRemotes, SettingsTab.git, 'Fetch remotes automatically in History',
+    'Fetch every remote by itself while History is shown.',
+    choices: ['On', 'Off'],
+    words: ['auto-fetch', 'background', 'repository only'],
+  ),
+  SettingEntry(
+    SettingId.wheel, SettingsTab.window, 'Wheel', 'Rows one Shift + wheel notch moves a list.',
+    words: ['scroll', 'step', 'mouse', 'rows'],
+  ),
+  SettingEntry(
+    SettingId.tooltips, SettingsTab.window, 'Tooltips',
+    'How far below a control a tooltip sits, so a large mouse pointer does not cover it.',
+    choices: ['Automatic'],
+    words: ['hover', 'distance', 'cursor'],
+  ),
+  SettingEntry(
+    SettingId.modes, SettingsTab.window, 'Modes', 'Drag the rail icons to reorder them; right-click one to hide it.',
+    choices: ['Show', 'Track the rail arrangement for this project separately', 'Reset the rail'],
+    words: ['rail', 'hidden', 'order'],
+  ),
+];
+
 /// State of the Settings mode: the editors and terminals found on this machine, the choices saved in
 /// `state.json`, the folder opener and the crawl depth. Detection runs when the mode opens and after
 /// a choice; nothing here throws for a missing program.
@@ -85,6 +181,43 @@ class SettingsState extends ChangeNotifier {
   /// The tab [delta] places on; stops at the first and the last.
   void stepTab(int delta) =>
       setTab(SettingsTab.values[(tab.index + delta).clamp(0, SettingsTab.values.length - 1)]);
+
+  // Search ---------------------------------------------------------------------------------------
+
+  /// Lowercase words of [text]: runs of letters and digits.
+  static List<String> tokenize(String text) => [
+    for (final m in RegExp(r'[\p{L}\p{N}]+', unicode: true).allMatches(text.toLowerCase())) m[0]!,
+  ];
+
+  String _query = '';
+  List<SettingEntry>? _matches;
+
+  /// What is typed in the search field.
+  String get query => _query;
+
+  /// Settings from every tab show instead of the open tab while there is a query.
+  bool get searching => _queryWords.isNotEmpty;
+
+  List<String> _queryWords = const [];
+
+  /// The words of the query, lowercase (what the view highlights).
+  List<String> get queryWords => _queryWords;
+
+  void setQuery(String value) {
+    if (value == _query) return;
+    _query = value;
+    _queryWords = tokenize(value);
+    _matches = null;
+    notifyListeners();
+  }
+
+  /// The settings that match the query, in the order the tabs show them; every word of the query must
+  /// start some word of a setting. Cached on the query.
+  List<SettingEntry> get matches =>
+      _matches ??= [for (final e in settingEntries) if (e.matches(_queryWords)) e];
+
+  /// The settings of [tab], in order.
+  static List<SettingEntry> entriesOf(SettingsTab tab) => [for (final e in settingEntries) if (e.tab == tab) e];
 
   // Editor ---------------------------------------------------------------------------------------
 

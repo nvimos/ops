@@ -317,6 +317,8 @@ Settings
 | `h` / `l`, `Left` / `Right` | on the tab row: the previous / next tab; stops at the first and the last |
 | `Tab` / `S-Tab`    | rail → tab row → page → rail, and back                  |
 | `Left`             | on the page: the rail (in a text field it moves the caret) |
+| `/`                | the search field above the tabs: it filters the settings of every tab, grouped by tab, matches marked (every word a start of a word of the label, description, choices, extra words or tab name); the controls work in the results; `Down` goes into them |
+| `Esc`              | in the field or the results: clear the search, the tab that was open comes back |
 
 Back
 
