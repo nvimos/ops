@@ -503,6 +503,16 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - `make snappy-app` (2026-11-28): the profile app on Windows (`flutter drive --profile`,
     `integration_test/snappy_app_test.dart`, local mode, APPDATA in a temp folder), the engine's
     frame timings per `<view>/<interaction>`; a window opens for a few minutes
+  - the planning churn (TASK-266, 2026-12-04): while the Tasks part runs, `PlanningChurn`
+    (`tool/planning_churn.dart`) ticks or unticks one random checkbox in a task file or an open
+    change's `tasks.md` / `proposal.md` of the unpacked fixture every 200-800 ms, as an agent at
+    work would (seed 266); the Tasks keys are measured under those reloads, plus
+    `<view>/filtered switch` with the query `ops` typed (TASK-236's check). The driver prints and
+    records `churn` (writes, files) in the run's JSON; `make snappy-app churn=0` builds it off
+    (`--dart-define=SNAPPY_CHURN=0`)
+    - by hand: `make planning-churn dir=<folder> seconds=60` prints one line per write; it refuses
+      a folder outside `%TEMP%` (`--force` on the command line only), so the real `nvimos-meta`
+      is never churned by accident: churn a temp copy
   - it records every run under **local state** `%APPDATA%/nvimos/snappy-app/` (not the repo, not
     `out/`): `<yyyy-mm-dd-HHMM>.json` plus one line per key in `history.tsv` (the trend). Same
     home as `ui-timing.json`. A long-term remote results store may come later; do not commit run

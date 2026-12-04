@@ -5,7 +5,9 @@
 # ui-timing.json; the folder is removed afterwards. -Strict: drift against the baseline fails too.
 param(
     [string]$Flutter = 'C:/tools/flutter/bin/flutter.bat',
-    [switch]$Strict
+    [switch]$Strict,
+    # 1: the planning churn ticks boxes in the Tasks fixture while it is measured (TASK-266); 0: off.
+    [string]$Churn = '1'
 )
 $ErrorActionPreference = 'Stop'
 $appData = Join-Path ([System.IO.Path]::GetTempPath()) ('nvimos_appdata_snappy_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
@@ -16,7 +18,8 @@ try {
     $env:SNAPPY_RECORD_DIR = Join-Path $saved 'nvimos/snappy-app'
     $env:APPDATA = $appData
     $env:SNAPPY_STRICT = if ($Strict) { '1' } else { '0' }
-    & $Flutter drive --profile -d windows --driver=test_driver/integration_test.dart --target=integration_test/snappy_app_test.dart
+    # The switch goes in as a --dart-define (bool.fromEnvironment in the test), fixed in the build.
+    & $Flutter drive --profile -d windows --dart-define=SNAPPY_CHURN=$Churn --driver=test_driver/integration_test.dart --target=integration_test/snappy_app_test.dart
     $code = $LASTEXITCODE
 } finally {
     $env:APPDATA = $saved

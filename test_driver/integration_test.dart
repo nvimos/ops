@@ -43,8 +43,10 @@ Future<void> record(Map<String, dynamic>? data) async {
   final commit = _commit();
   final keys = <String, Map<String, num>>{
     for (final MapEntry(:key, :value) in data.entries)
-      if (value is Map && key != 'memory') key: _pick(value.cast<String, dynamic>()),
+      if (value is Map && key != 'memory' && key != 'churn') key: _pick(value.cast<String, dynamic>()),
   };
+  // TASK-266: the checkboxes the planning churn toggled while the Tasks mode was measured.
+  final churn = data['churn'] is Map ? (data['churn'] as Map).cast<String, Object?>() : null;
 
   final dir = _snappyAppDir()..createSync(recursive: true);
   if (data['memory'] case final Map memory) {
@@ -53,8 +55,19 @@ Future<void> record(Map<String, dynamic>? data) async {
     stdout.writeln('${memoryTable(report)}\n');
   }
   File('${dir.path}/$stamp.json').writeAsStringSync(
-    const JsonEncoder.withIndent(' ').convert({'date': now.toIso8601String(), 'commit': commit, 'keys': keys, 'raw': data}),
+    const JsonEncoder.withIndent(' ').convert({
+      'date': now.toIso8601String(),
+      'commit': commit,
+      'keys': keys,
+      'churn': ?churn,
+      'raw': data,
+    }),
   );
+  if (churn != null) {
+    stdout.writeln(churn['on'] == true
+        ? 'churn ${churn['writes']} writes in ${churn['files']} of ${churn['candidates']} planning files during Tasks'
+        : 'churn off');
+  }
   final history = File('${dir.path}/history.tsv');
   if (!history.existsSync()) history.writeAsStringSync('date\tcommit\tkey\tp90_build\tp90_raster\tmissed\n');
   history.writeAsStringSync(
