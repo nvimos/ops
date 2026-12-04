@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -444,6 +446,15 @@ class RailItem extends StatefulWidget {
   /// Where the icon starts.
   static const double _indent = 13;
 
+  /// A rail item's tooltip waits longer than the app's default, and the wait starts again on every
+  /// pointer move: the rail is a narrow strip the pointer crosses on its way to the mode area, and a
+  /// bubble at once would flicker behind it. It shows only after the pointer has rested this long.
+  static const tooltipWait = Duration(milliseconds: 1200);
+
+  /// The Tooltip's own hover timer is turned off with a wait it will never reach: the entry runs
+  /// its own, restartable timer and shows the bubble with `ensureTooltipVisible`.
+  static const _tooltipAutoWait = Duration(days: 365);
+
   @override
   State<RailItem> createState() => _RailItemState();
 }
@@ -452,21 +463,69 @@ class _RailItemState extends State<RailItem> {
   /// The pointer is over the entry, whether or not the hover may show (see [InputModality]).
   bool _hover = false;
 
+  /// The wait before the tooltip, restarted on every pointer move over the entry.
+  Timer? _tipWait;
+  final _tipKey = GlobalKey<TooltipState>();
+
   RailEntry get e => widget.entry;
 
   bool get _hoverShown => _hover && InputModality.instance.isPointer;
 
-  void _pointerEntered(PointerEnterEvent _) => setState(() => _hover = true);
-
-  void _pointerExited(PointerExitEvent _) => setState(() => _hover = false);
-
-  void _pointerHovered(PointerHoverEvent _) => InputModality.instance.pointerUsed();
+  @override
+  void initState() {
+    super.initState();
+    InputModality.instance.addListener(_modalityChanged);
+  }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: InputModality.instance,
-    builder: (context, _) => _row(),
-  );
+  void dispose() {
+    _tipWait?.cancel();
+    InputModality.instance.removeListener(_modalityChanged);
+    super.dispose();
+  }
+
+  /// A key press hides the hover, and with it any tooltip the pointer left up.
+  void _modalityChanged() {
+    if (!InputModality.instance.isPointer) _cancelTip();
+    if (mounted) setState(() {});
+  }
+
+  void _pointerEntered(PointerEnterEvent _) {
+    setState(() => _hover = true);
+    _restartTip();
+  }
+
+  void _pointerExited(PointerExitEvent _) {
+    _cancelTip();
+    setState(() => _hover = false);
+  }
+
+  void _pointerHovered(PointerHoverEvent _) {
+    InputModality.instance.pointerUsed();
+    // Every move puts the bubble away and starts the full wait again: it shows only at rest.
+    _cancelTip();
+    _restartTip();
+  }
+
+  void _restartTip() {
+    _tipWait?.cancel();
+    if (!_hover || !InputModality.instance.isPointer) return;
+    _tipWait = Timer(RailItem.tooltipWait, _showTip);
+  }
+
+  void _showTip() {
+    if (!mounted || !_hoverShown) return;
+    _tipKey.currentState?.ensureTooltipVisible();
+  }
+
+  void _cancelTip() {
+    _tipWait?.cancel();
+    _tipWait = null;
+    Tooltip.dismissAllToolTips(); // the rail's bubble, if it is up
+  }
+
+  @override
+  Widget build(BuildContext context) => _row();
 
   Widget _row() {
     final color = e.selected || e.cursor ? C.text : C.muted;
@@ -491,12 +550,16 @@ class _RailItemState extends State<RailItem> {
       ),
     );
     return MouseRegion(
+      // An entry opens a mode: it is interactive, so the pointer says so.
       cursor: SystemMouseCursors.click,
       onEnter: _pointerEntered,
       onHover: _pointerHovered,
       onExit: _pointerExited,
       child: Tooltip(
+        key: _tipKey,
         message: e.tip,
+        waitDuration: RailItem._tooltipAutoWait,
+        triggerMode: TooltipTriggerMode.manual,
         child: widget.onMenu == null
             ? row
             : GestureDetector(onSecondaryTapUp: (d) => widget.onMenu!(d.globalPosition), child: row),

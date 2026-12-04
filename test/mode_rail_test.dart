@@ -61,6 +61,36 @@ void main() {
     expect(t.widget<Icon>(icon).color, C.muted);
   });
 
+  testWidgets('a rail item shows the pointer and waits 1200 ms at rest for its tooltip', (t) async {
+    InputModality.instance.reset();
+    await t.pumpWidget(rail(Mode.pullRequest));
+    final icon = find.byIcon(Mode.changes.icon);
+    final regions = t.widgetList<MouseRegion>(find.ancestor(of: icon, matching: find.byType(MouseRegion)));
+    expect(regions.any((r) => r.cursor == SystemMouseCursors.click), isTrue, reason: 'an entry opens a mode');
+
+    final tip = t.widgetList<Tooltip>(find.ancestor(of: icon, matching: find.byType(Tooltip))).first;
+    expect(tip.triggerMode, TooltipTriggerMode.manual, reason: 'the wait is restarted on every move');
+    expect(RailItem.tooltipWait, const Duration(milliseconds: 1200));
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(icon));
+    await t.pump(const Duration(milliseconds: 900));
+    expect(find.text(Mode.changes.label), findsNothing, reason: 'not before 1200 ms');
+
+    await mouse.moveBy(const Offset(2, 0)); // a move starts the 1200 ms again
+    await t.pump(const Duration(milliseconds: 900));
+    expect(find.text(Mode.changes.label), findsNothing, reason: '1500 ms after entering, but 900 at rest');
+
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text(Mode.changes.label), findsOneWidget, reason: '1200 ms after the last move');
+
+    await mouse.moveBy(const Offset(2, 0)); // the shown bubble goes with the move too
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text(Mode.changes.label), findsNothing);
+    await mouse.removePointer();
+    await t.pump(const Duration(milliseconds: 300));
+  });
+
   testWidgets('expanding and collapsing the rail overflows nothing on the way', (t) async {
     await t.pumpWidget(rail(Mode.changes));
     await t.pumpWidget(rail(Mode.changes, expanded: true)); // an overflow would fail the test
