@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/tasks/browser.dart'
+    show MilestoneItem, MilestoneGroup, MilestoneProposal, MilestoneTask, milestoneItems, taskDone, tasksWithoutProposal;
 import 'package:nvimos_poc/tasks/milestones.dart';
 import 'package:nvimos_poc/tasks/model.dart';
 import 'package:nvimos_poc/tasks/workspace.dart';
@@ -94,6 +96,57 @@ void main() {
     expect(ws.plannedMilestone(ch('2-free')), '');
     await until(() => !read(repo, 'openspec/changes/2-free/proposal.md').contains('Milestone:'));
     expect(ws.changesOf(openMilestone).map((c) => c.id), ['2-free']);
+  }, timeout: const Timeout(Duration(seconds: 30)));
+
+  test('every task planned for a milestone shows under it: by its proposal, or with none', () async {
+    final repo = await milestoneRepo();
+    Future<void> w(String p, String s) async {
+      await File('${repo.path}/$p').create(recursive: true);
+      await File('${repo.path}/$p').writeAsString(s);
+    }
+
+    String task(int n, String extra, {String status = 'To Do'}) =>
+        '---\nid: TASK-$n\ntitle: task $n\nstatus: $status\nmilestone: v1 launch\n---\n\n## Description\n\n$extra\n';
+    // two tasks share the free proposal; one names none; one names a proposal planned elsewhere
+    await w('backlog/tasks/task-3 - three.md', task(3, 'Part of the OpenSpec change `2-free` (milestone v1 launch).'));
+    await w('backlog/tasks/task-4 - four.md', task(4, 'Change: `openspec/changes/2-free/`', status: 'Done'));
+    await w('backlog/tasks/task-5 - five.md', task(5, 'No proposal.'));
+    await w('backlog/tasks/task-6 - six.md', task(6, 'Change: `openspec/changes/1-first/`'));
+    await git(repo, ['add', '.']);
+    await git(repo, ['commit', '-q', '-m', 'planned tasks']);
+    final nvim = await TestNvim.start(cwd: repo);
+    await nvim.connect().then((r) => r.close());
+    final s = Session(port: nvim.port);
+    await s.connect();
+    final ws = Workspace(s);
+    addTearDown(() {
+      ws.dispose();
+      s.dispose();
+    });
+    await until(() => ws.loaded && !ws.loading);
+
+    expect(ws.tasksOf('v1 launch').map((t) => t.id), ['TASK-3', 'TASK-4', 'TASK-5', 'TASK-6']);
+    String line(MilestoneItem i) => switch (i) {
+      MilestoneProposal(:final change, :final here) => '${here ? '' : '(elsewhere) '}${change.id}',
+      MilestoneTask(:final task, :final nested) => '${nested ? '  ' : ''}${task.id}',
+      MilestoneGroup(:final label) => label,
+    };
+    expect(milestoneItems(ws, 'v1 launch').map(line), [
+      '2-free',
+      '  TASK-3',
+      '  TASK-4',
+      '(elsewhere) 1-first',
+      '  TASK-6',
+      tasksWithoutProposal,
+      'TASK-5',
+    ]);
+    expect(ws.tasksOf('v1 launch').where(taskDone).map((t) => t.id), ['TASK-4']);
+
+    // Move to… on a task: it leaves this milestone at once and lands in the other one
+    expect(await ws.setTaskMilestone(ws.task('TASK-5')!, '2027 Q1'), isNull);
+    expect(ws.tasksOf('v1 launch').map((t) => t.id), isNot(contains('TASK-5')));
+    expect(ws.tasksOf('2027 Q1').map((t) => t.id), ['TASK-5']);
+    expect(ws.milestones.map((m) => m.name), contains('2027 Q1'), reason: 'a task alone makes a milestone');
   }, timeout: const Timeout(Duration(seconds: 30)));
 
   test('milestone files: by id first, the name as fallback; a new one is a Backlog.md file', () async {

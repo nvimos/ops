@@ -376,6 +376,9 @@ class TasksViewState extends State<TasksView> implements TaskActions {
   @override
   void openChange(Change c) => browser.select(ChangeKey(c.dir));
 
+  /// A task line of a milestone's detail.
+  void _openPlannedTask(Task t) => openTask(t.id);
+
   /// The proposal in folder [dir] (a jump from another mode, which records the way back).
   void openChangeDir(String dir) => browser.select(ChangeKey(dir));
 
@@ -726,8 +729,10 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       ws: ws,
       onClose: close,
       onChange: openChange,
+      onTask: _openPlannedTask,
       widen: widen,
       onMove: setChangeMilestone,
+      onMoveTask: setMilestone,
     ),
     final LegacyKey k when ws.legacyAt(k) != null => _legacyDetail(ws.legacyAt(k)!),
     _ => const Empty('Gone: the file moved or was deleted.'),
