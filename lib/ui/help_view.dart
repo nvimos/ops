@@ -162,6 +162,8 @@ const keyTable = [
     'Settings',
     [
       ('hl, ad, {left}{right}', 'on the tab row: the previous or next tab'),
+      ('/', 'search every setting; only the matches show, from all tabs'),
+      ('Esc', 'in the search field: clear it, the tab comes back; Down goes into the results'),
     ],
   ),
   (
