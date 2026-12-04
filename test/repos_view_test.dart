@@ -1,4 +1,5 @@
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, PointerScrollEvent, kMiddleMouseButton, kSecondaryButton;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/local/project_hints.dart';
@@ -59,6 +60,82 @@ void main() {
       await t.pump();
     }
   }
+
+  testWidgets('a middle click, then the wheel steps the cursor a row a notch and keeps it in view (TASK-240)', (t) async {
+    final names = [for (var i = 0; i < 60; i++) 'r${i.toString().padLeft(2, '0')}'];
+    final many = BlockingLister({
+      'C:/many': [for (final n in names) dir('C:/many/$n')],
+    }, repos: {for (final n in names) 'C:/many/$n'});
+    state.dispose();
+    state = FixedRepos(session, browser: many.browser('C:/many'), hints: ProjectHints(prefs: prefs), fixed: const []);
+    await t.binding.setSurfaceSize(const Size(1000, 400));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(SessionScope(
+      session: session,
+      child: MaterialApp(theme: buildTheme(), home: Scaffold(body: DirsView(state: state))),
+    ));
+    for (var i = 0; i < 40 && state.entries.length < 60; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump();
+    }
+    expect(state.entries.length, greaterThanOrEqualTo(60));
+    final list = find.descendant(of: find.byType(DirsView), matching: find.byType(Scrollable)).last;
+    ScrollPosition p() => t.state<ScrollableState>(list).position;
+    final at = t.getCenter(list);
+    final start = state.cursor;
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at);
+    addTearDown(mouse.removePointer);
+
+    // The plain wheel scrolls the list; the cursor stays.
+    await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, 60)));
+    await t.pump();
+    expect((state.cursor, p().pixels > 0), (start, true));
+    await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -500)));
+    await t.pump();
+
+    // A middle click: each notch steps one row, the list does not scroll by itself.
+    final middle = await t.createGesture(kind: PointerDeviceKind.mouse, buttons: kMiddleMouseButton);
+    await middle.down(at);
+    await middle.up();
+    await t.pump();
+    for (var i = 0; i < 3; i++) {
+      await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, 120)));
+      await t.pump();
+    }
+    expect((state.cursor, p().pixels), (start + 3, 0.0));
+    await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -120)));
+    await t.pump();
+    expect(state.cursor, start + 2);
+
+    // Stepping past the bottom edge brings the cursor's row into view.
+    for (var i = 0; i < 30; i++) {
+      await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, 120)));
+      await t.pump();
+    }
+    await t.pump();
+    expect(state.cursor, start + 32);
+    final row = t.getRect(find.byWidgetPredicate((w) => w is DirRow && w.selected));
+    final view = t.getRect(list);
+    expect(row.top >= view.top - .5 && row.bottom <= view.bottom + .5, isTrue, reason: 'row $row in view $view');
+
+    // Shift + the wheel: Settings' wheel step.
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pump();
+    await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, -120)));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pump();
+    expect(state.cursor, start + 32 - session.wheelStep);
+
+    // The next middle click: the wheel scrolls again.
+    await middle.down(at);
+    await middle.up();
+    await t.pump();
+    final cursor = state.cursor, before = p().pixels;
+    await t.sendEventToBinding(PointerScrollEvent(position: at, scrollDelta: const Offset(0, 60)));
+    await t.pump();
+    expect((state.cursor, p().pixels > before), (cursor, true));
+  });
 
   testWidgets('the crawl results show, the crawl folder is named, a click picks', (t) async {
     await mount(t);

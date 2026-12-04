@@ -171,8 +171,8 @@ const keyTable = [
   (
     'Mouse',
     [
-      ('Shift+wheel', 'Facets, task list: item'),
-      ('Middle click', 'Facets, task list: wheel steps items or scrolls'),
+      ('Shift+wheel', 'Facets, task list, file lists, Repos: the wheel step in items'),
+      ('Middle click', 'Facets, task list, file lists, Repos: wheel steps items or scrolls'),
       ('Click', 'pick or select; checkbox ticks; Active Directory again: Tasks'),
       ('Right click,Ctrl+click', 'checkbox: next mark'),
       ('Ctrl+click', 'task: open its file in nvim-qt'),
