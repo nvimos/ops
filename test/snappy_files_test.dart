@@ -275,6 +275,13 @@ void main() {
         '${slow.isEmpty ? '' : '\nslow (over a time limit, reported only):\n${slow.join('\n')}'}'
         '${late.isEmpty ? '' : '\npending (known, not failed):\n${late.join('\n')}'}');
 
+    // A mode shown again catches up on what it skipped while hidden (TASK-192): that git work started
+    // in the test's fake zone, so it ends only while the clock is pumped. Let it finish before the
+    // backend's close waits for it, or close never returns.
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
     await t.runAsync(() async {
       await t.pumpWidget(const SizedBox());
       await s.disconnect();
