@@ -1026,6 +1026,8 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
     leaves and keeps the highlights
 - collapsed: icons only, hovering shows the mode name as a tooltip;
   expanded: hovering shows the brief explanation (see above)
+- hovering an entry paints its icon the Active Directory's amber (`C.folder`); nothing moves, resizes
+  or animates, and a key press hides the hover until the pointer moves (input-modality-aware)
 - the selected mode has an accent bar on its left edge and a brighter icon
   - nothing opens under a mode, so the rail never moves; the diff views of Pull request and Changes
     are in the view bar above their panes (see Pull request)

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/diff_prefs.dart';
 import 'package:nvimos_poc/state/prefs.dart';
+import 'package:nvimos_poc/ui/input_modality.dart';
 import 'package:nvimos_poc/ui/mode_rail.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 import 'package:nvimos_poc/ui/threshold_draggable.dart';
@@ -39,6 +40,25 @@ void main() {
       for (var i = 0; i < 8; i++) (clear, 2.0),
     ]);
     expect(find.byType(Icon), findsNWidgets(10), reason: 'one icon each, nothing cut or added');
+  });
+
+  testWidgets('hovering an entry paints its icon amber and moves nothing', (t) async {
+    InputModality.instance.reset();
+    await t.pumpWidget(rail(Mode.pullRequest));
+    final icon = find.byIcon(Mode.changes.icon);
+    final before = t.getRect(icon);
+    expect(t.widget<Icon>(icon).color, C.muted, reason: 'the mode is neither current nor under the keyboard');
+
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: t.getCenter(icon));
+    await t.pump();
+    expect(t.widget<Icon>(icon).color, C.folder, reason: 'the Active Directory amber');
+    expect(t.getRect(icon), before, reason: 'the icon stays exactly where it was');
+    expect(t.getSize(find.byType(ModeRail)).width, ModeRail.collapsedWidth);
+
+    await mouse.removePointer();
+    await t.pump();
+    expect(t.widget<Icon>(icon).color, C.muted);
   });
 
   testWidgets('expanding and collapsing the rail overflows nothing on the way', (t) async {

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../state/prefs.dart';
+import 'input_modality.dart';
 import 'theme.dart';
 import 'threshold_draggable.dart';
 
@@ -431,7 +432,7 @@ class ModeRail extends StatelessWidget {
   }
 }
 
-class RailItem extends StatelessWidget {
+class RailItem extends StatefulWidget {
   const RailItem({super.key, required this.entry, required this.expanded, this.onMenu});
 
   final RailEntry entry;
@@ -444,33 +445,62 @@ class RailItem extends StatelessWidget {
   static const double _indent = 13;
 
   @override
-  Widget build(BuildContext context) {
-    final e = entry;
+  State<RailItem> createState() => _RailItemState();
+}
+
+class _RailItemState extends State<RailItem> {
+  /// The pointer is over the entry, whether or not the hover may show (see [InputModality]).
+  bool _hover = false;
+
+  RailEntry get e => widget.entry;
+
+  bool get _hoverShown => _hover && InputModality.instance.isPointer;
+
+  void _pointerEntered(PointerEnterEvent _) => setState(() => _hover = true);
+
+  void _pointerExited(PointerExitEvent _) => setState(() => _hover = false);
+
+  void _pointerHovered(PointerHoverEvent _) => InputModality.instance.pointerUsed();
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: InputModality.instance,
+    builder: (context, _) => _row(),
+  );
+
+  Widget _row() {
     final color = e.selected || e.cursor ? C.text : C.muted;
-    const left = _indent;
+    // Hovering an entry paints its icon the Active Directory's amber; nothing moves or changes size.
+    final iconColor = _hoverShown ? C.folder : color;
     final row = InkWell(
       onTap: e.onTap,
       child: Container(
         height: 44,
-        padding: const EdgeInsets.only(left: left),
+        padding: const EdgeInsets.only(left: RailItem._indent),
         decoration: BoxDecoration(
           color: e.cursor ? C.surface2 : null,
           border: Border(left: BorderSide(color: e.selected ? C.accent : Colors.transparent, width: 2)),
         ),
         child: Row(
           children: [
-            Icon(e.icon, size: 20, color: color),
-            if (expanded) const SizedBox(width: 10),
-            if (expanded) Expanded(child: _Label(e.label, color: color)),
+            Icon(e.icon, size: 20, color: iconColor),
+            if (widget.expanded) const SizedBox(width: 10),
+            if (widget.expanded) Expanded(child: _Label(e.label, color: color)),
           ],
         ),
       ),
     );
-    return Tooltip(
-      message: e.tip,
-      child: onMenu == null
-          ? row
-          : GestureDetector(onSecondaryTapUp: (d) => onMenu!(d.globalPosition), child: row),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: _pointerEntered,
+      onHover: _pointerHovered,
+      onExit: _pointerExited,
+      child: Tooltip(
+        message: e.tip,
+        child: widget.onMenu == null
+            ? row
+            : GestureDetector(onSecondaryTapUp: (d) => widget.onMenu!(d.globalPosition), child: row),
+      ),
     );
   }
 }
