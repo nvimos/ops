@@ -549,10 +549,10 @@ class TasksViewState extends State<TasksView> implements TaskActions {
     return KeyEventResult.handled;
   }
 
-  void _tapRow(Object? key) {
+  void _tapRow(Object? key, int row) {
     final span = UiTiming.instance.span('tasks.select');
     focus.requestFocus();
-    browser.toggle(key);
+    browser.toggle(key, row: row);
     span.markPainted(); // the click -> the frame with the detail
   }
 
@@ -675,6 +675,8 @@ class TasksViewState extends State<TasksView> implements TaskActions {
               rows: rows,
               ws: ws,
               selected: browser.selection,
+              current: browser.selectedRow,
+              isCurrent: (row) => browser.currentRow() == row,
               scroll: scroll,
               scrolls: !steps,
               headerIcons:

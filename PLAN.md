@@ -1457,6 +1457,12 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     - the wheel mode steps one entry a notch; Shift + the wheel steps Settings' wheel step (5) in
       either mode
     - the task list does the same, stepping the current task (`WheelMode`, `ui/wheel_mode.dart`)
+      - there is one current row: a click, Up / Down, `j` / `k` and a wheel step all set it
+        (`TaskBrowser.select(key, row:)`), and the next step goes on from that row, in the order the list
+        shows, group headers skipped, as with `j` / `k`
+      - an item that shows in two groups (grouped by label) is lit on the clicked row only, never on both;
+        a click on its other row moves the highlight, a click on the open row closes it
+      - the plain wheel (scroll mode) scrolls and leaves the selection alone
     - so do the file lists (Changes: STAGED and CHANGES; Pull request: FILES CHANGED) and the
       commit list: the wheel steps the selected file or commit, staying inside the list (`FileTree.onStep`)
     - Up / Down in the Facets make the next entry the current view
