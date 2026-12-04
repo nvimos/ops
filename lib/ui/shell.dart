@@ -32,6 +32,7 @@ import 'active_dir_header.dart';
 import 'mode_rail.dart';
 import 'pr_view.dart';
 import 'search_field_scope.dart';
+import 'shown_stack.dart';
 import 'status_bar.dart';
 import 'tasks/tasks_view.dart';
 
@@ -823,13 +824,12 @@ class _ShellState extends State<Shell> {
     return _mode == Mode.help ? _help() : ConnectScreen(key: _startKey, onRail: _focusRail, autofocus: true);
   }
 
-  /// Every mode stays built (its state and scroll survive a switch), but only the shown one is in the
-  /// semantics tree. A keep-alive stack that skipped layout for hidden modes was tried on 2026-11-20
-  /// and reverted: a hidden mode that changed left dirty semantics and the app logged a storm of
-  /// assertions. Without the ExcludeSemantics the hidden modes kept sending semantics updates for
-  /// nodes the Windows accessibility tree never got ("Failed to update ui::AXTree, error: N will not be
-  /// in the tree and is not the new root", in bursts while a hidden mode refreshed).
-  Widget _modes() => IndexedStack(
+  /// Every mode stays built (its state and scroll survive a switch), but only the shown one is laid
+  /// out on a resize and is in the semantics tree ([ShownStack], TASK-198). Without the
+  /// ExcludeSemantics the hidden modes kept sending semantics updates for nodes the Windows
+  /// accessibility tree never got ("Failed to update ui::AXTree, error: N will not be in the tree and
+  /// is not the new root", in bursts while a hidden mode refreshed).
+  Widget _modes() => ShownStack(
     index: _mode.index,
     children: [
       for (final (i, child) in _modeViews().indexed) ExcludeSemantics(excluding: i != _mode.index, child: child),
@@ -840,7 +840,7 @@ class _ShellState extends State<Shell> {
   /// switch is a setState of the shell; with new instances every view, hidden ones too, rebuilt its
   /// whole subtree on each click (a few hundred ms in a debug build: the rail answered late, as if
   /// it waited for a double click). An identical widget is skipped by Flutter, so a switch now only
-  /// rebuilds the IndexedStack and the two ExcludeSemantics that change. The views still rebuild on
+  /// rebuilds the ShownStack and the two ExcludeSemantics that change. The views still rebuild on
   /// their own listeners and inherited widgets.
   List<Widget> _modeViews() {
     final inputs = (_pr, _reviewing, _ws, _add, _graph, _dirs, _settings, _log);

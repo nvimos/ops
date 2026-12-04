@@ -160,7 +160,8 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
   right-click menu (`showMenu`), as in Purrage.
   - exception, by the user (2026-11-19): the lines of the Ignore panes keep their hover buttons
     (Dirname, delete) and also get a right-click menu (OpenSpec change `ops-ignore-pane`)
-- The shell keeps every mode built in an `IndexedStack`, each wrapped in
+- The shell keeps every mode built in a `ShownStack` (an `IndexedStack` that lays out only the shown
+  mode on a resize, TASK-198), each wrapped in
   `ExcludeSemantics(excluding: <not shown>)`. Hidden modes that refreshed sent semantics updates the
   Windows accessibility bridge rejected (`Failed to update ui::AXTree, error: 144 will not be in the
   tree and is not the new root`, hundreds per run). Fix added 2026-11-19, not yet confirmed by a
@@ -655,12 +656,18 @@ says the rule, why, and the trap it came from.
     width change reflows at once, a drag (a second change within 150 ms) freezes the table once
     with one-line rows, scales it uniformly per frame, and reflows 150 ms after the last width
     change (`lib/ui/help_view.dart`, 2026-11-20)
-  - not laying out hidden modes, tried on 2026-11-20 and reverted (the file is gone): a
-    `KeepAliveStack` kept every mode's element and scroll but laid out only the shown child, since
-    `IndexedStack` lays out all nine on every window resize. A hidden mode that changed left
-    dirty semantics and the log filled with assertions (`!semantics.parentDataDirty`,
-    `!childSemantics.renderObject._needsLayout`). Any retry must let a dirty hidden subtree lay
-    itself out (or remove it from the render tree) first
+  - hidden pages kept alive are laid out on every resize (`IndexedStack` lays out all its
+    children): in Ops, nine modes were ~90 % of a resize (4,500 layout calls, 100-160 ms per width
+    change in a debug widget test; the shown mode alone 17-40 ms). Skipping hidden children
+    outright (`KeepAliveStack`, 2026-11-20, reverted) left them dirty or never laid out: the
+    semantics pass asserted (`!semantics.parentDataDirty`, `!childSemantics.renderObject._needsLayout`)
+    and code reading a hidden render box's size failed `hasSize`. What works (`lib/ui/shown_stack.dart`,
+    2026-12-04, TASK-198): lay every child out once, with `parentUsesSize: false` so each is its own
+    relayout boundary; on later layouts the shown child gets the new size and a hidden one is laid
+    out at the constraints it kept (`child.layout(child.constraints)`, a no-op unless it changed
+    itself). A hidden subtree that changes lays itself out at its old size, so nothing stays dirty;
+    paint, hit tests, semantics, focus and finders see only the shown child
+    (`test/shown_stack_test.dart`; `test/shell_resize_test.dart` fails if a naive skip comes back)
   - the Help table keeps at least 250 px per column and clips the right edge below that
 - The window is at least 468 px wide (rail 180 + divider + the narrowest pane 280 + its 7 px
   edge), enforced by `WM_GETMINMAXINFO` in `windows/runner/win32_window.cpp`; without it a 280 px
