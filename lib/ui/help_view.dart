@@ -19,6 +19,7 @@ const keyTable = [
       ('Alt+1…9', 'mode by its place on the rail'),
       ('<  >', 'on the rail: collapse or expand it'),
       ('Ctrl+B', 'expand or collapse the sidebar'),
+      ('Ctrl+Shift+C', 'the commit message as a dialog: Accept commits what is staged, Hide keeps the text, Cancel clears it'),
       ('?', 'this list (the Help mode), also from an empty search field; again: back to where you were'),
       ('b', 'show or hide the debug bar'),
       ('Tab', 'next element'),

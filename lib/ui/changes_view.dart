@@ -45,7 +45,9 @@ class ChangesView extends StatefulWidget {
 
 class ChangesViewState extends State<ChangesView> {
   ChangesState? _state;
-  final _message = TextEditingController();
+
+  /// The commit message: the session's draft, shared with the commit dialog.
+  TextEditingController get _message => st.session.commitDraft.text;
 
   /// The shell gives the keyboard here when the mode is shown.
   final focus = FocusNode(debugLabel: 'changes');
@@ -109,7 +111,6 @@ class ChangesViewState extends State<ChangesView> {
     _branchFocus.dispose();
     _openBranches.dispose();
     _state?.dispose();
-    _message.dispose();
     super.dispose();
   }
 

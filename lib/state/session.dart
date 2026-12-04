@@ -13,6 +13,7 @@ import '../local/repo_watcher.dart' show RepoWatcher;
 import '../local/terminals.dart';
 import '../rpc/client.dart';
 import 'action_queue.dart';
+import 'commit_draft.dart';
 import 'diff_prefs.dart';
 import 'merge_conflict.dart';
 import 'notices.dart';
@@ -42,6 +43,9 @@ class Session extends ChangeNotifier {
 
   /// The user's small settings (recent folders, view choices).
   Prefs get prefs => _prefs;
+
+  /// The commit message draft, shared by the Changes field and the commit dialog.
+  late final commitDraft = CommitDraft(_prefs);
 
   /// System pointer size for tooltip placement; started by the app on Windows.
   final PointerSize pointerSize;
@@ -553,6 +557,7 @@ class Session extends ChangeNotifier {
     _disposed = true;
     _drop();
     _store?.dispose();
+    commitDraft.dispose();
     gitChanged.dispose();
     historyChanged.dispose();
     fetchSettingChanged.dispose();
