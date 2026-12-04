@@ -223,7 +223,13 @@ the plan wins where they disagree. Keep them vague (no buttons, no keys) when up
     about 100 rebuilds per step (`test/add_ignore_move_cost_test.dart` gates it)
   - the list items and section counts were rebuilt per build (`rows.where` per header); now cached
     on the identity of `visible`
-  - the preview loaded on every step; now after the frame, and only where the cursor rests
+  - the preview loaded on every step; then after the frame, and only where the cursor rests (a
+    held key showed nothing until 120 ms after it was let go; "the delay is too much", the user,
+    2026-12-04). Now `PreviewState` keeps what it read (500 files / 32 MB of file bytes, checked
+    against a `stat` per show, so an edit is never shown stale), the view reads 12 rows ahead and
+    4 behind, a stored file draws in the step, a miss keeps the old preview dimmed and loads at
+    most every 40 ms while the key is held (`test/add_ignore_preview_speed_test.dart`: 1 of 20
+    held steps showed its file before, 20 of 20 after). The user prefers memory to waiting here
   - `git status` reloads overlapped (each 3 s, one per hint); the store now runs one at a time and
     folds a burst into one more run
 - Changes on the same fixture, 2026-12-04 (TASK-264): a step was 288 ms p50 in the snappy test
