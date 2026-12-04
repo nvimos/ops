@@ -112,17 +112,18 @@ void main() {
   });
 
   test('a followed link gives its file a button, Run for one Windows would execute', () async {
-    if (skipOffWindows()) return;
-    final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => Uint8List.fromList(utf8.encode('x')));
+    final root = onHost('C:/repo', '/repo');
+    final outside = onHost('C:/x/a.txt', '/x/a.txt');
+    final state = PreviewState(root: () => root, read: (path, limit) async => Uint8List.fromList(utf8.encode('x')));
     addTearDown(state.dispose);
     List<(String, bool)> buttons() => [for (final i in state.items.whereType<PreviewLaunch>()) (i.path, i.program)];
 
     await state.load(['a.txt']);
     expect(buttons(), isEmpty, reason: 'a highlighted file needs no button');
-    await state.load(['C:/x/a.txt'], followed: true);
-    expect(buttons(), [('C:/x/a.txt', false)]);
+    await state.load([outside], followed: true);
+    expect(buttons(), [(outside, false)]);
     await state.load(['go.CMD'], followed: true);
-    expect(buttons(), [('C:/repo/go.CMD', true)]);
+    expect(buttons(), [('$root/go.CMD', true)]);
     expect(state.followed, isTrue);
     for (final name in ['a.exe', 'a.vbs', 'a.js', 'a.lnk', 'a.scr', 'a.hta', 'a.bat. ']) {
       expect(isProgramName(name), isTrue, reason: name);

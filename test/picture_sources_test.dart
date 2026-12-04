@@ -1,6 +1,7 @@
 // Which pictures a document may load. Pure: the links of the "disk" are a map.
-// Windows paths and shares only; whether macOS and Linux need it too is TASK-245.
-@TestOn('windows')
+// Shares and drive letters are Windows only: a `//host/share` path signs in to that machine there and
+// is a plain local path on macOS and Linux, which mount shares as folders (TASK-245). The schemes are
+// refused everywhere.
 library;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +11,7 @@ void main() {
   String? check(String source, {String folder = r'C:\repo\docs', Map<String, String> links = const {}}) =>
       pictureRefusal(source, folder: folder, linkTarget: (path) => links[path]);
 
-  test('files of this machine and bytes inside the page are loaded', () {
+  test('files of this machine and bytes inside the page are loaded', testOn: 'windows', () {
     for (final source in [
       r'C:\repo\docs\a.png',
       'C:/repo/docs/../img/a b.png',
@@ -23,7 +24,7 @@ void main() {
     }
   });
 
-  test('a network share or device path is refused, however it is written', () {
+  test('a network share or device path is refused, however it is written', testOn: 'windows', () {
     for (final source in [
       r'\\host\share\a.png',
       '//host/share/a.png',
@@ -49,7 +50,7 @@ void main() {
     expect(check('file:///C:/a%2Fb.png'), 'not a readable file address');
   });
 
-  test('a document on a share may load from that share, and no other', () {
+  test('a document on a share may load from that share, and no other', testOn: 'windows', () {
     const folder = r'\\nas\work\repo\docs';
     expect(check(r'\\nas\work\repo\docs\a.png', folder: folder), isNull);
     expect(check('file://nas/work/repo/a.png', folder: folder), isNull);
@@ -58,7 +59,7 @@ void main() {
     expect(check(r'\\evil\work\a.png', folder: folder), contains('network share'));
   });
 
-  test('a link that leads to a share is refused, wherever on the path it is', () {
+  test('a link that leads to a share is refused, wherever on the path it is', testOn: 'windows', () {
     for (final target in [r'\\host\share\a.png', r'\??\UNC\host\share\a.png', r'UNC\host\share\a.png']) {
       expect(check(r'C:\repo\docs\a.png', links: {r'C:\repo\docs\a.png': target}), contains('network share'),
           reason: target);
@@ -68,7 +69,7 @@ void main() {
     expect(check(r'C:\repo\docs\one\a.png', links: chain), contains('network share'));
   });
 
-  test('a link that stays on this machine is loaded; one that loops is not', () {
+  test('a link that stays on this machine is loaded; one that loops is not', testOn: 'windows', () {
     final junction = {r'C:\repo\docs\img': r'\??\C:\repo\pictures'};
     expect(check(r'C:\repo\docs\img\a.png', links: junction), isNull);
     final loop = {r'C:\repo\docs\a': 'b', r'C:\repo\docs\b': 'a'};

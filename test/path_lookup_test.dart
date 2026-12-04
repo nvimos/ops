@@ -1,7 +1,8 @@
 // Programs started by name come from PATH only (finding S12): Windows would take them from the working
 // folder first, which may be a repository with its own `nvim.exe`. The planted programs here are empty
 // files, so nothing of theirs could run; the starts are recorded, not made.
-@TestOn('windows')
+// The planted programs are Windows only: macOS and Linux never look in the working folder for a bare
+// name, so there is nothing to plant; their PATH rules are checked on any host (TASK-245).
 library;
 
 import 'dart:io';
@@ -14,10 +15,14 @@ import 'package:nvimos_poc/state/nvim_launcher.dart';
 import 'support/fake_system.dart';
 import 'support/temp_dirs.dart';
 
+/// Why the planted programs are not tried off Windows (see the top).
+final _windowsOnly = Platform.isWindows ? null : 'Windows only: a bare name is never looked up in the working folder';
+
 void main() {
   late String repo, bin, shims;
 
   setUp(() async {
+    if (!Platform.isWindows) return;
     final root = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_path_')).absolute.path;
     repo = '$root\\repo';
     bin = '$root\\bin';
@@ -48,7 +53,13 @@ void main() {
   /// PATH with what would find the repository's programs in front of the real folder.
   Env machine({String? real}) => Env({'PATH': ['.', '', 'repo', repo, '"$repo\\"', ?real].join(';')});
 
-  group('findOnPath', () {
+  test('macOS and Linux split at colons, add no extension and skip relative entries', () {
+    const env = Env({'PATH': '.::relative:/repo:/usr/bin'}, isWindows: false);
+    expect(findOnPath('nvim', env, exists: (_) => true), '/repo/nvim');
+    expect(findOnPath('nvim', env, avoid: ['/repo/'], exists: (_) => true), '/usr/bin/nvim');
+  });
+
+  group('findOnPath', skip: _windowsOnly, () {
     test('only absolute entries count, and none that is the working or the opened folder', () async {
       await inRepo(() async {
         expect(findOnPath('nvim', machine(real: bin), avoid: [repo.toUpperCase()]), '$bin\\nvim.exe');
@@ -68,14 +79,9 @@ void main() {
       expect(findOnPath('nvim', Env({'PATH': '$shims;$bin'})), '$bin\\nvim.exe');
       expect(findOnPath('code.cmd', Env({'PATH': '$bin;$shims'})), '$shims\\code.cmd');
     });
-
-    test('macOS and Linux split at colons and add no extension', () {
-      const env = Env({'PATH': '.::relative:/usr/bin'}, isWindows: false);
-      expect(findOnPath('nvim', env, exists: (_) => true), '/usr/bin/nvim');
-    });
   });
 
-  group('from inside a repository with its own programs', () {
+  group('from inside a repository with its own programs', skip: _windowsOnly, () {
     test('every Neovim start takes the one on PATH', () async {
       for (final kind in [NvimKind.console, NvimKind.qt]) {
         final runner = FakeRunner();
