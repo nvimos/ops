@@ -321,8 +321,17 @@ Settings
 | `h` / `l`, `Left` / `Right` | on the tab row: the previous / next tab; stops at the first and the last |
 | `Tab` / `S-Tab`    | rail → tab row → page → rail, and back                  |
 | `Left`             | on the page: the rail (in a text field it moves the caret) |
+| `j` / `k`, `Down` / `Up` | scroll the page 3 lines (`Shift`: 10); `PgDn` / `PgUp` a view less one line; the mode takes the keys on a switch |
+| `?`                | Help, as in every mode (`/` is the character, not the key it shares) |
 | `/`                | the search field above the tabs: it filters the settings of every tab, grouped by tab, matches marked (every word a start of a word of the label, description, choices, extra words or tab name); the controls work in the results; `Down` goes into them |
 | `Esc`              | in the field or the results: clear the search, the tab that was open comes back |
+
+Help
+
+| Key                | Action                                                  |
+|--------------------|---------------------------------------------------------|
+| arrows             | from key to key, the key moved to scrolled into view; `Up` / `Down` in the column, `Left` / `Right` the next column on the nearest key; at an edge nothing moves; from the mode itself, the first key in view |
+| letters, `/`       | the search field (letters are search text in Help)      |
 
 Back
 

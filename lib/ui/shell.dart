@@ -434,6 +434,8 @@ class _ShellState extends State<Shell> {
       _ when e.character == 'P' => _run(_openHeadPicker),
       _ when e.character == '/' && _mode == Mode.help => _run(() => _helpKey.currentState?.startSearch()),
       _ when _mode == Mode.help && _printable(e.character) => _run(() => _helpKey.currentState?.type(e.character!)),
+      // An arrow from Help's own node: into the key grid, on the first key in view (TASK-247).
+      final k when _mode == Mode.help && _isArrow(k) => _helpKey.currentState?.arrow(e) ?? false,
       // `b` (bug): the debug bar, as the bug button in the status bar; in Help it is search text.
       LogicalKeyboardKey.keyB when !hw.isShiftPressed => _run(() => debugBarVisible.value = !debugBarVisible.value),
       _ when _railFocus.hasFocus => false,
