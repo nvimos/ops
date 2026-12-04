@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/dirs_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
+import 'package:nvimos_poc/ui/shown_stack.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'session_test.dart' show until;
@@ -47,7 +48,7 @@ void main() {
       await t.pump();
     }
 
-    int shown() => t.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+    int shown() => t.widget<ShownStack>(find.byType(ShownStack)).index;
     Future<void> settle() async {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
       await t.pump();

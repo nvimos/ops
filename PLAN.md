@@ -2122,9 +2122,9 @@ products and their vision, of how things work, with utmost humility and gratitud
   - the rail snaps its width; only its labels fade in
   - dragging the edge of the Add and Ignore side pane lays the list and the pane out at the new
     width but rebuilds neither of them
-  - hidden modes still lay out on a window resize: a keep-alive stack that skipped them was tried
-    on 2026-11-20 and reverted (a hidden mode that changed left dirty semantics and the log filled
-    with assertions); do not retry it without a plan for dirty hidden subtrees
+  - a window resize lays out only the shown mode: the hidden ones keep the size they had and are
+    laid out at the new one when shown; a hidden mode that changes (a load) is laid out at its old
+    size, so it never stays half done
   - a window resize over Help freezes the table, scales it uniformly to the new width, and reflows
     150 ms after the last change; descriptions are one line while resizing, and a column never goes
     below 250 px (the right edge clips instead)

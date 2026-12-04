@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 /// Whether the mode a state belongs to is on screen, for a state that re-queries the backend on
-/// git hints. Every mode stays built in the shell's `IndexedStack`; a hidden one does no work: its
+/// git hints. Every mode stays built in the shell's `ShownStack`; a hidden one does no work: its
 /// hint handler asks [defer], which marks it stale and says to skip, and [onShown] runs once when
 /// the mode comes back, only if something was skipped.
 ///

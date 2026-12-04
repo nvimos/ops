@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/shell.dart';
+import 'package:nvimos_poc/ui/shown_stack.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/nvim.dart';
@@ -38,7 +39,7 @@ void main() {
       await settle();
     }
 
-    int shown() => t.widget<IndexedStack>(find.byType(IndexedStack)).index!;
+    int shown() => t.widget<ShownStack>(find.byType(ShownStack)).index;
     String? focused() => FocusManager.instance.primaryFocus?.debugLabel;
 
     await settle();
