@@ -10,6 +10,7 @@ import 'nav_keys.dart';
 import 'reveal.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The start screen: the recent entries, open a folder, connect to or start a Neovim. Shown while
 /// not connected, and in the Repos mode over an open session (Esc, [onBack]).
@@ -402,7 +403,7 @@ class AddressRow extends StatelessWidget {
       ),
       if (remote) ...[
         const SizedBox(width: 8),
-        const Tooltip(
+        const Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Anyone on the path can read and change this Neovim session',
           child: Pill('remote, unencrypted', color: C.yellow),
         ),
@@ -441,7 +442,7 @@ class StartButtons extends StatelessWidget {
 
   Widget _start((NvimKind, String, IconData, String) b) {
     final (kind, label, icon, tip) = b;
-    return Tooltip(
+    return Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tip,
       child: SmallButton(
         starting == kind ? 'Starting…' : label,
@@ -457,7 +458,7 @@ class StartButtons extends StatelessWidget {
     runSpacing: 8,
     children: [
       for (final b in _buttons) _start(b),
-      Tooltip(
+      Tooltip(positionDelegate: pointerTooltipPosition, 
         message: 'stop every nvim --headless of this user (from the process list)',
         child: SmallButton('Stop headless', icon: Icons.stop, danger: true, onPressed: starting == null ? onStopHeadless : null),
       ),
@@ -586,7 +587,7 @@ class RecentRow extends StatelessWidget {
   bool get _folder => recent.kind == BackendKind.local;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: _folder ? 'open this folder (no Neovim)' : 'connect to this Neovim',
     child: HoverRow(
       onTap: onOpen,
@@ -600,7 +601,7 @@ class RecentRow extends StatelessWidget {
           const SizedBox(width: 8),
           Pill(_folder ? 'folder' : 'Neovim'),
           const SizedBox(width: 4),
-          Tooltip(
+          Tooltip(positionDelegate: pointerTooltipPosition, 
             message: 'forget this entry',
             child: MouseRegion(
               cursor: SystemMouseCursors.click,

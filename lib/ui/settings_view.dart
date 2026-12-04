@@ -12,6 +12,7 @@ import 'nav_keys.dart';
 import 'page_step.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The Settings mode, in three tabs ([SettingsTab]): how a project and its files open, what happens
 /// to a file, and the window. Page: owns the keys and the fields' text; [SettingsState] does the work.
@@ -295,7 +296,7 @@ class SettingsViewState extends State<SettingsView> {
 
   Widget _tooltips() => _TooltipDistance(
     automatic: st.tooltipDistanceAutomatic,
-    automaticHint: st.tooltipAutomaticHint(devicePixelRatio: MediaQuery.devicePixelRatioOf(context)),
+    automaticHint: st.tooltipAutomaticHint,
     controller: _tooltipDistance,
     onAutomatic: () {
       _tooltipDistance.clear();
@@ -332,7 +333,7 @@ class _SearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: 'Search every setting (/); Escape clears',
       child: Focus(
         canRequestFocus: false,
@@ -403,7 +404,7 @@ class _TabButton extends StatelessWidget {
     container: true,
     button: true,
     selected: selected,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tab.holds,
       child: InkWell(
         canRequestFocus: false, // the row is the stop, not each tab
@@ -447,7 +448,7 @@ class _TrackRail extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: Semantics(
           container: true, // its own node, so the tooltip's bubble keeps its parent
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: enabled
                 ? 'This project keeps its own order and hidden modes; off: the one arrangement of every project'
                 : 'Open a project to give it its own rail',
@@ -497,7 +498,7 @@ class _RepoOnly extends StatelessWidget {
         alignment: Alignment.centerLeft,
         child: Semantics(
           container: true, // its own node, so the tooltip's bubble keeps its parent
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: enabled
                 ? 'Ticked: this repository keeps its own choice; unticked: it follows the one for every repository'
                 : 'Open a repository to give it its own choice',
@@ -538,7 +539,7 @@ class _ResetRail extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
     child: Align(
       alignment: Alignment.centerLeft,
-      child: Tooltip(
+      child: Tooltip(positionDelegate: pointerTooltipPosition, 
         message: 'The default order, with every mode shown (this project\'s own rail while it is tracked)',
         child: SmallButton('Reset the rail', onPressed: onPressed),
       ),
@@ -620,7 +621,7 @@ class _HiddenMode extends StatelessWidget {
   final VoidCallback onShow;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Put ${mode.label} back on the rail',
     child: HoverRow(
       onTap: onShow,
@@ -676,7 +677,7 @@ class _EditorRow extends StatelessWidget {
   final VoidCallback? onPick;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: inUse ? 'The editor in use' : 'Use ${option.label}',
     child: _Choice(label: option.label, on: inUse, hint: option.command, onTap: onPick),
   );
@@ -690,7 +691,7 @@ class _TerminalRow extends StatelessWidget {
   final VoidCallback onPick;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Use ${option.label} for the terminal button',
     child: _Choice(label: option.label, on: inUse, hint: option.exe, onTap: onPick),
   );
@@ -726,7 +727,7 @@ class _CommandField extends StatelessWidget {
         const SizedBox(width: 8),
         SmallButton('Save', primary: true, onPressed: onSave),
         const SizedBox(width: 6),
-        Tooltip(message: 'Open PLAN.md in this editor', child: SmallButton('Test', onPressed: onTest)),
+        Tooltip(positionDelegate: pointerTooltipPosition, message: 'Open PLAN.md in this editor', child: SmallButton('Test', onPressed: onTest)),
         const SizedBox(width: 6),
         if (custom) SmallButton('Use the detected one', onPressed: onDetected),
       ],
@@ -774,7 +775,7 @@ class _WheelField extends StatelessWidget {
   );
 }
 
-/// Tooltip distance: Automatic (from the pointer size) or a fixed logical px.
+/// The pointer size tooltips go by: Automatic (from Windows) or a fixed logical px.
 class _TooltipDistance extends StatelessWidget {
   const _TooltipDistance({
     required this.automatic,
@@ -810,7 +811,7 @@ class _TooltipDistance extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            Text(automatic ? 'type a number for a fixed distance' : 'range $_range px', style: T.tiny),
+            Text(automatic ? 'type a number for a fixed pointer size' : 'range $_range px', style: T.tiny),
           ],
         ),
       ),

@@ -6,6 +6,7 @@ import 'page_step.dart';
 import 'reveal.dart' show builtRowExtent;
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The Log mode: action reports and repository scans, newest first. Each row
 /// opens to its full detail; the text is selectable.
@@ -89,7 +90,7 @@ class LogViewState extends State<LogView> {
 
   Widget _row(LogEntry entry, int index) {
     final open = _open.contains(index);
-    return Tooltip(
+    return Tooltip(positionDelegate: pointerTooltipPosition, 
       message: open ? 'Fold this report' : 'Open the full report',
       child: HoverRow(
         selected: index == _cursor,
@@ -132,7 +133,7 @@ class LogViewState extends State<LogView> {
           if (id != null && widget.onOpenTask != null)
             Semantics(
               container: true,
-              child: Tooltip(
+              child: Tooltip(positionDelegate: pointerTooltipPosition, 
                 message: 'Open $id in Tasks',
                 child: MouseRegion(
                   cursor: SystemMouseCursors.click,

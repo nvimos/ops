@@ -7,6 +7,7 @@ import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'graph_list.dart' show segmentColor;
+import '../pointer_tooltip.dart';
 
 /// The selected commit: who and when, the line of work it came on, its parents, the message and
 /// the files it changed. A dumb molecule: values in, callbacks out.
@@ -100,7 +101,7 @@ class MergeDiffToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: combined ? 'Show everything the merge brought in (m)' : 'Show only what the merge itself did (m)',
       child: SmallButton(combined ? 'Everything brought in' : 'What the merge did', icon: Icons.call_merge, onPressed: onPressed),
     ),
@@ -209,7 +210,7 @@ class ParentLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: 'Go to ${shortSha(sha)}',
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

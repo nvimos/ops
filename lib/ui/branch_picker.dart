@@ -10,6 +10,7 @@ import '../state/session.dart';
 import 'reveal.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Loads the remotes and their branches when the list opens (`RepoBackend.remoteBranches`).
 typedef RemoteLoader = Future<RemoteBranches> Function();
@@ -680,7 +681,7 @@ class _FetchButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: 'Fetch every remote (F5)',
       waitDuration: const Duration(milliseconds: 600),
       child: InkWell(
@@ -715,7 +716,7 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true, // the tooltip's own node (see CLAUDE.md, tooltip semantics)
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: '${row.remote}: ${row.url.isEmpty ? 'no url' : row.url}\nRight or Left opens or closes it, F5 fetches it',
       waitDuration: const Duration(milliseconds: 600),
       child: HoverRow(
@@ -776,7 +777,7 @@ class _BranchOption extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true, // the tooltip's own node (see CLAUDE.md, tooltip semantics)
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tip,
       waitDuration: const Duration(milliseconds: 600),
       child: HoverRow(

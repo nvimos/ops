@@ -11,6 +11,7 @@ import '../state/preview.dart';
 import '../state/preview_links.dart' show linkTargetTip, visibleText;
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The preview of the highlighted files, one under the other: text as numbered lines, a picture, a
 /// PDF's first pages, or a sentence (and an Open button) for what cannot be drawn. One selection area
@@ -147,7 +148,7 @@ class PreviewButton extends StatelessWidget {
         : _button('Preview raw', 'Documents show their raw text: click to render them', () => onRender(true));
   }
 
-  Widget _button(String label, String tip, VoidCallback onTap) => Tooltip(
+  Widget _button(String label, String tip, VoidCallback onTap) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tip,
     child: SmallButton(
       label,
@@ -283,7 +284,7 @@ class _Launch extends StatelessWidget {
       children: [
         Expanded(child: _Facts(text: text, facts: facts)),
         SelectionContainer.disabled(
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: '${program ? 'Start this program, as a double click would' : 'Open with the default app'}:\n'
                 '${visibleText(path)}',
             child: SmallButton(program ? 'Run' : 'Open', icon: program ? Icons.play_arrow : Icons.open_in_new, onPressed: onOpen),

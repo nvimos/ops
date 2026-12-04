@@ -7,6 +7,7 @@ import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// One merge as the dialogs drive it: Merge in Pull request, Finish in the conflict view. The
 /// callbacks are the state's; the flow in [mergeWithChoices] only asks and reports.
@@ -137,7 +138,7 @@ class ConflictNote extends StatelessWidget {
       const SizedBox(width: 12),
       Semantics(
         container: true,
-        child: Tooltip(
+        child: Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Open the first conflicted file of the merge worktree in a new editor window',
           child: SmallButton('open', icon: Icons.open_in_new, onPressed: onOpen),
         ),
@@ -145,7 +146,7 @@ class ConflictNote extends StatelessWidget {
       const SizedBox(width: 8),
       Semantics(
         container: true,
-        child: Tooltip(
+        child: Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Throw the merge away: the worktree goes, base is not touched',
           child: SmallButton('throw away', icon: Icons.delete_outline, onPressed: onThrowAway),
         ),

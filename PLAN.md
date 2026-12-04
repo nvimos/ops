@@ -2041,12 +2041,22 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   follows the trash choice
 - WHEEL: rows one Shift + wheel notch moves a list
   - 2 to 1000, 5 until chosen; a number out of the range is said under the field and not saved
-- TOOLTIPS: how far below a control a tooltip sits (`TooltipThemeData.verticalOffset`)
-  - Automatic (default): Windows `HKCU\Control Panel\Cursors\CursorBaseSize` (pixels; ~32 default)
-    over the method channel `nvimos/pointer`, re-read on `WM_SETTINGCHANGE`; logical offset is
-    `max(24, size / DPR)`. `Software\Microsoft\Accessibility\CursorSize` (1–15) is fallback only.
-    Off Windows, Automatic is 24. The row shows what Automatic found ("pointer 80 px → 40 px")
-  - a fixed number (0 to 500 logical px) overrides Automatic until Automatic is chosen again
+- TOOLTIPS: the mouse pointer's size, which places every tooltip (`lib/ui/pointer_tooltip.dart`,
+  TASK-210, the user's rule of 2026-12-04)
+  - a tooltip sits just above the pointer's tip, centred on it across, with a gap of half the
+    pointer's size, at most 8 px; near the top edge, where it does not fit, below the whole pointer
+    (its full size, then the gap); always inside the window
+  - every `Tooltip` passes `positionDelegate: pointerTooltipPosition` (a test fails on one that
+    doesn't); the mouse position comes from a global pointer route. With no mouse over the control
+    (keyboard focus) and in Flutter's own tooltips (an `IconButton`): the theme's place, 24 px
+    above the control's centre (`preferBelow: false`)
+  - Automatic (default): Windows `HKCU\Control Panel\Cursors\CursorBaseSize` over the method channel
+    `nvimos/pointer`, re-read on `WM_SETTINGCHANGE`; `Software\Microsoft\Accessibility\CursorSize`
+    (1–15, 16 × (n + 1) px) is the fallback. Windows draws the pointer at that size times the display
+    scale, so it is the size in logical px as it is (until 2026-12-04 it was divided by the scale:
+    80 px read as 64 at 125 %). Off Windows, 32. The row shows what it found ("pointer 80 px")
+  - a fixed number (0 to 500 logical px) is the pointer size instead, until Automatic is chosen again
+    (a number saved before 2026-12-04 was a distance below the control; it now reads as the size)
 - PREVIEW: whether the Add and Ignore preview draws a PDF's first pages (off: a note and an Open
   button)
   - PDF pages are drawn only in the release builds (`make single`, `make release`, the release

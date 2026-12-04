@@ -33,6 +33,7 @@ import 'side_pane.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'wheel_mode.dart';
+import 'pointer_tooltip.dart';
 
 /// The Add and Ignore mode: every changed or untracked path as one whole-file row, in sections
 /// (conflicts, staged, changed, untracked), with a filter, a selection and the row actions add,
@@ -884,17 +885,17 @@ List<PopupMenuEntry<RowMenu>> rowMenuItems({required bool permanent}) => [
   const PopupMenuItem(
     value: RowMenu.open,
     height: 32,
-    child: Tooltip(message: 'Open the row in the editor', child: Text('Open')),
+    child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Open the row in the editor', child: Text('Open')),
   ),
   const PopupMenuItem(
     value: RowMenu.ignore,
     height: 32,
-    child: Tooltip(message: 'Choose what to ignore and where the rule goes', child: Text('Ignore…')),
+    child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Choose what to ignore and where the rule goes', child: Text('Ignore…')),
   ),
   PopupMenuItem(
     value: RowMenu.delete,
     height: 32,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: permanent
           ? 'Delete the highlighted rows for good: there is no way back'
           : 'Delete the highlighted rows: to the Recycle Bin on Windows, the Trash on macOS, '
@@ -1092,7 +1093,7 @@ class _SideTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tip,
       child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap, focusNode: focusNode),
     ),
@@ -1357,7 +1358,7 @@ class AddIgnoreRowTile extends StatelessWidget {
         height: addIgnoreRowHeight,
         child: Row(
           children: [
-            Tooltip(
+            Tooltip(positionDelegate: pointerTooltipPosition, 
               message: _kindTip(row, letter),
               child: SizedBox(width: 18, child: Text(letter, style: T.small.copyWith(color: color, fontWeight: FontWeight.w600))),
             ),

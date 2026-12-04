@@ -7,6 +7,7 @@ import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'icons.dart';
+import '../pointer_tooltip.dart';
 
 /// The Tasks Facets pane: project, running agents, Inbox, task views by status, sources, labels.
 class TasksNav extends StatelessWidget {
@@ -181,7 +182,7 @@ class LabelsHeader extends StatelessWidget {
     ),
   );
 
-  Widget _title() => Tooltip(
+  Widget _title() => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Click: sort by name / by number of tasks',
     child: InkWell(
       onTap: onToggleSort,
@@ -271,7 +272,7 @@ class ProjectScope extends StatelessWidget {
     ),
   );
 
-  Widget _toggle() => Tooltip(
+  Widget _toggle() => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Shift+A: this project / all projects',
     child: InkWell(
       onTap: info.onToggle,
@@ -289,7 +290,7 @@ class JobRow extends StatelessWidget {
   final VoidCallback onCancel;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: '${job.label}\nclick to cancel',
     child: HoverRow(
       onTap: onCancel,
@@ -439,7 +440,7 @@ class IconTap extends StatelessWidget {
   final List<String> labelRoom;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tooltip,
     child: InkWell(
       onTap: onTap,

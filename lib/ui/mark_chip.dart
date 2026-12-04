@@ -4,6 +4,7 @@ import '../state/review_marks.dart';
 import '../tasks/commit_marks.dart';
 import 'text_width.dart';
 import 'theme.dart';
+import 'pointer_tooltip.dart';
 
 /// The review's marks, and what a click on one of them does.
 typedef ReviewLinks = ({ReviewMarks marks, ValueChanged<MarkRef> onOpen});
@@ -23,7 +24,7 @@ class MarkChip extends StatelessWidget {
   Widget _button() => Semantics(
     container: true, // its own node: the tooltip must not merge with the row's
     button: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: mark.kind == MarkKind.task ? 'Open this task' : 'Open this proposal',
       child: InkWell(
         mouseCursor: SystemMouseCursors.click,
@@ -82,7 +83,7 @@ class _MarksHeaderState extends State<MarksHeader> {
     child: _expanded ? _wrapped(marks) : _oneLine(marks),
   );
 
-  Widget _label({required bool more}) => Tooltip(
+  Widget _label({required bool more}) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: _expanded ? 'Show the commit names on one line' : 'Show every commit name',
     child: InkWell(
       mouseCursor: SystemMouseCursors.click,

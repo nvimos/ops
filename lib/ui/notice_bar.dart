@@ -4,6 +4,7 @@ import '../state/notices.dart';
 import 'error_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The bar above the status bar that tells what an action did wrong, in every mode. It stays while the
 /// mouse is over it, goes on its own afterwards, has the full text behind Details, and counts a
@@ -50,7 +51,7 @@ class _Bar extends StatelessWidget {
         if (notice.count > 1) Padding(padding: const EdgeInsets.only(left: 8), child: Pill('×${notice.count}')),
         if (notice.hasDetail) ...[
           const SizedBox(width: 8),
-          Tooltip(message: 'The full text, with the trace', child: SmallButton('Details', onPressed: onDetails)),
+          Tooltip(positionDelegate: pointerTooltipPosition, message: 'The full text, with the trace', child: SmallButton('Details', onPressed: onDetails)),
         ],
         const SizedBox(width: 4),
         IconAction(icon: Icons.close, tooltip: 'Dismiss', onPressed: onClose),

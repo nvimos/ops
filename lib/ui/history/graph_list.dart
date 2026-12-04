@@ -7,6 +7,7 @@ import '../../state/history.dart';
 import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../pointer_tooltip.dart';
 
 /// The colours of the lines of work: the default branch takes the accent, the others a colour from
 /// their name, so a branch keeps its colour between loads.
@@ -172,7 +173,7 @@ class GraphRowContent extends StatelessWidget {
         ? const SizedBox.shrink()
         : Semantics(
             container: true,
-            child: Tooltip(message: dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
+            child: Tooltip(positionDelegate: pointerTooltipPosition, message: dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
           ),
   );
 
@@ -256,7 +257,7 @@ class LabelPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: [text, ?note].join('\n'),
       child: Pill(text, color: color, maxLines: 1),
     ),
@@ -404,7 +405,7 @@ class StackHeadingRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: heading.folded ? 'Show its commits' : 'Hide its commits',
       child: HoverRow(
         padding: const EdgeInsets.symmetric(horizontal: 6),
