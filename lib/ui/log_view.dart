@@ -10,10 +10,13 @@ import 'widgets.dart';
 /// The Log mode: action reports and repository scans, newest first. Each row
 /// opens to its full detail; the text is selectable.
 class LogView extends StatefulWidget {
-  const LogView({super.key, required this.log, this.focusNode});
+  const LogView({super.key, required this.log, this.focusNode, this.onOpenTask});
 
   final LogState log;
   final FocusNode? focusNode;
+
+  /// Open a task in Tasks (an entry about a task offers it).
+  final void Function(String id)? onOpenTask;
 
   @override
   State<LogView> createState() => LogViewState();
@@ -38,6 +41,8 @@ class LogViewState extends State<LogView> {
     return KeyEventResult.handled;
   }
 
+  void _copySession() => Clipboard.setData(ClipboardData(text: widget.log.sessionText()));
+
   @override
   Widget build(BuildContext context) {
     return Focus(
@@ -46,7 +51,20 @@ class LogViewState extends State<LogView> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PaneHeader(title: Text('LOG')),
+          PaneHeader(
+            title: const Text('LOG'),
+            trailing: [
+              Semantics(
+                container: true,
+                child: IconButton(
+                  icon: const Icon(Icons.copy, size: 16),
+                  tooltip: 'Copy session: the log lines of this session to the clipboard',
+                  mouseCursor: SystemMouseCursors.click,
+                  onPressed: _copySession,
+                ),
+              ),
+            ],
+          ),
           Expanded(
             child: ListenableBuilder(
               listenable: widget.log,
@@ -96,13 +114,36 @@ class LogViewState extends State<LogView> {
                 Icon(open ? Icons.expand_less : Icons.expand_more, size: 16, color: C.muted),
               ],
             ),
-            if (open)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: SelectionArea(child: Text(entry.detail, style: T.code)),
-              ),
+            if (open) _detail(entry),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _detail(LogEntry entry) {
+    final id = entry.taskId;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SelectionArea(child: Text(entry.detail, style: T.code)),
+          if (id != null && widget.onOpenTask != null)
+            Semantics(
+              container: true,
+              child: Tooltip(
+                message: 'Open $id in Tasks',
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.click,
+                  child: TextButton(
+                    onPressed: () => widget.onOpenTask!(id),
+                    child: SelectionContainer.disabled(child: Text('Open $id')),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
