@@ -44,6 +44,10 @@ class DirsViewState extends State<DirsView> {
   final _filterFocus = FocusNode(debugLabel: 'dirs filter');
   final _filter = TextEditingController();
   final _start = GlobalKey<ConnectScreenState>();
+
+  /// The start screen's Recent cursor, kept here: the screen is built only while shown, and Esc
+  /// away and back should find the cursor where it was (TASK-241).
+  int _startCursor = 0;
   Timer? _auto;
   static const _far = 1 << 20;
   late final _keys = KeySequence({
@@ -128,9 +132,18 @@ class DirsViewState extends State<DirsView> {
   /// Enter in the filter: the field drops its focus on submit (to the route scope, outside the
   /// shell's keys), so the list takes the keyboard back before the pick.
   void _submitFilter() {
+    if (st.startShown) {
+      _start.currentState?.takeFocus();
+      _start.currentState?.openCursor();
+      return;
+    }
     focus.requestFocus();
     _pickCursor();
   }
+
+  /// Where the filter gives the keyboard back: the start screen's list while it shows, else the
+  /// repo list.
+  void _leaveFilter() => st.startShown ? _start.currentState?.takeFocus() : focus.requestFocus();
 
   /// A click picks the directory; a click on the one that already is the Active Directory opens the project (the first mode with something to do).
   void _tap(String dir) {
@@ -184,6 +197,8 @@ class DirsViewState extends State<DirsView> {
   void _filtered(String q) {
     st.setFilter(q);
     _auto?.cancel();
+    // On the start screen the filter narrows Recent (the screen reads the text); no repo is picked.
+    if (st.startShown) return setState(() {});
     final hits = st.shown;
     if (q.trim().isEmpty || hits.length != 1 || hits.single == st.active) return;
     _auto = Timer(const Duration(milliseconds: 300), () {
@@ -202,9 +217,10 @@ class DirsViewState extends State<DirsView> {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
     final k = e.logicalKey;
-    // The start screen has its own keys; what it leaves goes on to the shell, not to the hidden list.
-    if (st.startShown) return _startKey(e);
+    // The filter row sits above both screens; then the start screen has its own keys, and what it
+    // leaves goes on to the shell, not to the hidden list.
     if (_filterFocus.hasFocus) return _filterKey(k);
+    if (st.startShown) return _startKey(e);
     final action = switch (k) {
       LogicalKeyboardKey.keyD when hw.isControlPressed => () => _move(10),
       LogicalKeyboardKey.keyU when hw.isControlPressed => () => _move(-10),
@@ -238,7 +254,7 @@ class DirsViewState extends State<DirsView> {
     return KeyEventResult.handled;
   }
 
-  /// In the filter: Esc, Tab or arrow down go back to the list.
+  /// In the filter: Esc, Tab or arrow down go back to the list (the start screen's, while it shows).
   KeyEventResult _filterKey(LogicalKeyboardKey k) {
     if (k == LogicalKeyboardKey.tab && HardwareKeyboard.instance.isShiftPressed) {
       _toRail();
@@ -251,7 +267,7 @@ class DirsViewState extends State<DirsView> {
     }
     const back = [LogicalKeyboardKey.escape, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.tab];
     if (!back.contains(k)) return KeyEventResult.ignored;
-    focus.requestFocus();
+    _leaveFilter();
     return KeyEventResult.handled;
   }
 
@@ -288,7 +304,16 @@ class DirsViewState extends State<DirsView> {
               offstage: st.startShown,
               child: ExcludeFocus(excluding: st.startShown, child: _body()),
             ),
-            if (st.startShown) ConnectScreen(key: _start, onBack: _showList, onRail: _toRail),
+            if (st.startShown)
+              ConnectScreen(
+                key: _start,
+                onBack: _showList,
+                onRail: _toRail,
+                query: _filter.text,
+                cursor: _startCursor,
+                onCursor: (i) => _startCursor = i,
+                onSearch: _filterFocus.requestFocus,
+              ),
           ],
         ),
       ),
@@ -402,28 +427,27 @@ class _DirsFilter extends StatelessWidget {
           onPressed: onToggleStart,
         ),
         const SizedBox(width: 4),
+        // The filter takes the keyboard on both screens: on the start screen it narrows Recent
+        // (TASK-241; it was excluded from focus there, so it could not be typed in).
         Expanded(
-          child: ExcludeFocus(
-            excluding: startShown,
-            child: SearchFieldScope(
+          child: SearchFieldScope(
+            controller: controller,
+            child: ClearOnAltX(
               controller: controller,
-              child: ClearOnAltX(
+              onCleared: onChanged,
+              child: TextField(
                 controller: controller,
-                onCleared: onChanged,
-                child: TextField(
-                  controller: controller,
-                  focusNode: focus,
-                  style: T.body,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-                    prefixIconConstraints: const BoxConstraints(minWidth: 30),
-                    suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
-                    suffixIconConstraints: ClearButton.constraints,
-                    hintText: 'Filter (/)',
-                  ),
-                  onChanged: onChanged,
-                  onSubmitted: (_) => onSubmitted(),
+                focusNode: focus,
+                style: T.body,
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
+                  prefixIconConstraints: const BoxConstraints(minWidth: 30),
+                  suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
+                  suffixIconConstraints: ClearButton.constraints,
+                  hintText: 'Filter (/)',
                 ),
+                onChanged: onChanged,
+                onSubmitted: (_) => onSubmitted(),
               ),
             ),
           ),

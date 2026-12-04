@@ -17,7 +17,16 @@ import 'widgets.dart';
 /// Keys: the motion keys move through Recent (past its last row: the folder field), Enter opens the
 /// entry, Delete forgets it, Tab / Shift+Tab visit every stop and then the rail.
 class ConnectScreen extends StatefulWidget {
-  const ConnectScreen({super.key, this.onBack, this.onRail, this.autofocus = false});
+  const ConnectScreen({
+    super.key,
+    this.onBack,
+    this.onRail,
+    this.autofocus = false,
+    this.query = '',
+    this.cursor = 0,
+    this.onCursor,
+    this.onSearch,
+  });
 
   /// Esc: back to what the screen covers; null while there is nothing behind it.
   final VoidCallback? onBack;
@@ -27,6 +36,17 @@ class ConnectScreen extends StatefulWidget {
 
   /// Take the keyboard when the screen appears.
   final bool autofocus;
+
+  /// Only the Recent entries whose folder or address contains it (the Repos filter, TASK-241).
+  final String query;
+
+  /// The Recent row the cursor starts on, and where it went: the Repos mode keeps it while the
+  /// screen is not shown, so Esc away and back finds it where it was (TASK-241).
+  final int cursor;
+  final ValueChanged<int>? onCursor;
+
+  /// `/` on the list: the keyboard to the filter of what the screen sits in.
+  final VoidCallback? onSearch;
 
   @override
   State<ConnectScreen> createState() => ConnectScreenState();
@@ -42,8 +62,29 @@ class ConnectScreenState extends State<ConnectScreen> {
   final _scroll = ScrollController();
   final _cursorRow = GlobalKey();
 
-  /// The Recent row under the keyboard.
-  int cursor = 0;
+  /// The Recent row under the keyboard, in [_recents].
+  late int _cursor = widget.cursor;
+
+  int get cursor => _cursor;
+
+  set cursor(int i) {
+    _cursor = i;
+    widget.onCursor?.call(i);
+  }
+
+  /// The Recent entries the list shows: those matching [ConnectScreen.query].
+  List<Recent> get _recents {
+    final all = SessionScope.read(context).recents;
+    final q = widget.query.trim().toLowerCase();
+    return q.isEmpty ? all : [for (final r in all) if (r.target.toLowerCase().contains(q)) r];
+  }
+
+  @override
+  void didUpdateWidget(ConnectScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // A new filter: the cursor on the first match.
+    if (oldWidget.query != widget.query) cursor = 0;
+  }
 
   /// Ways to start a Neovim the app can connect to.
   static const _howTo =
@@ -68,7 +109,7 @@ class ConnectScreenState extends State<ConnectScreen> {
   /// entry and nothing behind the screen: then the app keeps it. One step later than the frame, so
   /// a focus another callback asked for in this frame has arrived and is seen.
   void _autofocus() => scheduleMicrotask(() {
-    if (!mounted || (widget.onBack == null && SessionScope.read(context).recents.isEmpty)) return;
+    if (!mounted || (widget.onBack == null && _recents.isEmpty)) return;
     if (FocusManager.instance.primaryFocus?.debugLabel != 'rail') takeFocus();
   });
 
@@ -109,7 +150,7 @@ class ConnectScreenState extends State<ConnectScreen> {
 
   /// Move the Recent cursor; past the last row the folder field gets the keyboard.
   void moveCursor(int delta) {
-    final n = SessionScope.read(context).recents.length;
+    final n = _recents.length;
     if (delta > 0 && cursor >= n - 1) return _focusStop(_folderFocus);
     if (n == 0) return;
     setState(() => cursor = (cursor + delta).clamp(0, n - 1));
@@ -123,7 +164,7 @@ class ConnectScreenState extends State<ConnectScreen> {
 
   /// Up from the folder field: the list, on its lowest row.
   void _upToList() {
-    final n = SessionScope.read(context).recents.length;
+    final n = _recents.length;
     if (n == 0) return;
     setState(() => cursor = n - 1);
     _listFocus.requestFocus();
@@ -131,11 +172,12 @@ class ConnectScreenState extends State<ConnectScreen> {
   }
 
   Recent? get _atCursor {
-    final all = SessionScope.read(context).recents;
+    final all = _recents;
     return all.isEmpty ? null : all[cursor.clamp(0, all.length - 1)];
   }
 
-  void _openCursor() {
+  /// Enter on the list, or in the filter above the screen: open the entry under the cursor.
+  void openCursor() {
     final s = SessionScope.read(context);
     final r = _atCursor;
     if (r != null && s.conn != Conn.connecting) s.openRecent(r);
@@ -146,7 +188,8 @@ class ConnectScreenState extends State<ConnectScreen> {
     final r = _atCursor;
     if (r == null) return;
     s.forget(r);
-    setState(() => cursor = cursor.clamp(0, s.recents.isEmpty ? 0 : s.recents.length - 1));
+    final n = _recents.length;
+    setState(() => cursor = cursor.clamp(0, n == 0 ? 0 : n - 1));
   }
 
   // Keys -----------------------------------------------------------------------------------------
@@ -172,8 +215,9 @@ class ConnectScreenState extends State<ConnectScreen> {
       return nav.dir == NavDir.left ? widget.onRail : null;
     }
     return switch (e.logicalKey) {
-      LogicalKeyboardKey.enter => _openCursor,
+      LogicalKeyboardKey.enter => openCursor,
       LogicalKeyboardKey.delete => _forgetCursor,
+      _ when e.character == '/' => widget.onSearch, // the character: `?` shares the key and opens Help
       _ => null,
     };
   }
@@ -261,21 +305,24 @@ class ConnectScreenState extends State<ConnectScreen> {
     );
   }
 
-  Widget _recent(Session s) => Focus(
-    focusNode: _listFocus,
-    skipTraversal: s.recents.isEmpty, // an empty list shows nothing, so Tab passes it
-    child: ListenableBuilder(
-      listenable: _listFocus,
-      builder: (context, _) => RecentList(
-        recents: s.recents,
-        onOpen: s.openRecent,
-        onForget: s.forget,
-        enabled: s.conn != Conn.connecting,
-        cursor: _listFocus.hasFocus && s.recents.isNotEmpty ? cursor.clamp(0, s.recents.length - 1) : null,
-        cursorKey: _cursorRow,
+  Widget _recent(Session s) {
+    final recents = _recents;
+    return Focus(
+      focusNode: _listFocus,
+      skipTraversal: recents.isEmpty, // an empty list shows nothing, so Tab passes it
+      child: ListenableBuilder(
+        listenable: _listFocus,
+        builder: (context, _) => RecentList(
+          recents: recents,
+          onOpen: s.openRecent,
+          onForget: s.forget,
+          enabled: s.conn != Conn.connecting,
+          cursor: _listFocus.hasFocus && recents.isNotEmpty ? cursor.clamp(0, recents.length - 1) : null,
+          cursorKey: _cursorRow,
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   List<Widget> _openAndConnect(Session s) => [
     OpenFolderRow(controller: _folder, focus: _folderFocus, onOpen: _openFolder, busy: s.conn == Conn.connecting),

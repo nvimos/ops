@@ -107,6 +107,7 @@ const keyTable = [
       ('Enter', 'open the recent entry'),
       ('Delete', 'forget the recent entry'),
       ('Tab  Shift+Tab', 'every field and button, then the mode rail'),
+      ('/', 'in Repos: the filter, which narrows the recent entries'),
       ('Esc', 'in Repos: back to the list'),
     ],
   ),
