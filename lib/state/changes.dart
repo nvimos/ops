@@ -23,6 +23,7 @@ class ChangesState extends ChangeNotifier {
   ChangesState(this.session) {
     store.addListener(notifyListeners);
     store.refreshed.addListener(_onRefreshed);
+    session.historyChanged.addListener(_onRefs);
     session.diffPrefs.addListener(notifyListeners);
     refresh();
   }
@@ -169,14 +170,23 @@ class ChangesState extends ChangeNotifier {
 
   /// Reload the status (the store's) and follow it.
   Future<void> refresh() => UiTiming.instance.time('changes.refresh', () async {
+    _remotesStale = true;
     await store.refresh();
     await _reconciling;
   });
 
   void _onRefreshed() {
     _reconciling = _reconcile();
-    unawaited(loadRemotes());
+    // The remotes and tracks change with refs, not with files: a status refresh for a file write
+    // reads them only when a ref hint came since, or the repository is another one.
+    if (_remotesStale || _remotesRoot != session.repo?.root) unawaited(loadRemotes());
   }
+
+  /// A ref moved (a commit, a fetch, a switch): the next status refresh reads the remotes again.
+  void _onRefs() => _remotesStale = true;
+
+  bool _remotesStale = true;
+  String? _remotesRoot;
 
   /// A new status arrived: keep the selection when its file still has changes on that side, else
   /// pick another, and load the selected file's diff. An answer for a file or side that is no
@@ -659,6 +669,8 @@ class ChangesState extends ChangeNotifier {
   Future<void> loadRemotes() async {
     final b = session.backend;
     if (b == null || _disposed) return;
+    _remotesStale = false;
+    _remotesRoot = session.repo?.root;
     final before = fastForwardOffer;
     try {
       remotes = await b.remoteBranches();
@@ -718,12 +730,8 @@ class ChangesState extends ChangeNotifier {
   /// closed at this upstream commit; null otherwise.
   FastForwardOffer? get fastForwardOffer {
     final name = branches?.current;
-    final track = name == null ? null : remotes.track[name];
-    final upstream = name == null ? null : remotes.upstream[name];
-    if (name == null || track == null || upstream == null || !track.canFastForward) return null;
-    final sha = remotes.branches.where((r) => r.full == upstream).map((r) => r.sha).firstOrNull ?? '';
-    if (_closedBar[name] == sha) return null;
-    return FastForwardOffer(branch: name, upstream: upstream, behind: track.behind, sha: sha);
+    final o = name == null ? null : remotes.offerFor(name);
+    return o == null || _closedBar[o.branch] == o.sha ? null : o;
   }
 
   /// Hide the bar until the upstream moves again.
@@ -778,6 +786,7 @@ class ChangesState extends ChangeNotifier {
     _diffTimer?.cancel();
     store.removeListener(notifyListeners);
     store.refreshed.removeListener(_onRefreshed);
+    session.historyChanged.removeListener(_onRefs);
     session.diffPrefs.removeListener(notifyListeners);
     diffScroll.dispose();
     for (final n in selectBottom) {
@@ -795,26 +804,6 @@ class RemoteChoice {
 
   final bool track;
   final String? name;
-}
-
-/// The fast-forward bar's content: [branch] is [behind] commits behind [upstream], which is at
-/// [sha] (what a closed bar remembers).
-class FastForwardOffer {
-  const FastForwardOffer({required this.branch, required this.upstream, required this.behind, required this.sha});
-
-  final String branch, upstream, sha;
-  final int behind;
-
-  @override
-  bool operator ==(Object other) =>
-      other is FastForwardOffer &&
-      other.branch == branch &&
-      other.upstream == upstream &&
-      other.behind == behind &&
-      other.sha == sha;
-
-  @override
-  int get hashCode => Object.hash(branch, upstream, behind, sha);
 }
 
 /// What a status row shows for [f] on its side: conflicted, untracked, added, deleted, renamed or

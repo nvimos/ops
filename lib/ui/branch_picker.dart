@@ -489,6 +489,7 @@ class _BranchPickerState extends State<BranchPicker> {
         ticked: widget.mode == PickMode.tick ? _s.ticked.contains(_s.tickKey(l)) : null,
         selected: on,
         onTap: tap,
+        tip: _tipFor(l.name, merged: widget.merged.contains(l.name), tag: widget.tags.contains(l.name)),
       ),
       RemoteRow r => _BranchOption(
         key: key,
@@ -499,7 +500,19 @@ class _BranchPickerState extends State<BranchPicker> {
         ticked: widget.mode == PickMode.tick ? _s.ticked.contains(r.branch.full) : null,
         selected: on,
         onTap: tap,
+        tip: _tipFor(r.branch.full, remote: true),
       ),
+    };
+  }
+
+  /// A row's tooltip: what a click on it does in this picker.
+  String _tipFor(String name, {bool remote = false, bool merged = false, bool tag = false}) {
+    final what = tag ? 'the tag $name' : name;
+    return switch (widget.mode) {
+      PickMode.tick => 'Tick or untick $what: the graph shows the ticked branches',
+      PickMode.act => remote ? 'Check out $name' : 'Switch to $name',
+      PickMode.pick when merged => '$name: already merged into base',
+      PickMode.pick => widget.label == null ? 'Pick $what' : 'Pick $what as ${widget.label}',
     };
   }
 
@@ -729,6 +742,7 @@ class _BranchOption extends StatelessWidget {
     required this.name,
     required this.selected,
     required this.onTap,
+    required this.tip,
     this.full,
     this.trailing,
     this.merged = false,
@@ -756,16 +770,14 @@ class _BranchOption extends StatelessWidget {
   final bool? ticked;
   final VoidCallback onTap;
 
-  String get _tip {
-    if (remote) return 'Pick ${full ?? name}';
-    return merged ? '$name: already merged into base' : (tag ? 'Pick the tag $name' : 'Show $name as head');
-  }
+  /// What a click does, said by the picker (it knows its mode and side).
+  final String tip;
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true, // the tooltip's own node (see CLAUDE.md, tooltip semantics)
     child: Tooltip(
-      message: _tip,
+      message: tip,
       waitDuration: const Duration(milliseconds: 600),
       child: HoverRow(
         selected: selected,

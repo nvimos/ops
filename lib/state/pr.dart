@@ -75,19 +75,12 @@ class PrState extends ChangeNotifier {
   List<FastForwardOffer> get fastForwards => [
     for (final (name, remote) in [(base, baseRemote), (head, headRemote)])
       if (name != null && !remote && !_forwarding.contains(name))
-        if (_offerFor(name) case final o? when _closedAt[name] != o.upstreamSha) o,
+        if (remotes.offerFor(name) case final o? when _closedAt[name] != o.sha) o,
   ];
-
-  FastForwardOffer? _offerFor(String branch) {
-    final track = remotes.track[branch], upstream = remotes.upstream[branch];
-    if (track == null || upstream == null || !track.canFastForward) return null;
-    final sha = remotes.branches.where((b) => b.full == upstream).firstOrNull?.sha ?? '';
-    return FastForwardOffer(branch, upstream, track.behind, sha);
-  }
 
   /// The bar's close button: gone until the upstream moves.
   void closeFastForward(FastForwardOffer o) {
-    _closedAt[o.branch] = o.upstreamSha;
+    _closedAt[o.branch] = o.sha;
     notifyListeners();
   }
 
@@ -260,10 +253,11 @@ class PrState extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      final remotesRead = _remotesOf(b); // beside the branches: one round trip less on the relay
       final br = await b.branches();
       if (gen != _gen) return;
       branches = br;
-      final rb = await _remotesOf(b);
+      final rb = await remotesRead;
       if (gen != _gen) return;
       remotes = rb;
       if (showTags) {
@@ -691,15 +685,6 @@ class PrState extends ChangeNotifier {
     selectBottomOfFiles.dispose();
     super.dispose();
   }
-}
-
-/// A local side that can be fast-forwarded: [branch] is [behind] commits behind [upstream] and has
-/// none of its own. [upstreamSha] is the upstream's tip, to know when a closed bar must return.
-class FastForwardOffer {
-  const FastForwardOffer(this.branch, this.upstream, this.behind, this.upstreamSha);
-
-  final String branch, upstream, upstreamSha;
-  final int behind;
 }
 
 /// Paths in the order the file tree shows them: folders sorted, files sorted inside them.

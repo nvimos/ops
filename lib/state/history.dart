@@ -230,8 +230,9 @@ class HistoryState extends ChangeNotifier {
     loading = true;
     notifyListeners();
     try {
+      final remotesRead = _remoteBranches(b); // beside the branches: one round trip less on the relay
       final br = await b.branches();
-      final rb = await _remoteBranches(b);
+      final rb = await remotesRead;
       final names = rb.remotes.isEmpty ? defaultRemotes : {for (final r in rb.remotes) r.name};
       _resolveTicks(br, rb);
       var r = range;

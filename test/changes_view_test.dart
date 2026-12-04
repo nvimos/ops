@@ -64,7 +64,7 @@ void main() {
     final (_, key) = await _show(t, ViewBackend());
     key.currentState!.openBranchSwitcher();
     await _settle(t);
-    expect(find.byTooltip('Show totals as head'), findsOneWidget);
+    expect(find.byTooltip('Switch to totals'), findsOneWidget); // the switcher says what a click does
     await expectTooltipsInSemantics(t);
   });
 

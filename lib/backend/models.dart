@@ -91,6 +91,34 @@ class RemoteBranches {
 
   /// Local branch name → how far it is from its upstream; only branches that have one.
   final Map<String, Track> track;
+
+  /// The fast-forward [branch] can take: behind its upstream with nothing of its own; else null.
+  FastForwardOffer? offerFor(String branch) {
+    final t = track[branch], up = upstream[branch];
+    if (t == null || up == null || !t.canFastForward) return null;
+    final sha = branches.where((r) => r.full == up).firstOrNull?.sha ?? '';
+    return FastForwardOffer(branch: branch, upstream: up, behind: t.behind, sha: sha);
+  }
+}
+
+/// A fast-forward bar's content (Changes and Pull request): [branch] is [behind] commits behind
+/// [upstream], whose tip is [sha] (what a closed bar remembers: it returns when the tip moves).
+class FastForwardOffer {
+  const FastForwardOffer({required this.branch, required this.upstream, required this.behind, required this.sha});
+
+  final String branch, upstream, sha;
+  final int behind;
+
+  @override
+  bool operator ==(Object other) =>
+      other is FastForwardOffer &&
+      other.branch == branch &&
+      other.upstream == upstream &&
+      other.behind == behind &&
+      other.sha == sha;
+
+  @override
+  int get hashCode => Object.hash(branch, upstream, behind, sha);
 }
 
 /// What a fetch did (`RepoBackend.fetch`, ops-remote-branches): the remotes that failed, with why
