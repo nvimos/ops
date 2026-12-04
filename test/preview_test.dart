@@ -98,10 +98,10 @@ void main() {
   });
 
   test('an absolute path loads as it is (a link outside the repo)', () async {
-    if (skipOffWindows()) return;
-    final state = PreviewState(root: () => 'C:/repo', read: (path, limit) async => text('# $path'));
-    await state.load(['D:/notes/x.md']);
-    expect(described(state), ['# D:/notes/x.md', '[markdown] # D:/notes/x.md']);
+    final state = PreviewState(root: () => onHost('C:/repo', '/repo'), read: (path, limit) async => text('# $path'));
+    final notes = onHost('D:/notes/x.md', '/notes/x.md');
+    await state.load([notes]);
+    expect(described(state), ['# $notes', '[markdown] # $notes']);
   });
 
   test('an HTML file gets Open (the browser) above the page, and its lines as text', () async {

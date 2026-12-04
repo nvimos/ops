@@ -1,8 +1,9 @@
 // Pictures of a rendered document are read without a click, so a picture on a network share would sign
 // the user in to that machine just by previewing the file (finding S4). No share is touched here: every
 // File of a share path is a trap that only records it, and the host is in the reserved .invalid domain.
-// Windows paths and shares only; whether macOS and Linux need it too is TASK-245.
-@TestOn('windows')
+// Shares and drive letters are Windows only: a `//host/share` path signs in to that machine there and
+// is a plain local path on macOS and Linux, which mount shares as folders (TASK-245). Web pictures are
+// not requested anywhere.
 library;
 
 import 'dart:convert';
@@ -15,6 +16,9 @@ import 'package:nvimos_poc/ui/preview_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 const _host = 'nvimos-test.invalid';
+
+/// The tests of shares and drive letters run on Windows only (see the top).
+final _offWindows = !Platform.isWindows;
 
 /// A File that must never be read: every use of it fails, and its path is on record.
 class _Trap implements File {
@@ -73,14 +77,14 @@ void main() {
       if (image.image case FileImage(:final file)) file.path.replaceAll(r'\', '/'),
   ];
 
-  testWidgets('markdown: pictures of this machine are still drawn', (t) async {
+  testWidgets('markdown: pictures of this machine are still drawn', skip: _offWindows, (t) async {
     const text = '![a](a%20b.png)\n\n![b](file:///C:/nvimos-nowhere/b.png)\n\n![c](https://$_host/c.png)\n';
     expect(await preview(t, 'README.md', text), isEmpty);
     expect(drawn(t), ['C:/repo/a b.png', 'C:/nvimos-nowhere/b.png']);
     expect(find.textContaining('c (not shown: a web picture is not fetched)', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('HTML: pictures of this machine and in the page are still drawn', (t) async {
+  testWidgets('HTML: pictures of this machine and in the page are still drawn', skip: _offWindows, (t) async {
     const page = '<img src="a%20b.png"><img src="file:///C:/nvimos-nowhere/b.png">'
         '<img src="data:image/png;base64,iVBORw0KGgo=">';
     expect(await preview(t, 'page.html', page), isEmpty);
@@ -96,20 +100,21 @@ void main() {
   };
 
   for (final MapEntry(key: what, value: src) in sources.entries) {
-    testWidgets('markdown: $what is not read', (t) async {
+    testWidgets('markdown: $what is not read', skip: _offWindows, (t) async {
       expect(await preview(t, 'README.md', '![a picture]($src)\n'), isEmpty);
       expect(find.textContaining('network share', findRichText: true), findsOneWidget, reason: 'says why');
       expect(find.textContaining('a picture', findRichText: true), findsOneWidget, reason: 'keeps the alt text');
     });
 
-    testWidgets('HTML: $what is not read', (t) async {
+    testWidgets('HTML: $what is not read', skip: _offWindows, (t) async {
       expect(await preview(t, 'page.html', '<p>x</p><img src="$src" alt="a picture">'), isEmpty);
       expect(find.textContaining('network share', findRichText: true), findsOneWidget, reason: 'says why');
       expect(find.textContaining('a picture', findRichText: true), findsOneWidget, reason: 'keeps the alt text');
     });
   }
 
-  testWidgets('HTML: a backslash share, inline pictures and CSS backgrounds are not read', (t) async {
+  testWidgets('HTML: a backslash share, inline pictures and CSS backgrounds are not read', skip: _offWindows,
+      (t) async {
     final page = [
       '<p>before <img src="\\\\$_host\\share\\a.png"> after</p>',
       '<div style="background-image: url(file://$_host/share/b.png)">one</div>',
@@ -131,7 +136,7 @@ void main() {
     expect(find.textContaining('ftp one', findRichText: true), findsOneWidget);
   });
 
-  testWidgets('AsciiDoc: a share picture is not read', (t) async {
+  testWidgets('AsciiDoc: a share picture is not read', skip: _offWindows, (t) async {
     expect(await preview(t, 'doc.adoc', 'image::file://$_host/share/a.png[a picture]\n'), isEmpty);
     expect(find.textContaining('network share', findRichText: true), findsOneWidget);
   });

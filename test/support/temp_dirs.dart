@@ -1,7 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter_test/flutter_test.dart' show markTestSkipped;
-
 final _made = <Directory>[];
 
 /// Remember a temp dir a test made, so [removeTempDirs] deletes it when the test file is done.
@@ -15,10 +13,11 @@ T keepForCleanup<T extends FileSystemEntity>(T d) {
   return real as T;
 }
 
-/// Why a test that is written around Windows paths and programs is skipped on the other systems
-/// (null on Windows, where it runs): `skip: windowsOnly`. The question whether macOS and Linux
-/// need them too is TASK-245.
-final String? windowsOnly = Platform.isWindows ? null : 'Windows paths or programs; see TASK-245';
+/// The same place written for this system: [windows] there, [posix] on macOS and Linux. A test
+/// about behaviour every system has writes its paths with it; one about something only Windows
+/// does (shares, drive letters, its program lookup) is `@TestOn('windows')` with its reason
+/// (TASK-245).
+String onHost(String windows, String posix) => Platform.isWindows ? windows : posix;
 
 /// macOS's file events (FSEvents) report what happened just before the watch began, such as the
 /// folders a test made to set up. A test that makes its fixture and then watches it waits this
@@ -31,13 +30,6 @@ Future<void> fsEventsQuiet() async {
 /// gaps of more than 60 ms between them, so what is a quiet moment elsewhere is four times longer
 /// there (a burst of 30 writes came as two changes, and a commit as two `git` events).
 Duration fsMs(int milliseconds) => Duration(milliseconds: Platform.isMacOS ? milliseconds * 4 : milliseconds);
-
-/// First line of a test that is written around Windows paths: `if (skipOffWindows()) return;`.
-bool skipOffWindows() {
-  if (Platform.isWindows) return false;
-  markTestSkipped(windowsOnly!);
-  return true;
-}
 
 /// The file name of the program [name] on this system (`nvim` is `nvim.exe` on Windows).
 String exeName(String name) => Platform.isWindows ? '$name.exe' : name;

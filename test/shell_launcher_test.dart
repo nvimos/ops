@@ -190,45 +190,47 @@ void main() {
       expect(shell.calls.last.$1, 'folder');
     });
 
+    /// The folder named a & b, written for this system.
+    final here = onHost(folder, '/work/a & b');
+
     test('New Neovim per directory starts only nvim, in the folder named a & b', () async {
-      if (skipOffWindows()) return;
+      final relay = onHost('C:/relay', '/relay');
       final shell = FakeLauncher();
-      await repos.launchNeovim(folder, '127.0.0.1:1', 'C:/relay', shell: shell);
+      await repos.launchNeovim(here, '127.0.0.1:1', relay, shell: shell);
       final (what, exe, args, cwd) = shell.calls.single;
-      expect((what, exe, cwd), ('start', 'nvim', folder));
-      expect(args, nvimArgs('127.0.0.1:1', 'C:/relay'));
+      expect((what, exe, cwd), ('start', 'nvim', here));
+      expect(args, nvimArgs('127.0.0.1:1', relay));
     });
 
-    /// A machine with nvim and nvim-qt in one folder of PATH.
-    Future<(Env, String)> installed() async {
+    /// This machine with nvim and nvim-qt in one folder of PATH, and the path of each.
+    Future<(Env, String Function(String))> installed() async {
       final bin = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_shell_')).absolute.path;
-      for (final name in ['nvim.exe', 'nvim-qt.exe']) {
-        await File('$bin\\$name').create();
+      String program(String name) => '$bin${Platform.pathSeparator}${exeName(name)}';
+      for (final name in ['nvim', 'nvim-qt']) {
+        await File(program(name)).create();
       }
-      return (Env({'PATH': bin}), bin);
+      return (Env({'PATH': bin}, isWindows: Platform.isWindows, isMacOS: Platform.isMacOS), program);
     }
 
     test('Start Neovim in a console asks the launcher for nvim, nvim-qt starts directly', () async {
-      if (skipOffWindows()) return;
-      final (env, bin) = await installed();
+      final (env, program) = await installed();
       final runner = FakeRunner();
       final shell = FakeLauncher();
-      expect(await launchNeovim('127.0.0.1:1', dir: folder, runner: runner, shell: shell, env: env), isNull);
+      expect(await launchNeovim('127.0.0.1:1', dir: here, runner: runner, shell: shell, env: env), isNull);
       final (what, exe, args, cwd) = shell.calls.single;
-      expect((what, exe, cwd), ('start', '$bin\\nvim.exe', folder));
+      expect((what, exe, cwd), ('start', program('nvim'), here));
       expect(args, containsAllInOrder(['--listen', '127.0.0.1:1']));
       expect(runner.calls, isEmpty, reason: 'no where: it looks in the working folder first');
 
       expect(
-        await launchNeovim('127.0.0.1:1', kind: NvimKind.qt, dir: folder, runner: runner, shell: shell, env: env),
+        await launchNeovim('127.0.0.1:1', kind: NvimKind.qt, dir: here, runner: runner, shell: shell, env: env),
         isNull,
       );
-      expect((runner.calls.single.exe, runner.calls.single.cwd), ('$bin\\nvim-qt.exe', folder));
+      expect((runner.calls.single.exe, runner.calls.single.cwd), (program('nvim-qt'), here));
       expect(shell.calls, hasLength(1));
     });
 
     test('a start the launcher refuses is the answer', () async {
-      if (skipOffWindows()) return;
       final (env, _) = await installed();
       final shell = FakeLauncher(failure: 'no');
       final failed = await launchNeovim('127.0.0.1:1', runner: FakeRunner(), shell: shell, env: env);
