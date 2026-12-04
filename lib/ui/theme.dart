@@ -52,7 +52,7 @@ class Syn {
 
 const mono = 'Consolas';
 
-ThemeData buildTheme({double tooltipVerticalOffset = 24}) {
+ThemeData buildTheme() {
   final base = ThemeData.dark(useMaterial3: true);
   return base.copyWith(
     scaffoldBackgroundColor: C.bg,
@@ -68,7 +68,10 @@ ThemeData buildTheme({double tooltipVerticalOffset = 24}) {
     textTheme: base.textTheme.apply(fontFamily: 'Segoe UI', bodyColor: C.text, displayColor: C.text),
     tooltipTheme: TooltipThemeData(
       waitDuration: const Duration(milliseconds: 500),
-      verticalOffset: tooltipVerticalOffset,
+      // Where no pointer places it (`pointer_tooltip.dart`: a keyboard focus, an IconButton's own
+      // tooltip): above the control, which keeps it off a large pointer resting on the control.
+      verticalOffset: 24,
+      preferBelow: false,
       decoration: const BoxDecoration(color: C.surface2, borderRadius: BorderRadius.all(Radius.circular(4))),
       textStyle: const TextStyle(color: C.text, fontSize: 12),
     ),

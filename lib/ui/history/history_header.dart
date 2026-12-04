@@ -5,6 +5,7 @@ import '../../state/history_autofetch.dart';
 import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../pointer_tooltip.dart';
 
 /// "7 days ▾": the label steps to the next wider range (from the full history back to 7 days),
 /// the ▾ opens a menu with all of them.
@@ -70,7 +71,7 @@ class RangeSplitButton extends StatelessWidget {
 
   Widget _part({required String tooltip, required VoidCallback onTap, required Widget child}) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tooltip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -152,7 +153,7 @@ class FetchNote extends StatelessWidget {
     return Flexible(
       child: Semantics(
         container: true,
-        child: Tooltip(
+        child: Tooltip(positionDelegate: pointerTooltipPosition, 
           message: fetch.tip ?? text,
           child: Padding(
             padding: const EdgeInsets.only(right: 6),

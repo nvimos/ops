@@ -9,6 +9,7 @@ import 'error_view.dart';
 import 'nav_keys.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Ask how to ignore the highlighted rows, then write the rules. Only a session without a local
 /// repository (or with nothing highlighted) gets a notice instead of the dialog; a failed write
@@ -119,9 +120,9 @@ class _Buttons extends StatelessWidget {
     child: Row(
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        Tooltip(message: 'Close without writing (Esc)', child: SmallButton('Cancel', onPressed: onCancel)),
+        Tooltip(positionDelegate: pointerTooltipPosition, message: 'Close without writing (Esc)', child: SmallButton('Cancel', onPressed: onCancel)),
         const SizedBox(width: 8),
-        Tooltip(
+        Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Write $summary (Enter)',
           child: SmallButton('Ignore', primary: true, onPressed: canWrite ? onWrite : null),
         ),
@@ -188,7 +189,7 @@ class _ScopeChip extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Scope: $label ($index)',
     child: Material(
       color: chosen ? C.accent : C.surface2,
@@ -215,7 +216,7 @@ class _TargetTile extends StatelessWidget {
   final VoidCallback onPick;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Write the rule to ${target.path}',
     child: HoverRow(
       key: ValueKey('ignore-target-${target.path}'),

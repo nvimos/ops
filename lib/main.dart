@@ -8,6 +8,7 @@ import 'state/prefs.dart';
 import 'state/session.dart';
 import 'timing/ui_timing.dart';
 import 'ui/input_modality.dart';
+import 'ui/pointer_tooltip.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
 
@@ -77,7 +78,11 @@ class _NvimosAppState extends State<NvimosApp> {
     super.initState();
     _lifecycle = AppLifecycleListener(onExitRequested: _onExit);
     showPrefsRecovery(_session);
-    _session.pointerSize.start();
+    PointerTooltips.instance.install();
+    _session.pointerSize
+      ..addListener(_pointerSizeChanged)
+      ..start();
+    _pointerSizeChanged();
     final address = widget.address;
     if (address != null && widget.directory == null) {
       _session.connect(address: address);
@@ -100,23 +105,15 @@ class _NvimosAppState extends State<NvimosApp> {
     super.dispose();
   }
 
+  /// Tooltips go by the pointer's size (Automatic or the Settings number); read when they show, so
+  /// nothing rebuilds.
+  void _pointerSizeChanged() => PointerTooltips.instance.pointerSize = _session.pointerSize.pointerLogicalPx;
+
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable: _session.pointerSize,
-      builder: (context, _) {
-        final dpr = WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio;
-        final offset = _session.pointerSize.verticalOffset(devicePixelRatio: dpr);
-        return SessionScope(
-          session: _session,
-          child: MaterialApp(
-            title: 'nvimos',
-            debugShowCheckedModeBanner: false,
-            theme: buildTheme(tooltipVerticalOffset: offset),
-            home: const Shell(),
-          ),
-        );
-      },
+    return SessionScope(
+      session: _session,
+      child: MaterialApp(title: 'nvimos', debugShowCheckedModeBanner: false, theme: buildTheme(), home: const Shell()),
     );
   }
 }

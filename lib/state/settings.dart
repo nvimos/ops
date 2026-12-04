@@ -106,9 +106,10 @@ final List<SettingEntry> settingEntries = [
   ),
   SettingEntry(
     SettingId.tooltips, SettingsTab.window, 'Tooltips',
-    'How far below a control a tooltip sits, so a large mouse pointer does not cover it.',
+    'The mouse pointer\'s size: a tooltip sits just above the pointer, or below it at the top edge, '
+        'so a large pointer does not cover it.',
     choices: ['Automatic'],
-    words: ['hover', 'distance', 'cursor'],
+    words: ['hover', 'distance', 'cursor', 'pointer', 'size'],
   ),
   SettingEntry(
     SettingId.modes, SettingsTab.window, 'Modes', 'Drag the rail icons to reorder them; right-click one to hide it.',
@@ -346,7 +347,9 @@ class SettingsState extends ChangeNotifier {
 
   // Tooltips -------------------------------------------------------------------------------------
 
-  /// Fixed tooltip distance in logical px; null = Automatic from the pointer size.
+  /// The pointer size tooltips go by, fixed in logical px; null = Automatic, from Windows. (The
+  /// key and names say "distance": until 2026-12-04 the number was how far below the control a
+  /// tooltip sat; a saved number now reads as the pointer's size, which it was set to match.)
   int? get tooltipDistanceOverride => _prefs.number(Settings.tooltipDistanceKey);
 
   bool get tooltipDistanceAutomatic => tooltipDistanceOverride == null;
@@ -380,8 +383,7 @@ class SettingsState extends ChangeNotifier {
   }
 
   /// What Automatic found, for the Settings hint.
-  String tooltipAutomaticHint({required double devicePixelRatio}) =>
-      session.pointerSize.automaticLabel(devicePixelRatio: devicePixelRatio);
+  String get tooltipAutomaticHint => session.pointerSize.automaticLabel;
 
   /// Open `PLAN.md` in the editor in use, from the open repository when there is one; the error text,
   /// or null.

@@ -28,6 +28,7 @@ import 'theme.dart';
 import 'view_bar.dart';
 import 'wheel_mode.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Two revisions as a pull request: pickers, changed files and commits on the left, the diff on
 /// the right, like GitHub's "Files changed" tab.
@@ -510,7 +511,7 @@ class ConflictCheckFailed extends StatelessWidget {
         Expanded(
           child: Text('Conflict check failed: ${shortError(error)}', overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
         ),
-        Tooltip(
+        Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Show the full error of the conflict check',
           child: SmallButton('details', onPressed: () => showErrorDetails(context, error)),
         ),
@@ -532,7 +533,7 @@ class _ConflictGroup extends StatelessWidget {
       children: [
         Text('Conflicts (${files.length})', style: const TextStyle(fontSize: 11)),
         for (final f in files)
-          Tooltip(
+          Tooltip(positionDelegate: pointerTooltipPosition, 
             message: 'Would conflict when merged; Merge opens it in the conflict view',
             child: Padding(
               padding: const EdgeInsets.only(top: 3),
@@ -664,7 +665,7 @@ class CommitRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: '${commit.short}  ${commit.author}  ${ago(commit.date)}',
     child: HoverRow(
       selected: selected,

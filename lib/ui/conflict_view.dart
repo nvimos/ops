@@ -5,6 +5,7 @@ import '../state/merge_conflict.dart';
 import 'error_view.dart';
 import 'merge_dialogs.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The conflict layout, in Changes and Pull request alike: the open merge's files on the left, the
 /// hunks of the open file on the right, each hunk with a button per side. Without an open merge it
@@ -304,5 +305,5 @@ class _OwnTooltip extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(message: message, child: child));
+  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(positionDelegate: pointerTooltipPosition, message: message, child: child));
 }

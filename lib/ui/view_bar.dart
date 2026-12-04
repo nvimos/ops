@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../state/diff_prefs.dart';
 import 'theme.dart';
+import 'pointer_tooltip.dart';
 
 /// The bar above the panes of Pull request and Changes: one button for each way to show the diff,
 /// Unified, Split (side by side) and Merge. Z steps through them; v toggles Unified and Split. Merge
@@ -108,7 +109,7 @@ class _ViewButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = !enabled ? C.faint : (selected ? C.text : C.muted);
-    return Tooltip(
+    return Tooltip(positionDelegate: pointerTooltipPosition, 
       message: tip,
       child: InkWell(
         borderRadius: BorderRadius.circular(4),

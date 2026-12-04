@@ -12,6 +12,7 @@ import '../widgets.dart';
 import 'detail_parts.dart';
 import 'icons.dart';
 import 'rich.dart';
+import '../pointer_tooltip.dart';
 
 /// The main list's rows: group headers and items, fixed height so J/K can scroll to an index.
 class TaskRows extends StatelessWidget {
@@ -160,7 +161,7 @@ class _SortLabel extends StatelessWidget {
       alignment: c.right ? Alignment.centerRight : Alignment.centerLeft,
       child: Semantics(
         container: true,
-        child: Tooltip(
+        child: Tooltip(positionDelegate: pointerTooltipPosition, 
           message: tip,
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -294,7 +295,7 @@ class HintIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(left: 8),
-    child: Tooltip(message: tip, child: Icon(icon, size: 14, color: color)),
+    child: Tooltip(positionDelegate: pointerTooltipPosition, message: tip, child: Icon(icon, size: 14, color: color)),
   );
 }
 

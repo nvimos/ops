@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/session.dart';
 import 'mode_rail.dart' show Mode;
 import 'theme.dart';
+import 'pointer_tooltip.dart';
 
 /// The strip across the top of the mode area, right of the rail: the Active Directory and the
 /// current branch. One widget for every mode that works on the repository ([modes]); it listens to
@@ -70,7 +71,7 @@ class _HeaderItem extends StatelessWidget {
       padding: const EdgeInsets.only(right: 20),
       child: Semantics(
         container: true, // its own node, so the tooltip's bubble keeps its parent
-        child: Tooltip(
+        child: Tooltip(positionDelegate: pointerTooltipPosition, 
           message: tip,
           child: Row(
             mainAxisSize: MainAxisSize.min,

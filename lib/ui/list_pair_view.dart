@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/list_pair.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Height of a list header ([SectionTitle]).
 const sectionHeader = 32.0;
@@ -164,7 +165,7 @@ class IconToggle extends StatelessWidget {
   final bool on;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tip,
     child: InkWell(
       onTap: onTap,

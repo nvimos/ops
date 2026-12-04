@@ -4,6 +4,7 @@ import '../../tasks/markdown.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'rich.dart';
+import '../pointer_tooltip.dart';
 
 /// Whether the detail panel is wide (over the list) and how to switch it.
 class PanelWiden {
@@ -254,7 +255,7 @@ class LinkText extends StatelessWidget {
       onTap: onTap,
       child: Text(text, style: const TextStyle(fontSize: 12, color: C.accent), overflow: TextOverflow.ellipsis),
     );
-    return tooltip == null ? link : Tooltip(message: tooltip!, child: link);
+    return tooltip == null ? link : Tooltip(positionDelegate: pointerTooltipPosition, message: tooltip!, child: link);
   }
 }
 

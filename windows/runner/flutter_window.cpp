@@ -12,7 +12,8 @@ namespace {
 // Prefer HKCU\Control Panel\Cursors\CursorBaseSize (pixels; default ~32).
 // Software\Microsoft\Accessibility\CursorSize is the 1–15 slider; used only when
 // BaseSize is missing. Inferred map (docs + this machine size 4 → 80): N → 16*(N+1)
-// (1→32, 6→112, 15→256). Live try-out of 1/6/15 is Phase 1.
+// (1→32, 6→112, 15→256). The value is the size at 100 % scale: Windows draws it times
+// the display scale, so the Dart side takes it as logical px unchanged.
 DWORD ReadCursorBaseSize() {
   DWORD size = 0;
   DWORD cb = sizeof(size);

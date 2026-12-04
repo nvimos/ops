@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'input_modality.dart';
 import 'theme.dart';
+import 'pointer_tooltip.dart';
 
 /// A row that highlights on hover and when selected; the basic list item everywhere.
 class HoverRow extends StatefulWidget {
@@ -234,7 +235,7 @@ class Tip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(message: message, child: child),
+    child: Tooltip(positionDelegate: pointerTooltipPosition, message: message, child: child),
   );
 }
 
@@ -342,7 +343,7 @@ class ClearButton extends StatelessWidget {
       valueListenable: controller,
       builder: (context, v, _) => v.text.isEmpty
           ? const SizedBox.shrink()
-          : Tooltip(
+          : Tooltip(positionDelegate: pointerTooltipPosition, 
               message: 'Clear',
               child: InkWell(
                 canRequestFocus: false,
@@ -366,7 +367,7 @@ class IconAction extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tooltip,
     child: MouseRegion(
       cursor: onPressed == null ? MouseCursor.defer : SystemMouseCursors.click,

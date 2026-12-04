@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import '../widgets.dart';
+import '../pointer_tooltip.dart';
 
 /// Opens the review of a task's or proposal's branch. One branch: at once; several: a menu of
 /// them, in the order given. The caller leaves the button out when there is none.
@@ -35,7 +36,7 @@ class PullRequestButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: branches.length == 1
           ? 'Review ${branches.single} in Pull request'
           : 'Pick one of ${branches.length} branches to review in Pull request',

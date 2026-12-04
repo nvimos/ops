@@ -28,6 +28,7 @@ import 'resizable_pane.dart';
 import 'theme.dart';
 import 'view_bar.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Working tree vs HEAD: staged and unstaged files, the selected diff with hunk buttons, and a
 /// commit box. Editing happens in Neovim; clicking a line opens it there.
@@ -728,7 +729,7 @@ class ConflictRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Unmerged here: resolve it, then mark it resolved with git add. Stage, unstage and discard skip it',
     child: HoverRow(
       pointer: false,
@@ -937,7 +938,7 @@ class _FieldButton extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tip,
     child: InkWell(
       mouseCursor: SystemMouseCursors.click,
@@ -1120,7 +1121,7 @@ class StageCheckbox extends StatelessWidget {
 
   static const _width = 30.0;
 
-  Widget _button() => Tooltip(
+  Widget _button() => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: staged ? 'Unstage $what' : 'Stage $what',
     child: InkWell(
       mouseCursor: SystemMouseCursors.click,

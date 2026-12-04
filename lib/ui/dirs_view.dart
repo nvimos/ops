@@ -17,6 +17,7 @@ import 'text_width.dart';
 import 'theme.dart';
 import 'wheel_mode.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// The Repos mode: the repositories the crawl finds, ordered by the hints (the open one, the start
 /// dirs of a connected Neovim, the recent folders; stale ones greyed, with Remove), a filter, and the
@@ -329,29 +330,29 @@ List<PopupMenuEntry<RepoMenu>> repoMenuItems({required bool stale}) => stale
         const PopupMenuItem(
           value: RepoMenu.remove,
           height: 32,
-          child: Tooltip(message: 'Remove this hint from the list', child: Text('Remove')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Remove this hint from the list', child: Text('Remove')),
         ),
       ]
     : [
         const PopupMenuItem(
           value: RepoMenu.manage,
           height: 32,
-          child: Tooltip(message: 'Make it the Active Directory and open the project', child: Text('Manage')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Make it the Active Directory and open the project', child: Text('Manage')),
         ),
         const PopupMenuItem(
           value: RepoMenu.open,
           height: 32,
-          child: Tooltip(message: 'Open this folder: in the editor or the file manager, as Settings says', child: Text('Open')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Open this folder: in the editor or the file manager, as Settings says', child: Text('Open')),
         ),
         const PopupMenuItem(
           value: RepoMenu.terminal,
           height: 32,
-          child: Tooltip(message: 'Open a terminal in this folder', child: Text('Terminal')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Open a terminal in this folder', child: Text('Terminal')),
         ),
         const PopupMenuItem(
           value: RepoMenu.crawl,
           height: 32,
-          child: Tooltip(message: 'Look for repositories from this folder', child: Text('Crawl from here')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Look for repositories from this folder', child: Text('Crawl from here')),
         ),
       ];
 
@@ -448,7 +449,7 @@ class _LabeledIconAction extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: tooltip,
     child: MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -518,7 +519,7 @@ class _CrawlLine extends StatelessWidget {
       children: [
         const Icon(Icons.travel_explore, size: 14, color: C.muted),
         const SizedBox(width: 6),
-        Tooltip(
+        Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'The crawl walks from here, ${state.browser.maxDepth} levels down',
           child: Text(state.crawlFolder, style: T.small),
         ),
@@ -557,7 +558,7 @@ class _DrivesState extends State<_Drives> {
               padding: const EdgeInsets.only(left: 4),
               child: Semantics(
                 container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
-                child: Tooltip(
+                child: Tooltip(positionDelegate: pointerTooltipPosition, 
                   message: 'Crawl the whole drive $d',
                   child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
                 ),
@@ -714,7 +715,7 @@ class _NewNeovimSwitch extends StatelessWidget {
   final VoidCallback onToggle;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Picking a dir starts a new Neovim there instead of moving this one (n)',
     child: Row(
       children: [

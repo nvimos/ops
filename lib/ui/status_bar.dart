@@ -10,6 +10,7 @@ import 'error_view.dart';
 import 'nvim_logo.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Neovim's current file and cursor (live), the backend and the connection state. The Active
 /// Directory and the branch are in `ActiveDirHeader` at the top.
@@ -114,7 +115,7 @@ class BackendIndicator extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     container: true, // its own node: the bar's items merge in the shell, and a tooltip's bubble is lost
-    child: Tooltip(
+    child: Tooltip(positionDelegate: pointerTooltipPosition, 
       message: kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
       child: kind == BackendKind.local
           ? Icon(Icons.desktop_windows_outlined, size: 13, color: connected ? C.muted : C.faint)
@@ -144,7 +145,7 @@ class _Connection extends StatelessWidget {
         Text(label, style: T.tiny),
         if (remote) ...[
           const SizedBox(width: 6),
-          const Tooltip(
+          const Tooltip(positionDelegate: pointerTooltipPosition, 
             message: 'Anyone on the path can read and change this Neovim session; use SSH port forwarding',
             child: Pill('remote, unencrypted', color: C.yellow),
           ),
@@ -166,7 +167,7 @@ class _InspectToggle extends StatelessWidget {
     final notifier = WidgetsBinding.instance.debugShowWidgetInspectorOverrideNotifier;
     return ValueListenableBuilder<bool>(
       valueListenable: notifier,
-      builder: (context, on, _) => Tooltip(
+      builder: (context, on, _) => Tooltip(positionDelegate: pointerTooltipPosition, 
         message: tip,
         child: InkWell(
           mouseCursor: SystemMouseCursors.click,
@@ -185,7 +186,7 @@ class _DebugToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: debugBarVisible,
-    builder: (context, on, _) => Tooltip(
+    builder: (context, on, _) => Tooltip(positionDelegate: pointerTooltipPosition, 
       message: on ? 'Hide the debug bar' : 'Show the debug bar (what has the focus)',
       child: InkWell(
         onTap: () => debugBarVisible.value = !on,

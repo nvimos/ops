@@ -9,6 +9,7 @@ import '../rpc/stats.dart';
 import 'network_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Whether the debug bar is shown; the status bar's bug button toggles it.
 final debugBarVisible = ValueNotifier<bool>(false);
@@ -265,7 +266,7 @@ TableRow _row(String item, {VoidCallback? onTap}) {
       if (onTap == null)
         valueText
       else
-        Tooltip(
+        Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Show the full path of the focus',
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
@@ -309,7 +310,7 @@ class _NetworkMonitorState extends State<NetworkMonitor> {
 
   /// A click opens the list of the slowest requests and where they came from.
   @override
-  Widget build(BuildContext context) => Tooltip(
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition, 
     message: 'Slowest requests and where they came from',
     child: InkWell(
       mouseCursor: SystemMouseCursors.click,

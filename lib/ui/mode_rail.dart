@@ -7,6 +7,7 @@ import '../state/prefs.dart';
 import 'input_modality.dart';
 import 'theme.dart';
 import 'threshold_draggable.dart';
+import 'pointer_tooltip.dart';
 
 enum Mode { pullRequest, changes, addIgnore, history, tasks, repos, settings, log, help }
 
@@ -423,7 +424,7 @@ class ModeRail extends StatelessWidget {
         PopupMenuItem(
           value: true,
           height: 32,
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: 'Take ${mode.label} off the rail; Settings shows it again',
             child: Text('Hide ${mode.label}'),
           ),
@@ -555,7 +556,7 @@ class _RailItemState extends State<RailItem> {
       onEnter: _pointerEntered,
       onHover: _pointerHovered,
       onExit: _pointerExited,
-      child: Tooltip(
+      child: Tooltip(positionDelegate: pointerTooltipPosition, 
         key: _tipKey,
         message: e.tip,
         waitDuration: RailItem._tooltipAutoWait,

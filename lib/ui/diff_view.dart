@@ -7,6 +7,7 @@ import 'file_tree.dart';
 import 'syntax.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// Called with a line number and whether it is on the old side (deletions).
 typedef OnDiffLine = void Function(int line, bool isOld);
@@ -563,7 +564,7 @@ class _Sign extends StatelessWidget {
     if (act == null || sign.trim().isEmpty) return text;
     // Inside the diff's SelectionArea every Text brings its own I-beam cursor, which beats an outer
     // MouseRegion; a button's text is not selectable, so it has none.
-    return Tooltip(
+    return Tooltip(positionDelegate: pointerTooltipPosition, 
       message: act.tip,
       child: MouseRegion(
         cursor: SystemMouseCursors.click,

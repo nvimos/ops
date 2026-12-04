@@ -12,6 +12,7 @@ import 'error_view.dart';
 import 'reveal.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import 'pointer_tooltip.dart';
 
 /// One line's height, from the text style: every line is the same height, so centring one is one
 /// `jumpTo` with no layout pass to measure first. The height follows the style, not a constant.
@@ -231,7 +232,7 @@ class _FileTile extends StatelessWidget {
         SizedBox(
           width: 14,
           child: governs
-              ? const Tooltip(
+              ? const Tooltip(positionDelegate: pointerTooltipPosition, 
                   message: "Applies to the cursor row's folder",
                   child: Icon(Icons.circle, size: 6, color: C.accent),
                 )
@@ -363,13 +364,13 @@ class _LinesState extends State<_Lines> {
         const PopupMenuItem(
           value: _LineMenu.delete,
           height: 32,
-          child: Tooltip(message: 'Remove this line from the file', child: Text('Delete')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Remove this line from the file', child: Text('Delete')),
         ),
         PopupMenuItem(
           value: _LineMenu.dirname,
           enabled: dirname.ok,
           height: 32,
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: dirname.refusal ?? 'Dirname: take the rule one folder up',
             child: const Text('Dirname'),
           ),
@@ -378,7 +379,7 @@ class _LinesState extends State<_Lines> {
           value: _LineMenu.flip,
           enabled: flip.ok,
           height: 32,
-          child: Tooltip(
+          child: Tooltip(positionDelegate: pointerTooltipPosition, 
             message: flip.refusal ?? 'Flip: add or remove the leading !',
             child: const Text('Flip'),
           ),
@@ -386,7 +387,7 @@ class _LinesState extends State<_Lines> {
         PopupMenuItem(
           value: _LineMenu.open,
           height: 32,
-          child: Tooltip(message: 'Open this .gitignore in the editor at line $number', child: const Text('Open')),
+          child: Tooltip(positionDelegate: pointerTooltipPosition, message: 'Open this .gitignore in the editor at line $number', child: const Text('Open')),
         ),
       ],
     );
@@ -455,7 +456,7 @@ class _LineTile extends StatelessWidget {
     final child = _LineText(text, dead != null);
     final reason = dead;
     if (reason == null) return child;
-    return Semantics(container: true, child: Tooltip(message: reason, child: child));
+    return Semantics(container: true, child: Tooltip(positionDelegate: pointerTooltipPosition, message: reason, child: child));
   }
 }
 
@@ -513,7 +514,7 @@ class _NoFiles extends StatelessWidget {
       children: [
         const Text('No .gitignore files', style: T.body),
         const SizedBox(height: 10),
-        Tooltip(
+        Tooltip(positionDelegate: pointerTooltipPosition, 
           message: 'Create the project .gitignore at the repository root',
           child: SmallButton('Create project .gitignore', icon: Icons.note_add_outlined, onPressed: onCreate),
         ),

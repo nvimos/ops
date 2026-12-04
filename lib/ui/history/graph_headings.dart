@@ -4,6 +4,7 @@ import '../../state/history.dart';
 import '../theme.dart';
 import 'columns_menu.dart';
 import 'graph_list.dart';
+import '../pointer_tooltip.dart';
 
 /// The heading row above the graph or the grouped list: what each column holds. It is laid out as
 /// the rows are ([GraphRowLayout], the same insets), so the headings line up with their columns at
@@ -38,7 +39,7 @@ class GraphHeadings extends StatelessWidget {
     onClose: onMenuClose,
     builder: (context, menu, shown) => Semantics(
       container: true, // apart from the menu's node
-      child: Tooltip(
+      child: Tooltip(positionDelegate: pointerTooltipPosition, 
         message: 'Right-click to show or hide columns',
         child: MouseRegion(
           cursor: SystemMouseCursors.click,

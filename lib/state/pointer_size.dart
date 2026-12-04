@@ -1,33 +1,33 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// Windows Accessibility pointer size for tooltip placement.
+/// The mouse pointer's size, for placing tooltips just above it (`lib/ui/pointer_tooltip.dart`).
 ///
-/// Prefer `HKCU\Control Panel\Cursors\CursorBaseSize` (pixels; default ~32).
-/// `Software\Microsoft\Accessibility\CursorSize` is the 1–15 slider scale —
-/// fallback only when BaseSize is missing (runner maps N → 16*(N+1) px).
-/// Live try-out of sizes 1 / 6 / 15 is Phase 1; values here are inferred from docs.
+/// The Windows runner reads `HKCU\Control Panel\Cursors\CursorBaseSize` (the Accessibility
+/// pointer size in px at 100 % scale: 32 by default, 16 × (slider + 1) for the 1–15 slider, so 1
+/// → 32, 6 → 112, 15 → 256); the `CursorSize` slider is the fallback. Windows draws the pointer
+/// at that size times the display scale, so in Flutter's logical px the pointer is the base size
+/// itself, at any scale. (Until 2026-12-04 Automatic divided by the scale as well, and at 125 %
+/// took an 80 px pointer for 64.)
 class PointerSize extends ChangeNotifier {
-  PointerSize({MethodChannel? channel, this.readPhysicalPx})
-      : _channel = channel ?? const MethodChannel(channelName);
+  PointerSize({MethodChannel? channel, this.readBasePx}) : _channel = channel ?? const MethodChannel(channelName);
 
   static const channelName = 'nvimos/pointer';
 
-  /// Flutter's default [TooltipThemeData.verticalOffset].
-  static const defaultOffset = 24.0;
+  /// Windows' pointer size when nothing says otherwise.
+  static const defaultPx = 32;
 
   final MethodChannel _channel;
 
-  /// Test inject: return a physical size without the method channel.
-  final int? Function()? readPhysicalPx;
+  /// Test inject: the base size without the method channel.
+  final int? Function()? readBasePx;
 
-  /// Last physical cursor size in pixels from Windows; null off Windows / unread.
-  int? physicalPx;
+  /// The pointer's base size from Windows (px at 100 % scale); null off Windows / unread.
+  int? basePx;
 
-  /// Settings override in logical px; null means Automatic.
+  /// A Settings override in logical px; null means Automatic.
   int? overrideLogicalPx;
 
   bool _listening = false;
@@ -40,11 +40,11 @@ class PointerSize extends ChangeNotifier {
     await refresh();
   }
 
-  /// Re-read the pointer size (channel or [readPhysicalPx]).
+  /// Re-read the pointer size (channel or [readBasePx]).
   Future<void> refresh() async {
-    final next = readPhysicalPx?.call() ?? await _invoke();
-    if (next == physicalPx) return;
-    physicalPx = next;
+    final next = readBasePx?.call() ?? await _invoke();
+    if (next == basePx) return;
+    basePx = next;
     notifyListeners();
   }
 
@@ -61,8 +61,8 @@ class PointerSize extends ChangeNotifier {
     if (call.method != 'cursorBaseSizeChanged') return null;
     final v = call.arguments;
     final n = v is int ? v : int.tryParse('$v');
-    if (n == null || n == physicalPx) return null;
-    physicalPx = n;
+    if (n == null || n == basePx) return null;
+    basePx = n;
     notifyListeners();
     return null;
   }
@@ -74,27 +74,15 @@ class PointerSize extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Automatic distance: `max(24, physicalPx / dpr)`; non-Windows / unknown → 24.
-  double automaticOffset({required double devicePixelRatio}) {
-    final px = physicalPx;
-    if (px == null || devicePixelRatio <= 0) return defaultOffset;
-    return math.max(defaultOffset, px / devicePixelRatio);
-  }
+  /// Automatic: the pointer as Windows draws it, in logical px (the base size; see the class).
+  double get automaticPx => (basePx ?? defaultPx).toDouble();
 
-  /// Effective [TooltipThemeData.verticalOffset]: override or Automatic.
-  double verticalOffset({required double devicePixelRatio}) {
-    final fixed = overrideLogicalPx;
-    if (fixed != null) return fixed.toDouble();
-    return automaticOffset(devicePixelRatio: devicePixelRatio);
-  }
+  /// The pointer size tooltips go by: the Settings number, or Automatic.
+  double get pointerLogicalPx => overrideLogicalPx?.toDouble() ?? automaticPx;
 
-  /// What Automatic found, for the Settings hint ("pointer 80 px → 40 px").
-  String automaticLabel({required double devicePixelRatio}) {
-    final px = physicalPx;
-    if (px == null) return 'pointer size unknown → ${defaultOffset.round()} px';
-    final off = automaticOffset(devicePixelRatio: devicePixelRatio);
-    return 'pointer $px px → ${off.round()} px';
-  }
+  /// What Automatic found, for the Settings hint.
+  String get automaticLabel =>
+      basePx == null ? 'pointer size unknown, taken as $defaultPx px' : 'pointer $basePx px (Windows Accessibility)';
 
   @override
   void dispose() {
