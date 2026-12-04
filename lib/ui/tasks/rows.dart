@@ -19,6 +19,8 @@ class TaskRows extends StatelessWidget {
     required this.rows,
     required this.ws,
     required this.selected,
+    required this.current,
+    required this.isCurrent,
     required this.scroll,
     this.scrolls = true,
     required this.headerIcons,
@@ -32,6 +34,11 @@ class TaskRows extends StatelessWidget {
 
   /// The selected item; only the rows' highlight listens to it, their content stays.
   final ValueListenable<Object?> selected;
+
+  /// The row the selected item was picked on, and whether row `i` is the one current row (an item
+  /// grouped by label shows twice; only one of them is lit).
+  final Listenable current;
+  final bool Function(int row) isCurrent;
   final ScrollController scroll;
 
   /// False while the wheel steps through the rows instead (see `WheelMode`): no scrolling by it.
@@ -39,7 +46,7 @@ class TaskRows extends StatelessWidget {
 
   /// Group titles are statuses or stages: show their icon.
   final bool headerIcons;
-  final ValueChanged<Object?> onTap;
+  final void Function(Object? key, int row) onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -52,11 +59,11 @@ class TaskRows extends StatelessWidget {
       itemBuilder: (context, i) {
         final r = rows[i];
         if (r.isHeader) return GroupHeader(title: r.title!, count: r.count!, icon: headerIcons);
-        return ValueListenableBuilder<Object?>(
-          valueListenable: selected,
-          builder: (context, sel, content) => HoverRow(
-            selected: r.key == sel,
-            onTap: () => onTap(r.key),
+        return ListenableBuilder(
+          listenable: Listenable.merge([selected, current]),
+          builder: (context, content) => HoverRow(
+            selected: selected.value == r.key && isCurrent(i),
+            onTap: () => onTap(r.key, i),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: content!,
           ),

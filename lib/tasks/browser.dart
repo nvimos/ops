@@ -136,6 +136,7 @@ class TaskBrowser extends ChangeNotifier {
     }
     if (_wsHooked) ws.removeListener(_wsChanged);
     selection.dispose();
+    selectedRow.dispose();
     super.dispose();
   }
 
@@ -206,7 +207,22 @@ class TaskBrowser extends ChangeNotifier {
   /// Task id (String), ChangeKey, LegacyKey, SpecKey or MilestoneKey; setting it notifies [selection].
   Object? get selected => selection.value;
   set selected(Object? key) => selection.value = key;
-  int? cursor; // index into the current items, so J/K work when an item shows up twice
+
+  /// The row (index into [rows]) the current item was picked on: an item shows up twice when it is
+  /// grouped by label, and only that row is lit and stepped from. Stale after a reload: see [currentRow].
+  final selectedRow = ValueNotifier<int?>(null);
+
+  /// The one row that is the current item: the picked row while it still holds [selected], else the
+  /// first row that does; null when nothing is selected.
+  int? currentRow() {
+    final sel = selected;
+    if (sel == null) return null;
+    final all = rows();
+    final r = selectedRow.value;
+    if (r != null && r < all.length && !all[r].isHeader && all[r].key == sel) return r;
+    final i = all.indexWhere((x) => !x.isHeader && x.key == sel);
+    return i < 0 ? null : i;
+  }
 
   static const groupings = ['status', 'priority', 'label'];
 
@@ -358,10 +374,16 @@ class TaskBrowser extends ChangeNotifier {
 
   // Selection --------------------------------------------------------------------------------------
 
-  void select(Object? key) => selected = key;
+  /// Make [key] the current item; [row] is the row it was picked on (a click), which matters when the
+  /// item shows in two groups.
+  void select(Object? key, {int? row}) {
+    selectedRow.value = key == null ? null : row;
+    selected = key;
+  }
 
-  /// A click on a row: open it, or close it when it is already open.
-  void toggle(Object? key) => select(selected == key ? null : key);
+  /// A click on a row: open it, or close it when that very row is already open.
+  void toggle(Object? key, {int? row}) =>
+      select(selected == key && (row == null || currentRow() == row) ? null : key, row: row);
 
   void close() => select(null);
 
@@ -371,13 +393,10 @@ class TaskBrowser extends ChangeNotifier {
     final all = rows();
     final positions = [for (var i = 0; i < all.length; i++) if (!all[i].isHeader) i];
     if (positions.isEmpty) return null;
-    final c = cursor;
-    final i = c != null && c < positions.length && all[positions[c]].key == selected
-        ? c
-        : positions.indexWhere((p) => all[p].key == selected);
+    final at = currentRow();
+    final i = at == null ? -1 : positions.indexOf(at);
     final next = i < 0 ? (delta > 0 ? 0 : positions.length - 1) : (i + delta).clamp(0, positions.length - 1);
-    cursor = next;
-    selected = all[positions[next]].key;
+    select(all[positions[next]].key, row: positions[next]);
     return positions[next];
   }
 
