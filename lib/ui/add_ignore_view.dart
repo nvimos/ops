@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ops_asciidoc/ops_asciidoc.dart' show asciidocBuiltIn;
@@ -135,6 +136,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     st.selection.removeListener(_onState);
     st.session.shownMode.removeListener(_syncSide);
     _previewQuiet?.cancel();
+    _previewThrottle?.cancel();
     _preview?.dispose();
     _ignorePane?.dispose();
     _keys.dispose();
@@ -316,21 +318,53 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     _askPreview();
   }
 
-  /// While the cursor keeps moving (a key held, the wheel), the preview waits for it to rest.
+  /// Steps closer together than this are a moving cursor (a key held, the wheel).
   static const previewRest = Duration(milliseconds: 120);
-  Timer? _previewQuiet;
-  bool _previewWanted = false;
 
-  /// The preview follows the cursor without holding it up: the first step's file loads after its
-  /// frame is drawn; while steps come quicker than [previewRest], only the one the cursor rests on
-  /// loads (TASK-251).
+  /// While the cursor moves, a file that is not stored loads at most this often, so the preview
+  /// keeps up instead of waiting for the key to be let go.
+  static const previewHeld = Duration(milliseconds: 40);
+
+  /// Files read ahead the way the cursor moves, and behind it. Generous on purpose: the user would
+  /// rather spend memory than wait (2026-12-04); the store keeps it bounded (`PreviewState.cached`).
+  static const previewAhead = 12, previewBehind = 4;
+
+  Timer? _previewQuiet, _previewThrottle;
+  bool _previewWanted = false;
+  int _previewCursor = 0;
+
+  /// The preview follows the cursor without holding it up (TASK-251):
+  /// - a file read before (or read ahead) and unchanged on disk draws in the same step
+  /// - otherwise the shown content stays, dimmed, until the new file comes: the first step after a
+  ///   rest loads after its frame is drawn; while the cursor moves, at most every [previewHeld]
+  /// - the neighbours are read ahead, so a held key mostly steps onto stored files
   void _askPreview() {
     if (!_sideOpen || _sideView != SideView.preview) return;
     final moving = _previewQuiet?.isActive ?? false;
     _previewQuiet?.cancel();
     _previewQuiet = Timer(previewRest, _previewRested);
+    final paths = [for (final r in st.actionRows) r.path];
+    final key = paths.join('|');
+    _prefetchPreview(paths.length == 1);
+    if (key == _previewState.paths.join('|') && _previewKey == key) {
+      _previewState.keep(); // back on the file shown: drop a load for another
+      _previewWanted = false;
+      return;
+    }
+    if (key == _previewKey) return; // its load is under way
+    if (_previewState.showStored(paths)) {
+      _previewKey = key;
+      _previewWanted = false;
+      UiTiming.instance.span('addIgnore.preview.hit').markPainted();
+      return;
+    }
+    _previewState.pending.value = true;
     if (moving) {
       _previewWanted = true;
+      _previewThrottle ??= Timer(previewHeld, () {
+        _previewThrottle = null;
+        _previewRested();
+      });
       return;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -342,6 +376,21 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     if (!_previewWanted || !mounted) return;
     _previewWanted = false;
     _loadPreview();
+  }
+
+  /// Read the rows around the cursor into the preview's store, the way it moves first.
+  void _prefetchPreview(bool single) {
+    final rows = st.visible;
+    final at = st.cursor;
+    final back = at < _previewCursor;
+    _previewCursor = at;
+    if (!single || rows.isEmpty) return;
+    final ahead = back ? -1 : 1;
+    final order = [
+      for (var i = 1; i <= previewAhead; i++) at + ahead * i,
+      for (var i = 1; i <= previewBehind; i++) at - ahead * i,
+    ];
+    unawaited(_previewState.prefetch([for (final i in order) if (i >= 0 && i < rows.length) rows[i].path]));
   }
 
   /// The preview follows the highlighted rows; it reads only when they change.
@@ -358,6 +407,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   /// the document kinds this build renders.
   PreviewState get _previewState => _preview ??= PreviewState(
     root: () => st.session.repo?.root ?? '.',
+    stamp: statStamp,
     renderable: {
       if (markdownBuiltIn) DocKind.markdown,
       if (htmlBuiltIn) DocKind.html,
@@ -725,11 +775,14 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
               )
             : Focus(
                 focusNode: _previewFocus,
-                child: PreviewPane(
-                  state: _previewState,
-                  onLaunch: _launch,
-                  onLink: _followLink,
-                  scrollController: _previewScroll,
+                child: _StalePreview(
+                  pending: _previewState.pending,
+                  child: PreviewPane(
+                    state: _previewState,
+                    onLaunch: _launch,
+                    onLink: _followLink,
+                    scrollController: _previewScroll,
+                  ),
                 ),
               ),
       ),
@@ -925,6 +978,26 @@ class _Header extends StatelessWidget {
 
 /// The visible switch above the side pane: the ignore panes or the preview, remembered, and the
 /// close button. The same views as `p` and `v`.
+/// The preview while the next file loads: what it showed stays, dimmed and not clickable, so the
+/// pane is never blank between two files. Only this listens to [pending]; the pane is the same
+/// [child] instance either way.
+class _StalePreview extends StatelessWidget {
+  const _StalePreview({required this.pending, required this.child});
+
+  final ValueListenable<bool> pending;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+    valueListenable: pending,
+    child: child,
+    builder: (context, stale, child) => IgnorePointer(
+      ignoring: stale,
+      child: Opacity(opacity: stale ? 0.45 : 1, child: child),
+    ),
+  );
+}
+
 class _SideSwitch extends StatelessWidget {
   const _SideSwitch({
     required this.view,
