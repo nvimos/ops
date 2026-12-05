@@ -19,6 +19,7 @@ import 'support/memory_sampler.dart';
 import 'support/nvim.dart';
 import 'support/snappy.dart';
 import 'support/temp_dirs.dart';
+import 'support/text_table.dart';
 
 /// Snappy UI checks (OpenSpec change `ops-snappy-ui-checks`): the Tasks mode on a snapshot of a real
 /// project (`test/fixtures/tasks_snappy.json`), every view, every interaction, from the input to
@@ -143,7 +144,8 @@ void main() {
     expect((ws.tasks.isEmpty, ws.allChanges.any((c) => c.taskId != null)), (false, true), reason: 'there is something to read');
     final failures = parsedPerRead(ws);
     final slow = <String>[]; // over a time limit: reported, not failed (see [wild])
-    final table = <String>[];
+    // the printed tables: ms per interaction, widgets built per interaction, switches with a query
+    final times = <List<Object?>>[], built = <List<Object?>>[], queried = <List<Object?>>[];
 
     void timed(String what, double took, String text) {
       if (took > ms[what]! * wild) {
@@ -202,7 +204,8 @@ void main() {
       await t.pump();
       final items = b.rows().where((r) => !r.isHeader).length;
       if (items == 0) {
-        table.add('${view.padRight(12)} ${'$items'.padLeft(4)}  switch ${fmt(switched.ms)} ms ${'${switched.built}'.padLeft(5)}');
+        times.add([view, items, switched.ms.round()]);
+        built.add([view, items, switched.built]);
         continue;
       }
 
@@ -253,10 +256,8 @@ void main() {
       await t.pump();
 
       final mostMove = moves.map((m) => m.built).reduce((a, c) => a > c ? a : c);
-      table.add('${view.padRight(12)} ${'$items'.padLeft(4)}  switch ${fmt(switched.ms)} ms ${'${switched.built}'.padLeft(5)}'
-          '  open ${fmt(opened.ms)} ms ${'${opened.built}'.padLeft(5)}'
-          '  move ${fmt(p50)} ms ${'$mostMove'.padLeft(5)}  click ${fmt(clicked.ms)} ms ${'${clicked.built}'.padLeft(5)}'
-          '  detail ${fmt(detail.ms)} ms ${'${detail.built}'.padLeft(5)}');
+      times.add([view, items, for (final v in [switched.ms, opened.ms, p50, clicked.ms, detail.ms]) v.round()]);
+      built.add([view, items, switched.built, opened.built, mostMove, clicked.built, detail.built]);
     }
     // Facet switches with a query typed (OpenSpec change ops-tasks-incremental-reload): the switch
     // filters what is in memory; it reads no file, parses nothing, starts no load.
@@ -275,15 +276,22 @@ void main() {
       check('$view, query', 'switch', st);
       if (n('tasks.load') != loads || n('tasks.loadPaths') != partial) failures.add('$view switch with a query read files');
       if (n('tasks.rebuild') != parses) failures.add('$view switch with a query parsed files');
-      table.add('${'$view, q'.padRight(12)} ${'${b.rows().where((r) => !r.isHeader).length}'.padLeft(4)}'
-          '  switch ${fmt(st.ms)} ms ${'${st.built}'.padLeft(5)}');
+      queried.add([view, b.rows().where((r) => !r.isHeader).length, st.ms.round(), st.built]);
     }
 
+    const columns = ['tasks', 'switch', 'open', 'move', 'click', 'detail'];
     // ignore: avoid_print
-    print('snappy, ${fixture.source}, ${ws.tasks.length} tasks; ms and widgets built per interaction '
-        '(move: p50 ms, most widgets)\n${table.join('\n')}'
-        '${slow.isEmpty ? '' : '\nslow (over a time limit, reported only):\n${slow.join('\n')}'}'
-        '${overflows.isEmpty ? '' : '\nlayout overflows (not timing failures):\n${overflows.join('\n')}'}');
+    print([
+      'snappy tasks: ${fixture.source}, ${ws.tasks.length} tasks; move is the p50 of 5 moves and the most widgets one built',
+      '',
+      textTable(['view', ...columns], times, title: 'time, ms'),
+      '',
+      textTable(['view', ...columns], built, title: 'widgets built'),
+      '',
+      textTable(['view', 'tasks', 'ms', 'widgets'], queried, title: 'switch with the query "ops" typed'),
+      if (slow.isNotEmpty) ...['', 'slow (over a time limit, reported only):', ...slow],
+      if (overflows.isNotEmpty) ...['', 'layout overflows (not timing failures):', ...overflows],
+    ].join('\n'));
 
     await t.runAsync(() async {
       await memory.finish('snappy_tasks');

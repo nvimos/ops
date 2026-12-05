@@ -18,6 +18,7 @@ import 'support/memory_sampler.dart';
 import 'support/nvim.dart';
 import 'support/snappy_files.dart';
 import 'support/temp_dirs.dart';
+import 'support/text_table.dart';
 
 /// Snappy UI checks for the file modes (TASK-252): Changes, Add and Ignore and Pull request in the
 /// real shell, local backend, on the file-list fixture (`test/fixtures/files_snappy.json`, about
@@ -132,7 +133,9 @@ void main() {
     }
 
     // sets: five steps that miss the same gate say so once
-    final failures = <String>{}, late = <String>{}, slow = <String>[], table = <String>[];
+    final failures = <String>{}, late = <String>{}, slow = <String>[];
+    // the printed tables: ms per interaction and widgets built per interaction, one row per mode
+    final times = <List<Object?>>[], built = <List<Object?>>[];
     String fmt(double v) => v.toStringAsFixed(0).padLeft(5);
 
     void gate(String mode, String what, String problem, {String? kind}) {
@@ -196,8 +199,13 @@ void main() {
       await t.pump();
     }
 
-    String row(String mode, int items, Map<String, String> cols) =>
-        '${mode.padRight(15)} ${'$items'.padLeft(5)}  ${[for (final MapEntry(:key, :value) in cols.entries) '$key $value'].join('  ')}';
+    const columns = ['switch', 'move', 'wheel', 'stage', 'pane', 'commits'];
+
+    /// One row in each table; an interaction the mode doesn't have prints as `-`.
+    void row(String mode, int items, Map<String, (double, int)> cols) {
+      times.add([mode, items, for (final c in columns) cols[c]?.$1.round()]);
+      built.add([mode, items, for (final c in columns) cols[c]?.$2]);
+    }
 
     // Changes ---------------------------------------------------------------------------------------
     memory.mark('Changes');
@@ -220,12 +228,12 @@ void main() {
     timed('Changes', 'stage', cStage.ms);
     await waitFor(() => !changes.busy, 'the stage to finish');
     await settle(ms: 500);
-    table.add(row('Changes', changes.staged.length + changes.unstaged.length, {
-      'switch': '${fmt(switched.ms)} ms ${switched.built}',
-      'move': '${fmt(cMove.$1)} ms ${cMove.$2}',
-      'wheel': '${fmt(cWheel.$1)} ms ${cWheel.$2}',
-      'stage': '${fmt(cStage.ms)} ms ${cStage.built}',
-    }));
+    row('Changes', changes.staged.length + changes.unstaged.length, {
+      'switch': (switched.ms, switched.built),
+      'move': cMove,
+      'wheel': cWheel,
+      'stage': (cStage.ms, cStage.built),
+    });
 
     // Add and Ignore --------------------------------------------------------------------------------
     memory.mark('Add and Ignore');
@@ -244,12 +252,12 @@ void main() {
     timed('Add and Ignore', 'stage', aStage.ms);
     await waitFor(() => !add.actions.busy, 'the add to finish');
     await settle(ms: 500);
-    table.add(row('Add and Ignore', add.visible.length, {
-      'switch': '${fmt(aSwitch.ms)} ms ${aSwitch.built}',
-      'move': '${fmt(aMove.$1)} ms ${aMove.$2}',
-      'wheel': '${fmt(aWheel.$1)} ms ${aWheel.$2}',
-      'stage': '${fmt(aStage.ms)} ms ${aStage.built}',
-    }));
+    row('Add and Ignore', add.visible.length, {
+      'switch': (aSwitch.ms, aSwitch.built),
+      'move': aMove,
+      'wheel': aWheel,
+      'stage': (aStage.ms, aStage.built),
+    });
 
     // Pull request ----------------------------------------------------------------------------------
     memory.mark('Pull request');
@@ -271,18 +279,25 @@ void main() {
     check('Pull request', 'pane', pPane);
     timed('Pull request', 'pane', pPane.ms);
     final pCommits = await steps('Pull request', 'move', () => t.sendKeyEvent(LogicalKeyboardKey.keyJ), () => [pr.commits]);
-    table.add(row('Pull request', pr.diff?.files.length ?? 0, {
-      'switch': '${fmt(pSwitch.ms)} ms ${pSwitch.built}',
-      'move': '${fmt(pMove.$1)} ms ${pMove.$2}',
-      'wheel': '${fmt(pWheel.$1)} ms ${pWheel.$2}',
-      'commits': '${fmt(pCommits.$1)} ms ${pCommits.$2} (pane ${fmt(pPane.ms)} ms)',
-    }));
+    row('Pull request', pr.diff?.files.length ?? 0, {
+      'switch': (pSwitch.ms, pSwitch.built),
+      'move': pMove,
+      'wheel': pWheel,
+      'pane': (pPane.ms, pPane.built),
+      'commits': pCommits,
+    });
 
     // ignore: avoid_print
-    print('snappy files, ${fixture.rows.length} rows; ms and widgets built per interaction (move, wheel: p50 ms, most widgets)\n'
-        '${table.join('\n')}'
-        '${slow.isEmpty ? '' : '\nslow (over a time limit, reported only):\n${slow.join('\n')}'}'
-        '${late.isEmpty ? '' : '\npending (known, not failed):\n${late.join('\n')}'}');
+    print([
+      'snappy files: ${fixture.rows.length} rows; move, wheel and commits are the p50 of 5 steps and the most '
+          'widgets one built; pane is Ctrl+Down from FILES to COMMITS',
+      '',
+      textTable(['mode', 'rows', ...columns], times, title: 'time, ms'),
+      '',
+      textTable(['mode', 'rows', ...columns], built, title: 'widgets built'),
+      if (slow.isNotEmpty) ...['', 'slow (over a time limit, reported only):', ...slow],
+      if (late.isNotEmpty) ...['', 'pending (known, not failed):', ...late],
+    ].join('\n'));
 
     // A mode shown again catches up on what it skipped while hidden (TASK-192): that git work started
     // in the test's fake zone, so it ends only while the clock is pumped. Let it finish before the

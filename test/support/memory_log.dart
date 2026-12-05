@@ -1,6 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'text_table.dart';
+
 /// The memory log of the snappy runs, apart from their timings: pure Dart (no Flutter), so the
 /// `make snappy-app` driver on the host writes it too. A report is the map
 /// `MemorySampler.report` builds (`test/support/memory_sampler.dart`), sizes in MB.
@@ -31,21 +33,28 @@ void writeMemoryLog(Directory dir, {required String run, required Map<String, Ob
   );
 }
 
-/// The report as a few printable lines: the main numbers first, then each phase.
+/// The report as a table of the phases (RSS peak and average, Dart heap peak), then the run's
+/// totals and what the peak was made of.
 String memoryTable(Map<String, Object?> report) {
-  String mb(Object? v) => v == null ? '    -' : (v as num).toStringAsFixed(0).padLeft(5);
+  int? mb(Object? v) => v == null ? null : (v as num).round();
   final rss = report['rss'] as Map? ?? const {};
   final at = report['at_peak'] as Map? ?? const {};
   final phases = (report['phases'] as Map? ?? const {}).cast<String, Map>();
-  final width = phases.keys.fold(5, (w, k) => k.length > w ? k.length : w);
   return [
-    'memory, ${report['process']} process, MB (${report['samples']} samples over ${report['seconds']} s)',
-    '${'total'.padRight(width)}  peak ${mb(rss['peak'])}  avg ${mb(rss['avg'])}  max RSS ${mb(report['max_rss'])}'
-        '  start ${mb(rss['start'])}  end ${mb(rss['end'])}',
-    for (final MapEntry(:key, :value) in phases.entries)
-      '${key.padRight(width)}  peak ${mb(value['rss_peak'])}  avg ${mb(value['rss_avg'])}  heap ${mb(value['heap_used_peak'])}',
-    'at ${mb(at['rss']).trim()}: Dart heap ${mb(at['heap_used'])} used of ${mb(at['heap_capacity'])}, external ${mb(at['external'])}, '
-        'image cache ${mb(at['image_cache'])}, the rest (engine, GPU, code) ${mb(at['other'])}',
+    '',
+    textTable(
+      ['phase', 'peak MB', 'avg MB', 'heap MB'],
+      [
+        for (final MapEntry(:key, :value) in phases.entries)
+          [key, mb(value['rss_peak']), mb(value['rss_avg']), mb(value['heap_used_peak'])],
+        ['total', mb(rss['peak']), mb(rss['avg']), null],
+      ],
+      title: 'memory, ${report['process']} process (${report['samples']} samples over ${report['seconds']} s)',
+    ),
+    'RSS MB: start ${mb(rss['start'])}, end ${mb(rss['end'])}, max ${mb(report['max_rss'])}',
+    'at the ${mb(at['rss'])} MB peak: Dart heap ${mb(at['heap_used'])} used of ${mb(at['heap_capacity'])}, '
+        'external ${mb(at['external'])}, image cache ${mb(at['image_cache'])}, '
+        'the rest (engine, GPU, code) ${mb(at['other'])}',
   ].join('\n');
 }
 
