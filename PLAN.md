@@ -2086,7 +2086,7 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     - a triage run publishes its prerelease after the tests and builds of the same run, once a
       reviewer approves it in the run (the production environment); it needs the PDF check and at
       least one passed build, and never publishes a commit the branch has moved past
-- CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 5,
+- CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 7,
   see Repos); it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the
   place it was dragged to. The rail's order itself is changed by dragging its icons (see the rail)

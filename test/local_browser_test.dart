@@ -15,6 +15,9 @@ class BlockingLister implements DirectoryLister {
   final Map<String, Completer<void>> blocked = {};
   final List<String> listed = [];
 
+  /// The paths [exists] was asked about.
+  final List<String> probed = [];
+
   static String _clean(String path) => path.replaceAll(r'\', '/');
 
   @override
@@ -23,12 +26,13 @@ class BlockingLister implements DirectoryLister {
     listed.add(clean);
     final gate = blocked[clean];
     if (gate != null) await gate.future;
-    return tree[clean] ?? const [];
+    return [...?tree[clean], if (repos.contains(clean)) dir('$clean/.git')];
   }
 
   @override
   Future<bool> exists(String path) async {
     final clean = _clean(path);
+    probed.add(clean);
     return clean.endsWith('/.git') && repos.contains(clean.substring(0, clean.length - 5));
   }
 
@@ -41,6 +45,7 @@ class BlockingLister implements DirectoryLister {
 }
 
 DirEntry dir(String path) => DirEntry(path, isDirectory: true);
+DirEntry file(String path) => DirEntry(path, isDirectory: false);
 
 /// Let the walk run until [done] holds, without a real timer racing it.
 Future<void> until(bool Function() done) async {
@@ -125,5 +130,66 @@ void main() {
     addTearDown(browser.dispose);
     await browser.scan();
     expect(fake.listed, ['C:/fake']);
+  });
+
+  test('a repository is told from its listing; only the last level is probed', () async {
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/a'), dir('C:/fake/plain')],
+      'C:/fake/plain': [dir('C:/fake/plain/deep')],
+    }, repos: {'C:/fake/a', 'C:/fake/plain/deep'});
+    final browser = fake.browser('C:/fake')..maxDepth = 2;
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.repos, ['C:/fake/a', 'C:/fake/plain/deep']);
+    expect(fake.probed, ['C:/fake/plain/deep/.git'], reason: 'one stat, for the folder at the depth limit');
+    expect(fake.listed, isNot(contains('C:/fake/plain/deep')));
+  });
+
+  test('caches are skipped by name, place or layout; names people choose are walked', () async {
+    final fake = BlockingLister({
+      'C:/fake': [
+        dir('C:/fake/node_modules'),
+        dir('C:/fake/AppData'),
+        dir('C:/fake/Windows'),
+        dir('C:/fake/build'),
+        dir('C:/fake/target'),
+        dir('C:/fake/profile'),
+        dir('C:/fake/store'),
+      ],
+      'C:/fake/AppData': [dir('C:/fake/AppData/Local')],
+      'C:/fake/AppData/Local': [dir('C:/fake/AppData/Local/Temp')],
+      // An output folder that happens to hold a checkout: must be found.
+      'C:/fake/build': [dir('C:/fake/build/tool')],
+      // A Rust build cache under a name people use themselves.
+      'C:/fake/target': [
+        dir('C:/fake/target/deps'),
+        dir('C:/fake/target/incremental'),
+        dir('C:/fake/target/build'),
+        dir('C:/fake/target/examples'),
+      ],
+      'C:/fake/profile': [file('C:/fake/profile/Local State'), dir('C:/fake/profile/Default')],
+      // A store keyed by checksum: folders 00-ff.
+      'C:/fake/store': [for (final h in '0123456789abcdef'.split('')) dir('C:/fake/store/$h$h')],
+    }, repos: {'C:/fake/build/tool'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.repos, ['C:/fake/build/tool']);
+    expect(fake.listed, isNot(contains('C:/fake/node_modules')));
+    expect(fake.listed, isNot(contains('C:/fake/AppData/Local/Temp')));
+    expect(fake.listed, contains('C:/fake/Windows'), reason: 'only a drive root\'s Windows is the system');
+    for (final cache in ['target', 'profile', 'store']) {
+      expect(fake.listed.where((path) => path.startsWith('C:/fake/$cache/')), isEmpty, reason: cache);
+    }
+  });
+
+  test('system folders are skipped at the root of any drive', () async {
+    final fake = BlockingLister({
+      'D:/': [dir('D:/Windows'), dir(r'D:/$Recycle.Bin'), dir('D:/Program Files'), dir('D:/src')],
+    });
+    final browser = fake.browser('D:/');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(fake.listed, ['D:/', 'D:/src']);
   });
 }
