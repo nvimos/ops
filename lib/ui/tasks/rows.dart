@@ -15,7 +15,7 @@ import 'rich.dart';
 import '../pointer_tooltip.dart';
 
 /// The main list's rows: group headers and items, fixed height so J/K can scroll to an index.
-class TaskRows extends StatelessWidget {
+class TaskRows extends StatefulWidget {
   const TaskRows({
     super.key,
     required this.rows,
@@ -51,25 +51,60 @@ class TaskRows extends StatelessWidget {
   final void Function(Object? key, int row) onTap;
 
   @override
+  State<TaskRows> createState() => _TaskRowsState();
+}
+
+/// What a row shows besides its item: a task's change and branch, a change's task. While the item
+/// is the same object and these are equal to the last build's, the row's content widget is handed
+/// on as it was and Flutter skips its subtree: a planning reload of one file replaces one `Task`,
+/// the other rows keep their widgets (TASK-266). `null`: no cache for this kind of row.
+(Object?, Object?)? _rowDeps(Object data, Workspace ws) => switch (data) {
+  Task t => (ws.changeFor(t), ws.branchFor(t)),
+  Change c => (ws.taskFor(c), null),
+  _ => null,
+};
+
+typedef _Kept = ({Object data, (Object?, Object?) deps, Widget content});
+
+class _TaskRowsState extends State<TaskRows> {
+  var _kept = <Object, _Kept>{};
+  var _used = <Object, _Kept>{};
+
+  /// The content of the row for [data]; the same instance as last time while nothing it shows changed.
+  Widget _content(Object key, Object data) {
+    final deps = _rowDeps(data, widget.ws);
+    if (deps == null) return SizedBox(height: TaskRows.rowHeight, child: rowContent(data, widget.ws));
+    final old = _used[key] ?? _kept[key];
+    if (old != null && identical(old.data, data) && old.deps == deps) return (_used[key] = old).content;
+    final content = SizedBox(height: TaskRows.rowHeight, child: rowContent(data, widget.ws));
+    _used[key] = (data: data, deps: deps, content: content);
+    return content;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final rows = widget.rows;
     if (rows.isEmpty) return const Empty('Nothing here.');
+    // A new build of the list: what the last one used is what may be kept.
+    _kept = _used;
+    _used = {};
     return ListView.builder(
-      controller: scroll,
-      physics: scrolls ? null : const NeverScrollableScrollPhysics(),
-      itemExtent: rowHeight,
+      controller: widget.scroll,
+      physics: widget.scrolls ? null : const NeverScrollableScrollPhysics(),
+      itemExtent: TaskRows.rowHeight,
       itemCount: rows.length,
       itemBuilder: (context, i) {
         final r = rows[i];
-        if (r.isHeader) return GroupHeader(title: r.title!, count: r.count!, icon: headerIcons);
+        if (r.isHeader) return GroupHeader(title: r.title!, count: r.count!, icon: widget.headerIcons);
         return ListenableBuilder(
-          listenable: Listenable.merge([selected, current]),
+          listenable: Listenable.merge([widget.selected, widget.current]),
           builder: (context, content) => HoverRow(
-            selected: selected.value == r.key && isCurrent(i),
-            onTap: () => onTap(r.key, i),
+            selected: widget.selected.value == r.key && widget.isCurrent(i),
+            onTap: () => widget.onTap(r.key, i),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: content!,
           ),
-          child: SizedBox(height: rowHeight, child: rowContent(r.data!, ws)),
+          child: _content(r.key!, r.data!),
         );
       },
     );
