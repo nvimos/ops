@@ -17,12 +17,26 @@ static std::wstring WindowTitle() {
 #endif
 }
 
+// `ops.exe --crawl` prints a report. A GUI program starts without standard output; when the parent has
+// a console and the handles were not redirected to a file or a pipe, point them at that console.
+static void BindConsoleStdio() {
+  for (DWORD id : {STD_OUTPUT_HANDLE, STD_ERROR_HANDLE}) {
+    HANDLE handle = ::GetStdHandle(id);
+    if (handle != nullptr && handle != INVALID_HANDLE_VALUE) continue;
+    HANDLE console = ::CreateFileW(L"CONOUT$", GENERIC_WRITE, FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (console != INVALID_HANDLE_VALUE) ::SetStdHandle(id, console);
+  }
+}
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.
   if (!::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
+  }
+  if (std::wstring(command_line).find(L"--crawl") != std::wstring::npos) {
+    BindConsoleStdio();
   }
 
   // Initialize COM, so that it is available for use in the library and/or

@@ -36,6 +36,8 @@ class ScanReport {
     required this.widest,
     required this.stopped,
     this.appDataTrees = 0,
+    this.skipReasons = const {},
+    this.skips = const [],
   });
 
   final String directory;
@@ -50,6 +52,12 @@ class ScanReport {
 
   /// `AppData` folders met; each is walked only [RepoBrowser.appDataDepth] deep.
   final int appDataTrees;
+
+  /// How many folders each rule skipped, by the rule's reason.
+  final Map<String, int> skipReasons;
+
+  /// Every skipped folder with its reason, in walk order; empty unless [RepoBrowser.collectSkips].
+  final List<(String path, String reason)> skips;
 
   String get summary =>
       'scanned $directory  ${_ms(elapsed)}  depth $depth  '
@@ -147,6 +155,10 @@ class RepoBrowser extends ChangeNotifier {
   static const folderLimitMin = 1000;
   static const folderLimitMax = 1000000;
   static const folderLimitDefault = 20000;
+
+  /// Keep every skipped folder with its reason for the [ScanReport] (the command line's
+  /// `--skips`); off, only the counts per reason are kept.
+  bool collectSkips = false;
 
   String get directory => _directory;
   String _directory;
@@ -325,10 +337,18 @@ class RepoBrowser extends ChangeNotifier {
     final samples = <ScanSample>[];
     var visited = 0;
     var skipped = 0;
+    final reasons = <String, int>{};
+    final skipList = <(String, String)>[];
     var appDataTrees = 0;
     var stopped = false;
     final limit = maxFolders;
     Stopwatch? sincePublish;
+
+    void skip(String path, String reason) {
+      skipped++;
+      reasons[reason] = (reasons[reason] ?? 0) + 1;
+      if (collectSkips) skipList.add((path, reason));
+    }
 
     void hit(String path) {
       found.add(path);
@@ -347,7 +367,7 @@ class RepoBrowser extends ChangeNotifier {
       // A folder of many dead ends (a collection with a folder per item): once the
       // first few siblings turned out to be plain leaves, the rest are not opened.
       if (node.fan?.deadEnd ?? false) {
-        skipped++;
+        skip(node.path, 'dead-end group');
         continue;
       }
       if (++visited > limit) {
@@ -385,11 +405,14 @@ class RepoBrowser extends ChangeNotifier {
       if (children.any(_isGit)) {
         hit(node.path);
         if (node.path != root) continue;
-      } else if (node.path != root && CrawlRules.byLayout(children) != null) {
+      } else if (node.path != root) {
         // A cache, a browser profile, a bare repository: told by the names in its
         // listing, whatever the folder is called.
-        skipped++;
-        continue;
+        final why = CrawlRules.byLayout(children);
+        if (why != null) {
+          skip(node.path, why);
+          continue;
+        }
       }
 
       final fan = _Fan();
@@ -399,8 +422,9 @@ class RepoBrowser extends ChangeNotifier {
         final name = _paths.basename(clean);
         // Never below a `.git`, whatever its casing: objects, refs and the rest
         // are nobody's checkout and are expensive to enumerate.
-        if (_belowGitDir(clean) || CrawlRules.byName(clean, windows: isWindows) != null) {
-          skipped++;
+        final why = _belowGitDir(clean) ? 'version control data' : CrawlRules.byName(clean, windows: isWindows);
+        if (why != null) {
+          skip(clean, why);
           continue;
         }
         final childDepth = node.depth + 1;
@@ -442,6 +466,8 @@ class RepoBrowser extends ChangeNotifier {
       widest: widest.take(6).toList(),
       stopped: stopped,
       appDataTrees: appDataTrees,
+      skipReasons: reasons,
+      skips: skipList,
     ));
   }
 

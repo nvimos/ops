@@ -4,6 +4,7 @@ import 'dart:ui' show AppExitResponse;
 
 import 'package:material_ui/material_ui.dart';
 
+import 'local/crawl_cli.dart';
 import 'state/prefs.dart';
 import 'state/session.dart';
 import 'timing/ui_timing.dart';
@@ -49,7 +50,27 @@ void showPrefsRecovery(Session session) {
 
 /// A directory to open locally or the address of Neovim: the first command-line argument (an
 /// existing directory there wins), else NVIMOS_ADDR; with neither, the [startupFolder] locally.
-void main(List<String> args) {
+///
+/// `--crawl` runs the Repos crawl without a window and exits (see [parseCrawlArgs]); the runner
+/// attaches the console for it, and `make crawl` waits for it.
+Future<void> main(List<String> args) async {
+  CrawlArgs? crawl;
+  try {
+    crawl = parseCrawlArgs(args);
+  } on FormatException catch (e) {
+    stderr.writeln('${e.message}\n$crawlUsage');
+    exit(2);
+  }
+  if (crawl != null) {
+    final code = await runCrawl(crawl, stdout, stderr);
+    try {
+      await stdout.flush();
+      await stderr.flush();
+    } on IOException {
+      // no console to flush to
+    }
+    exit(code);
+  }
   final target = launchTarget(args, envAddress: Platform.environment['NVIMOS_ADDR']);
   WidgetsFlutterBinding.ensureInitialized();
   UiTiming.instance.start();
