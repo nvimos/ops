@@ -38,6 +38,15 @@ void main() {
     });
   });
 
+  test('a flag that is not --crawl is a typo, not a Neovim address', () {
+    expect(strayFlag(['--crawn', 'C:/Users']), '--crawn');
+    expect(strayFlag(['C:/work', '--depth', '3']), '--depth');
+    expect(strayFlag(['--crawl', '--depth', '3']), isNull);
+    expect(strayFlag(['C:/work']), isNull);
+    expect(strayFlag(['localhost:6666']), isNull);
+    expect(strayFlag([]), isNull);
+  });
+
   group('report', () {
     FakeLister tree() => FakeLister(dirs: {
       'C:/fake': [dir('C:/fake/app'), dir('C:/fake/node_modules'), dir('C:/fake/plain'), dir('C:/fake/pub-cache')],

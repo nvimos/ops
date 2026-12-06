@@ -64,6 +64,16 @@ CrawlArgs? parseCrawlArgs(List<String> args) {
   return CrawlArgs(folder: folder, depth: depth, limit: limit, listSkips: listSkips, help: help);
 }
 
+/// The first `--flag` on a command line that is not a crawl: the app takes a folder or an address,
+/// so a flag there is a typo (`--crawn`), and starting the window would hide it.
+String? strayFlag(List<String> args) {
+  if (args.contains('--crawl')) return null;
+  for (final arg in args) {
+    if (arg.startsWith('--')) return arg;
+  }
+  return null;
+}
+
 /// Walk, print the report to [out], and return the exit code: 0 done, 1 the folder is not readable.
 /// [lister] and [env] replace the file system (tests).
 Future<int> runCrawl(

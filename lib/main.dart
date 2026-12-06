@@ -71,6 +71,11 @@ Future<void> main(List<String> args) async {
     }
     exit(code);
   }
+  final stray = strayFlag(args);
+  if (stray != null) {
+    stderr.writeln('unknown flag $stray: the command line takes a folder, host:port or --crawl\n$crawlUsage');
+    exit(2);
+  }
   final target = launchTarget(args, envAddress: Platform.environment['NVIMOS_ADDR']);
   WidgetsFlutterBinding.ensureInitialized();
   UiTiming.instance.start();
