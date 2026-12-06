@@ -295,6 +295,48 @@ void main() {
     expect(browser.repos, ['C:/fake/libs15/mod', 'C:/fake/libs20/mod', 'C:/fake/twodirs/proj']);
   });
 
+  test('a coding tool\'s state folder is skipped, but not the worktrees in it', () async {
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/.claude'), dir('C:/fake/.grok'), dir('C:/fake/proj')],
+      'C:/fake/.claude': [dir('C:/fake/.claude/projects'), dir('C:/fake/.claude/plugins'), dir('C:/fake/.claude/worktrees')],
+      'C:/fake/.claude/worktrees': [dir('C:/fake/.claude/worktrees/job1')],
+      'C:/fake/.grok': [dir('C:/fake/.grok/vendor'), dir('C:/fake/.grok/cache'), dir('C:/fake/.grok/worktrees')],
+      'C:/fake/.grok/worktrees': [dir('C:/fake/.grok/worktrees/job2')],
+      // a project's own `.claude` is not the tool's: nothing to skip here, and no `.claude` parent
+      'C:/fake/proj': [dir('C:/fake/proj/plugins')],
+    }, repos: {'C:/fake/.claude/worktrees/job1', 'C:/fake/.grok/worktrees/job2', 'C:/fake/proj/plugins'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.repos, [
+      'C:/fake/.claude/worktrees/job1',
+      'C:/fake/.grok/worktrees/job2',
+      'C:/fake/proj/plugins',
+    ]);
+    for (final skipped in ['.claude/projects', '.claude/plugins', '.grok/vendor', '.grok/cache']) {
+      expect(fake.listed, isNot(contains('C:/fake/$skipped')), reason: skipped);
+    }
+  });
+
+  test('game saves under Documents are skipped; the same names elsewhere are walked', () async {
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/documents'), dir('C:/fake/ws')],
+      'C:/fake/documents': [dir('C:/fake/documents/My Games'), dir('C:/fake/documents/proj')],
+      'C:/fake/documents/My Games': [dir('C:/fake/documents/My Games/Fo'), dir('C:/fake/documents/My Games/Game Save')],
+      'C:/fake/documents/My Games/Fo': [dir('C:/fake/documents/My Games/Fo/Saves')],
+      'C:/fake/documents/My Games/Fo/Saves': [dir('C:/fake/documents/My Games/Fo/Saves/_keep')],
+      'C:/fake/ws': [dir('C:/fake/ws/saves')],
+      'C:/fake/ws/saves': [dir('C:/fake/ws/saves/tool')],
+    }, repos: {'C:/fake/documents/proj', 'C:/fake/ws/saves/tool'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.repos, ['C:/fake/documents/proj', 'C:/fake/ws/saves/tool']);
+    expect(fake.listed, isNot(contains('C:/fake/documents/My Games/Fo/Saves')));
+    expect(fake.listed, isNot(contains('C:/fake/documents/My Games/Game Save')));
+    expect(fake.listed, contains('C:/fake/ws/saves'), reason: 'not under Documents');
+  });
+
   test('system folders are skipped at the root of any drive', () async {
     final fake = BlockingLister({
       'D:/': [dir('D:/Windows'), dir(r'D:/$Recycle.Bin'), dir('D:/Program Files'), dir('D:/src')],

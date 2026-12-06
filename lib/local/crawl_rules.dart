@@ -17,6 +17,15 @@ class CrawlRules {
     final lower = path.toLowerCase();
     final cut = lower.lastIndexOf('/');
     final name = cut < 0 ? lower : lower.substring(cut + 1);
+    // Game saves, which games keep under Documents (`Documents/My Games/<game>/Saves`).
+    if (_saveNames.contains(name) && lower.contains('/documents/')) return 'game saves';
+    if (name != 'worktrees' && cut > 0) {
+      // A coding tool's state folder (settings, plugins, history) holds nothing of the user's, apart
+      // from the worktrees the tool makes for its jobs.
+      final up = lower.lastIndexOf('/', cut - 1);
+      final owner = lower.substring(up + 1, cut);
+      if (owner == '.claude' || owner == '.grok') return 'tool state';
+    }
     for (final rule in _byName[name] ?? const <_Rule>[]) {
       if (rule.matches(lower, windows: windows)) return rule.reason;
     }
@@ -25,6 +34,8 @@ class CrawlRules {
 
   /// Why a folder whose listing is [children] holds no checkout, or null.
   static String? byLayout(List<DirEntry> children) => _Contents(children).cache();
+
+  static const _saveNames = {'saves', 'game save', 'game saves'};
 
   static final Map<String, List<_Rule>> _byName = _build();
 
