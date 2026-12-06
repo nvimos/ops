@@ -61,6 +61,8 @@ class CrawlRules {
           'appdata/local/npm-cache|appdata/local/pip|appdata/local/yarn|appdata/local/pnpm|'
           'appdata/local/nuget'
     ),
+    // WordPress's own code; its `wp-content` (plugins, themes) is the user's and stays walked.
+    ('wordpress core', 'wp-includes|wp-admin'),
     // `bin` anywhere: `/bin`, `/usr/bin`, `/usr/local/bin`, `.local/bin`, a project's output.
     ('programs', 'bin'),
     ('bytecode', '__pycache__|.mypy_cache|.pytest_cache|.ruff_cache|.ipynb_checkpoints'),

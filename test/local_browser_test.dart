@@ -157,9 +157,16 @@ void main() {
         dir('C:/fake/store'),
         dir('C:/fake/bin'),
         dir('C:/fake/vendor'),
+        dir('C:/fake/wp-includes'),
+        dir('C:/fake/wp-admin'),
+        dir('C:/fake/wp-content'),
         dir('C:/fake/php'),
         dir('C:/fake/gomods'),
       ],
+      'C:/fake/wp-includes': [dir('C:/fake/wp-includes/blocks')],
+      'C:/fake/wp-admin': [dir('C:/fake/wp-admin/css')],
+      // plugins and themes are the user's: walked, and a checkout in there is found
+      'C:/fake/wp-content': [dir('C:/fake/wp-content/my-plugin')],
       'C:/fake/bin': [dir('C:/fake/bin/tool')],
       'C:/fake/vendor': [dir('C:/fake/vendor/lib')],
       // Composer's vendor folder and Go's, under other names.
@@ -179,12 +186,12 @@ void main() {
       'C:/fake/profile': [file('C:/fake/profile/Local State'), dir('C:/fake/profile/Default')],
       // A store keyed by checksum: folders 00-ff.
       'C:/fake/store': [for (final h in '0123456789abcdef'.split('')) dir('C:/fake/store/$h$h')],
-    }, repos: {'C:/fake/build/tool'});
+    }, repos: {'C:/fake/build/tool', 'C:/fake/wp-content/my-plugin'});
     final browser = fake.browser('C:/fake');
     addTearDown(browser.dispose);
     await browser.scan();
-    expect(browser.repos, ['C:/fake/build/tool']);
-    for (final name in ['node_modules', 'bin', 'vendor']) {
+    expect(browser.repos, ['C:/fake/build/tool', 'C:/fake/wp-content/my-plugin']);
+    for (final name in ['node_modules', 'bin', 'vendor', 'wp-includes', 'wp-admin']) {
       expect(fake.listed, isNot(contains('C:/fake/$name')), reason: name);
     }
     expect(fake.listed, isNot(contains('C:/fake/AppData/Local/Temp')));
