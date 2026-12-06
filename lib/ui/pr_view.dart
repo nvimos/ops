@@ -153,6 +153,21 @@ class _PrViewState extends State<PrView> {
 
   /// The narrowest sidebar that shows every file, folder, commit and picker value in full.
   double _autoWidth() {
+    final p = _pr;
+    final key = (p.diff, p.commits, p.base, p.head, p.collapsedDirs.join('\n'));
+    if (key != _widthOf) {
+      _widthOf = key;
+      _width = _measureWidth();
+    }
+    return _width;
+  }
+
+  /// What [_autoWidth] was worked out for: it measures every row's text, so it runs only when the
+  /// diff, the commits, the pickers or the folded folders change, not on a step.
+  Object? _widthOf;
+  double _width = _minSidebar;
+
+  double _measureWidth() {
     final files = [
       for (final f in _pr.diff?.files ?? const <DiffFile>[])
         TreeFile(path: f.path, status: f.status, additions: f.additions, deletions: f.deletions),
@@ -178,7 +193,13 @@ class _PrViewState extends State<PrView> {
   Widget _columns(Task? t) => Row(
     children: [
       ResizablePane(autoWidth: _autoWidth(), minWidth: _minSidebar, child: _Sidebar(pr: _pr, links: _links)),
-      Expanded(child: _PrMain(pr: _pr, onLine: _pr.session.hasEditor ? _jump : null)),
+      // The diff pane listens to a step on its own; the rest of the view stays.
+      Expanded(
+        child: ListenableBuilder(
+          listenable: _pr.preview,
+          builder: (context, _) => _PrMain(pr: _pr, onLine: _pr.session.hasEditor ? _jump : null),
+        ),
+      ),
       if (t != null && widget.workspace != null) ...[
         const VerticalDivider(width: 1),
         SizedBox(
@@ -475,12 +496,9 @@ class _Files extends StatelessWidget {
 
   /// The files that would merge cleanly: the conflicted ones are in their own group.
   Widget _tree() => FileTree(
-    files: [
-      for (final f in pr.diff?.files ?? const <DiffFile>[])
-        if (!pr.conflictFiles.contains(f.path))
-          TreeFile(path: f.path, status: f.status, additions: f.additions, deletions: f.deletions),
-    ],
+    files: _treeFiles(pr),
     selected: pr.selected,
+    selection: pr.selection,
     onSelect: (path) {
       pr.clickPane(PrPane.files);
       pr.select(path);
@@ -493,6 +511,24 @@ class _Files extends StatelessWidget {
     pager: pr.filesPager,
   );
 }
+
+/// The tree's files for the state's diff, the same list while the diff and the conflicts are: the
+/// tree builds its rows again only for a new list, not on a step.
+List<TreeFile> _treeFiles(PrState pr) {
+  final cached = _treeCache[pr];
+  if (cached != null && identical(cached.diff, pr.diff) && identical(cached.conflicts, pr.conflictFiles)) {
+    return cached.files;
+  }
+  final files = [
+    for (final f in pr.diff?.files ?? const <DiffFile>[])
+      if (!pr.conflictFiles.contains(f.path))
+        TreeFile(path: f.path, status: f.status, additions: f.additions, deletions: f.deletions),
+  ];
+  _treeCache[pr] = (diff: pr.diff, conflicts: pr.conflictFiles, files: files);
+  return files;
+}
+
+final _treeCache = Expando<({PrDiff? diff, List<String> conflicts, List<TreeFile> files})>();
 
 /// The files that would conflict when merged. Not selectable: the merge opens them in the conflict view.
 /// Where the Conflicts group goes when the check failed: its short text, Details for the full one.

@@ -184,9 +184,22 @@ class PrState extends ChangeNotifier {
   String? _root;
   bool _disposed = false;
 
+  /// The selected file for the file rows' highlight, and the diff pane's notice. A step inside the
+  /// files list notifies these, not the whole state: only the two rows whose highlight changes and
+  /// the diff pane rebuild (TASK-266; Changes has done the same since TASK-264).
+  final selection = ValueNotifier<String?>(null);
+  Listenable get preview => _preview;
+  final _preview = _PrNotice();
+
+  /// The active pane as the view last drew it: a step that changes the pane notifies the whole state.
+  PrPane? _paneShown;
+
   @override
   void notifyListeners() {
-    if (!_disposed) super.notifyListeners();
+    if (_disposed) return;
+    _paneShown = pane;
+    selection.value = selected;
+    super.notifyListeners();
   }
 
   DiffFile? get selectedFile => diff?.files.where((f) => f.path == selected).firstOrNull;
@@ -414,8 +427,13 @@ class PrState extends ChangeNotifier {
   void select(String path) {
     if (path != selected) hunk = -1;
     selected = path;
-    _expandTo(path);
-    notifyListeners();
+    final unfolded = _expandTo(path);
+    if (unfolded || pane != _paneShown) {
+      notifyListeners();
+    } else {
+      selection.value = path;
+      _preview.notify();
+    }
   }
 
   /// A click in [p] (a file, a commit, the diff): that pane is the active one, as it is after a key
@@ -679,11 +697,14 @@ class PrState extends ChangeNotifier {
     if (collapsedDirs.isEmpty) toggleAllDirs();
   }
 
-  void _expandTo(String path) => collapsedDirs.remove(dirOf(path));
+  /// Unfolds the folder of [path]; true when it was folded.
+  bool _expandTo(String path) => collapsedDirs.remove(dirOf(path));
 
   @override
   void dispose() {
     _disposed = true;
+    selection.dispose();
+    _preview.dispose();
     _gen++;
     session.historyChanged.removeListener(_onHistory);
     _gate.dispose();
@@ -700,4 +721,9 @@ class PrState extends ChangeNotifier {
 /// Paths in the order the file tree shows them: folders sorted, files sorted inside them.
 List<String> treeOrder(Iterable<String> paths) {
   return paths.toList()..sort(compareTreeOrder);
+}
+
+/// A notice with no value: listeners read the state.
+class _PrNotice extends ChangeNotifier {
+  void notify() => notifyListeners();
 }
