@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../local/browser.dart';
 import '../local/editors.dart';
 import '../local/terminals.dart';
 import '../state/prefs.dart' show RemotePick, Settings;
@@ -279,9 +278,9 @@ class SettingsViewState extends State<SettingsView> {
           controller: _folderLimit,
           onChanged: st.typeScanFolderLimit,
           valid: (text) => SettingsState.parseScanFolderLimit(text) != null,
-          range: '${RepoBrowser.folderLimitMin} to ${RepoBrowser.folderLimitMax}',
+          range: '0 or more',
           suffix: 'folders',
-          note: 'applies to the next crawl',
+          note: '0 = no limit; applies to the next crawl',
           width: 130,
         ),
       ],
@@ -882,11 +881,11 @@ class _Depth extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
     child: Row(
       children: [
-        IconAction(icon: Icons.remove, tooltip: 'One level less', onPressed: depth > RepoBrowser.depthMin ? () => onChange(depth - 1) : null),
+        IconAction(icon: Icons.remove, tooltip: 'One level less', onPressed: depth > 0 ? () => onChange(depth - 1) : null),
         SizedBox(width: 36, child: Center(child: Text('$depth', style: T.body))),
-        IconAction(icon: Icons.add, tooltip: 'One level more', onPressed: depth < RepoBrowser.depthMax ? () => onChange(depth + 1) : null),
+        IconAction(icon: Icons.add, tooltip: 'One level more', onPressed: () => onChange(depth + 1)),
         const SizedBox(width: 8),
-        Text('levels (${RepoBrowser.depthMin}–${RepoBrowser.depthMax}); applies to the next crawl', style: T.tiny),
+        Text('levels (0 = no limit); applies to the next crawl', style: T.tiny),
       ],
     ),
   );

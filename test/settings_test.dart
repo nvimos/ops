@@ -70,7 +70,10 @@ void main() {
     withDepth.setScanDepth(8);
     expect(told, 8);
     withDepth.setScanDepth(99);
-    expect(withDepth.scanDepth, RepoBrowser.depthMax, reason: 'clamped');
+    expect(withDepth.scanDepth, 99, reason: 'no upper limit');
+    withDepth.setScanDepth(-3);
+    expect(withDepth.scanDepth, 0, reason: '0 means no limit');
+    withDepth.setScanDepth(99);
 
     // a new state over the same saved prefs sees the same choices
     final again = SettingsState(m.session, editors: m.state.session.editors);
@@ -78,7 +81,7 @@ void main() {
     expect(again.savedEditor, '"C:\\Tools\\mine.exe" --line {line} {file}');
     expect(again.savedTerminal, 'cmd');
     expect(again.folderInEditor, isTrue);
-    expect(again.scanDepth, RepoBrowser.depthMax);
+    expect(again.scanDepth, 99);
 
     await m.state.chooseEditor(null);
     expect(m.state.savedEditor, isNull);
@@ -97,16 +100,19 @@ void main() {
     state.typeScanFolderLimit('50000');
     expect(state.scanFolderLimit, 50000);
     expect(told, 50000);
-    state.typeScanFolderLimit('999');
-    expect(state.scanFolderLimit, 50000, reason: 'below the range: the field flags it, nothing is saved');
+    state.typeScanFolderLimit('-5');
+    expect(state.scanFolderLimit, 50000, reason: 'not a number of 0 or more: the field flags it, nothing is saved');
     state.typeScanFolderLimit('');
     expect(state.scanFolderLimit, 50000);
-    state.setScanFolderLimit(99999999);
-    expect(state.scanFolderLimit, RepoBrowser.folderLimitMax, reason: 'clamped');
+    state.typeScanFolderLimit('99999999');
+    expect(state.scanFolderLimit, 99999999, reason: 'no upper limit');
+    state.typeScanFolderLimit('0');
+    expect(state.scanFolderLimit, 0, reason: '0 means no limit');
+    expect(told, 0);
 
     final again = SettingsState(m.session, editors: m.state.session.editors);
     addTearDown(again.dispose);
-    expect(again.scanFolderLimit, RepoBrowser.folderLimitMax, reason: 'saved in the prefs');
+    expect(again.scanFolderLimit, 0, reason: 'saved in the prefs');
   });
 
   test('a local session opens a file in the editor at its line; a missing editor is a message', () async {

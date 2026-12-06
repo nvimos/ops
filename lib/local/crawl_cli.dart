@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
+import '../state/prefs.dart' show Settings;
 import 'browser.dart';
+import 'paths.dart';
 import 'system.dart';
 
 /// `ops.exe --crawl [folder] [--depth N] [--limit N] [--skips]`: the Repos crawl without the window.
@@ -20,8 +23,8 @@ class CrawlArgs {
 const crawlUsage = '''
 usage: ops.exe --crawl [folder] [--depth N] [--limit N] [--skips]
   folder    where to walk from (default: the current folder)
-  --depth   levels below it, ${RepoBrowser.depthMin}-${RepoBrowser.depthMax} (default ${RepoBrowser.depthDefault})
-  --limit   folders to open before stopping, ${RepoBrowser.folderLimitMin}-${RepoBrowser.folderLimitMax} (default ${RepoBrowser.folderLimitDefault})
+  --depth   levels below it; 0 = no limit (default: the Settings value, else ${RepoBrowser.depthDefault})
+  --limit   folders to open before stopping; 0 = no limit (default: the Settings value, else ${RepoBrowser.folderLimitDefault})
   --skips   list every skipped folder with its reason, not only the counts''';
 
 /// The crawl command in [args], or null when [args] is not one (the app starts as usual).
@@ -34,11 +37,9 @@ CrawlArgs? parseCrawlArgs(List<String> args) {
   var listSkips = false;
   var help = false;
 
-  int number(String flag, int index, int min, int max) {
+  int number(String flag, int index) {
     final value = index < args.length ? int.tryParse(args[index]) : null;
-    if (value == null || value < min || value > max) {
-      throw FormatException('$flag needs a number from $min to $max');
-    }
+    if (value == null) throw FormatException('$flag needs a number (0 = no limit)');
     return value;
   }
 
@@ -52,9 +53,9 @@ CrawlArgs? parseCrawlArgs(List<String> args) {
       case '--help' || '-h':
         help = true;
       case '--depth':
-        depth = number(arg, ++i, RepoBrowser.depthMin, RepoBrowser.depthMax);
+        depth = number(arg, ++i);
       case '--limit':
-        limit = number(arg, ++i, RepoBrowser.folderLimitMin, RepoBrowser.folderLimitMax);
+        limit = number(arg, ++i);
       default:
         if (arg.startsWith('-')) throw FormatException('unknown flag $arg');
         if (folder != null) throw FormatException('one folder only, got $folder and $arg');
@@ -74,12 +75,29 @@ String? strayFlag(List<String> args) {
   return null;
 }
 
+/// The crawl depth and folder limit saved from Settings, for a flag that is not given. Read only: a
+/// missing or broken state file gives nulls (the built-in defaults apply) and is left as it is.
+/// [stateFile] replaces `%APPDATA%/nvimos/state.json` (tests).
+({int? depth, int? limit}) savedCrawlSettings({String? stateFile}) {
+  try {
+    final path = stateFile ?? (appDataBase() == null ? null : '${appDataBase()}/nvimos/state.json');
+    if (path == null) return (depth: null, limit: null);
+    final settings = (jsonDecode(File(path).readAsStringSync()) as Map)['settings'] as Map?;
+    int? number(String key) => settings?[key] is int ? settings![key] as int : null;
+    return (depth: number(Settings.scanDepthKey), limit: number(Settings.scanFolderLimitKey));
+  } catch (_) {
+    return (depth: null, limit: null);
+  }
+}
+
 /// Walk, print the report to [out], and return the exit code: 0 done, 1 the folder is not readable.
+/// A depth or limit not given in [args] is the one in [saved] (the Settings values), else the default.
 /// [lister] and [env] replace the file system (tests).
 Future<int> runCrawl(
   CrawlArgs args,
   StringSink out,
   StringSink err, {
+  ({int? depth, int? limit}) saved = (depth: null, limit: null),
   DirectoryLister lister = const SystemDirectoryLister(),
   Env? env,
 }) async {
@@ -95,8 +113,8 @@ Future<int> runCrawl(
   ScanReport? report;
   final browser = RepoBrowser(
     startDirectory: folder,
-    maxDepth: args.depth ?? RepoBrowser.depthDefault,
-    maxFolders: args.limit ?? RepoBrowser.folderLimitDefault,
+    maxDepth: args.depth ?? saved.depth ?? RepoBrowser.depthDefault,
+    maxFolders: args.limit ?? saved.limit ?? RepoBrowser.folderLimitDefault,
     lister: lister,
     env: env,
     onReport: (r) => report = r,
@@ -145,7 +163,7 @@ String formatCrawl(ScanReport report, List<String> repos, {bool listSkips = fals
   }
   lines.add(line(
     'done',
-    '${_ms(report.elapsed)}  depth ${report.depth}  ${report.visited} folders  ${report.found} repos  '
+    '${_ms(report.elapsed)}  depth ${report.depth <= 0 ? 'unlimited' : report.depth}  ${report.visited} folders  ${report.found} repos  '
         '${report.skipped} skipped',
   ));
   if (report.stopped) {

@@ -417,23 +417,25 @@ class SettingsState extends ChangeNotifier {
 
   // Crawl ----------------------------------------------------------------------------------------
 
-  int get scanDepth => (_prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault).clamp(RepoBrowser.depthMin, RepoBrowser.depthMax);
+  /// Levels the crawl goes down; 0: no limit.
+  int get scanDepth => (_prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault).clamp(0, 1 << 30);
 
   void setScanDepth(int depth) {
-    final next = depth.clamp(RepoBrowser.depthMin, RepoBrowser.depthMax);
+    final next = depth < 0 ? 0 : depth;
     if (next == scanDepth) return;
     _prefs.setNumber(Settings.scanDepthKey, next);
     onDepth?.call(next);
     notifyListeners();
   }
 
-  int get scanFolderLimit => (_prefs.number(Settings.scanFolderLimitKey) ?? RepoBrowser.folderLimitDefault)
-      .clamp(RepoBrowser.folderLimitMin, RepoBrowser.folderLimitMax);
+  /// Folders one crawl opens; 0: no limit.
+  int get scanFolderLimit =>
+      (_prefs.number(Settings.scanFolderLimitKey) ?? RepoBrowser.folderLimitDefault).clamp(0, 1 << 40);
 
-  /// The folder limit a field's [text] means, or null outside the range.
+  /// The folder limit a field's [text] means, or null when it is not a number of 0 or more.
   static int? parseScanFolderLimit(String text) {
     final n = int.tryParse(text.trim());
-    return n != null && n >= RepoBrowser.folderLimitMin && n <= RepoBrowser.folderLimitMax ? n : null;
+    return n != null && n >= 0 ? n : null;
   }
 
   /// A keystroke in the field: a valid number is saved, anything else is left for the field to flag.
@@ -443,7 +445,7 @@ class SettingsState extends ChangeNotifier {
   }
 
   void setScanFolderLimit(int folders) {
-    final next = folders.clamp(RepoBrowser.folderLimitMin, RepoBrowser.folderLimitMax);
+    final next = folders < 0 ? 0 : folders;
     if (next == scanFolderLimit) return;
     _prefs.setNumber(Settings.scanFolderLimitKey, next);
     onFolderLimit?.call(next);

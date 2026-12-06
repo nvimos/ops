@@ -218,6 +218,25 @@ void main() {
     expect(browser.repos, ['C:/fake/d9']);
   });
 
+  test('a limit or depth of 0 means no limit', () async {
+    final fake = BlockingLister({
+      'C:/fake': [for (var i = 0; i < 10; i++) dir('C:/fake/d$i')],
+      'C:/fake/d0': [dir('C:/fake/d0/a')],
+      'C:/fake/d0/a': [dir('C:/fake/d0/a/b')],
+      'C:/fake/d0/a/b': [dir('C:/fake/d0/a/b/c')],
+    }, repos: {'C:/fake/d0/a/b/c'});
+    final browser = fake.browser('C:/fake')
+      ..maxFolders = 0
+      ..maxDepth = 0;
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.error, isNull);
+    expect(browser.repos, ['C:/fake/d0/a/b/c'], reason: 'deeper than any default, found');
+    browser.maxDepth = 2;
+    await browser.scan();
+    expect(browser.repos, isEmpty, reason: 'a depth of 2 stops above it');
+  });
+
   test('a catalogue (a folder per letter) is skipped; a few letter folders are not', () async {
     final fake = BlockingLister({
       'C:/fake': [dir('C:/fake/roms'), dir('C:/fake/mine'), dir('C:/fake/pub-cache')],

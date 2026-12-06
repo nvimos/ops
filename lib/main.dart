@@ -62,7 +62,7 @@ Future<void> main(List<String> args) async {
     exit(2);
   }
   if (crawl != null) {
-    final code = await runCrawl(crawl, stdout, stderr);
+    final code = await runCrawl(crawl, stdout, stderr, saved: savedCrawlSettings());
     try {
       await stdout.flush();
       await stderr.flush();

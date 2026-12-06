@@ -122,17 +122,15 @@ class RepoBrowser extends ChangeNotifier {
   final bool isWindows;
 
   /// How many levels below the browsed directory the walk goes (a setting;
-  /// [depthDefault] until Settings says otherwise).
+  /// [depthDefault] until Settings says otherwise). 0 or less: no limit.
   int maxDepth;
 
-  static const depthMin = 1;
-  static const depthMax = 12;
   static const depthDefault = 7;
 
   /// Settings changed the depth: walk again with it, replacing a walk that is
   /// still running with the old one.
   Future<void> useDepth(int depth) {
-    final next = depth.clamp(depthMin, depthMax);
+    final next = depth < 0 ? 0 : depth;
     if (next == maxDepth) return _running ?? Future.value();
     maxDepth = next;
     return _start(empty: false, force: true);
@@ -149,12 +147,13 @@ class RepoBrowser extends ChangeNotifier {
   /// A ceiling on how many folders one scan will open (a setting; [folderLimitDefault]
   /// until Settings says otherwise). Seven levels below a drive root can still be
   /// enormous; the user can raise the limit or narrow the folder instead. It applies
-  /// to the next scan.
+  /// to the next scan. 0 or less: no limit.
   int maxFolders;
 
-  static const folderLimitMin = 1000;
-  static const folderLimitMax = 1000000;
   static const folderLimitDefault = 20000;
+
+  /// What "no limit" counts as inside the walk.
+  static const _noLimit = 1 << 40;
 
   /// Keep every skipped folder with its reason for the [ScanReport] (the command line's
   /// `--skips`); off, only the counts per reason are kept.
@@ -341,7 +340,7 @@ class RepoBrowser extends ChangeNotifier {
     final skipList = <(String, String)>[];
     var appDataTrees = 0;
     var stopped = false;
-    final limit = maxFolders;
+    final limit = maxFolders <= 0 ? _noLimit : maxFolders;
     Stopwatch? sincePublish;
 
     void skip(String path, String reason) {
@@ -360,7 +359,7 @@ class RepoBrowser extends ChangeNotifier {
       }
     }
 
-    final queue = Queue<_Node>()..add(_Node(root, 0, maxDepth));
+    final queue = Queue<_Node>()..add(_Node(root, 0, maxDepth <= 0 ? _noLimit : maxDepth));
     while (queue.isNotEmpty) {
       if (cancelled()) return;
       final node = queue.removeFirst();

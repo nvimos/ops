@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/browser.dart';
 import 'package:nvimos_poc/local/crawl_cli.dart';
@@ -26,13 +28,17 @@ void main() {
       expect(parseCrawlArgs(['--crawl', '-h'])!.help, isTrue);
     });
 
+    test('depth and limit take any number; 0 means no limit', () {
+      final args = parseCrawlArgs(['--crawl', '--depth', '40', '--limit', '0'])!;
+      expect([args.depth, args.limit], [40, 0]);
+    });
+
     test('a bad flag or number says what is wrong', () {
       void bad(List<String> args, String message) =>
           expect(() => parseCrawlArgs(args), throwsA(isA<FormatException>().having((e) => e.message, 'message', contains(message))));
       bad(['--crawl', '--depth'], '--depth needs a number');
-      bad(['--crawl', '--depth', '0'], 'from 1 to 12');
       bad(['--crawl', '--depth', 'x'], '--depth needs a number');
-      bad(['--crawl', '--limit', '10'], 'from 1000 to 1000000');
+      bad(['--crawl', '--limit', 'many'], '--limit needs a number');
       bad(['--crawl', '--nope'], 'unknown flag --nope');
       bad(['--crawl', 'a', 'b'], 'one folder only');
     });
@@ -78,6 +84,27 @@ void main() {
       final (_, out, _) = await run(const CrawlArgs(folder: 'C:/fake', depth: 3, listSkips: true));
       expect(out, contains(' drop packages  C:/fake/node_modules\n'));
       expect(out, contains(' drop packages  C:/fake/pub-cache\n'));
+    });
+
+    test('a depth or limit not given is the one saved in Settings, else the default', () async {
+      final dirTemp = Directory.systemTemp.createTempSync('crawl_saved');
+      addTearDown(() => dirTemp.deleteSync(recursive: true));
+      final file = File('${dirTemp.path}/state.json')..writeAsStringSync('{"settings":{"scanDepth":2,"scanFolderLimit":0}}');
+      final saved = savedCrawlSettings(stateFile: file.path);
+      expect((saved.depth, saved.limit), (2, 0));
+      expect(savedCrawlSettings(stateFile: '${dirTemp.path}/none.json'), (depth: null, limit: null));
+      file.writeAsStringSync('not json');
+      expect(savedCrawlSettings(stateFile: file.path), (depth: null, limit: null), reason: 'a broken file is left alone');
+      expect(file.readAsStringSync(), 'not json');
+
+      final out = StringBuffer();
+      await runCrawl(const CrawlArgs(folder: 'C:/fake'), out, StringBuffer(),
+          saved: (depth: 2, limit: null), lister: tree(), env: const Env({}, isWindows: true));
+      expect(out.toString(), contains('depth 2  '), reason: 'the saved depth');
+      final given = StringBuffer();
+      await runCrawl(const CrawlArgs(folder: 'C:/fake', depth: 3), given, StringBuffer(),
+          saved: (depth: 2, limit: null), lister: tree(), env: const Env({}, isWindows: true));
+      expect(given.toString(), contains('depth 3  '), reason: 'a flag wins');
     });
 
     test('a folder that is not there is an error with exit code 1; --help prints the usage', () async {
