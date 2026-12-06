@@ -5,8 +5,9 @@ import 'system.dart';
 /// its listing (once it is open anyway).
 ///
 /// Missing a repository is worse than walking a cache, so names people give
-/// their own folders (`build`, `bin`, `out`, `target`, `tmp`) are not on the
-/// lists; a cache under such a name is caught by its layout instead.
+/// their own folders (`build`, `out`, `target`, `tmp`) are not on the lists; a
+/// cache under such a name is caught by its layout instead. `bin` (programs)
+/// and `vendor` (other people's packages) are the exceptions.
 class CrawlRules {
   const CrawlRules._();
 
@@ -55,10 +56,12 @@ class CrawlRules {
       'packages',
       'node_modules|bower_components|.npm|.yarn|.pnpm-store|.node-gyp|site-packages|dist-packages|'
           '.eggs|.tox|.nox|.venv|venv|.virtualenvs|.nuget|.m2|.ivy2|.gradle|.cpan|.cpanm|.gem|.bundle|'
-          '.luarocks|.pub-cache|.cabal|.stack|.opam|.terraform|pods|go/pkg/mod|go/pkg/sumdb|'
+          '.luarocks|.pub-cache|.cabal|.stack|.opam|.terraform|pods|vendor|go/pkg/mod|go/pkg/sumdb|'
           'appdata/local/npm-cache|appdata/local/pip|appdata/local/yarn|appdata/local/pnpm|'
           'appdata/local/nuget'
     ),
+    // `bin` anywhere: `/bin`, `/usr/bin`, `/usr/local/bin`, `.local/bin`, a project's output.
+    ('programs', 'bin'),
     ('bytecode', '__pycache__|.mypy_cache|.pytest_cache|.ruff_cache|.ipynb_checkpoints'),
     ('build cache', '.ccache|.sccache|.next|.nuxt|.parcel-cache|.turbo|.svelte-kit|.angular|.dart_tool'),
     (
@@ -129,6 +132,7 @@ class _Contents {
       if (child.isDirectory) {
         dirs++;
         seen.add(name);
+        if (name.contains('.') && !name.startsWith('.')) hostDirs++;
         if (name.length <= 2 && _isHex(name)) {
           name.length == 1 ? hex1++ : hex2++;
           _allDigits(name) ? hexDigit++ : hexAlpha++;
@@ -150,7 +154,7 @@ class _Contents {
     }
   }
 
-  int files = 0, dirs = 0, gibberish = 0, plainDirs = 0, bytecode = 0;
+  int files = 0, dirs = 0, gibberish = 0, plainDirs = 0, bytecode = 0, hostDirs = 0;
   int hex1 = 0, hex2 = 0, hexDigit = 0, hexAlpha = 0;
   final Set<String> seen = {};
 
@@ -173,6 +177,10 @@ class _Contents {
     }
     if (seen.contains('pyvenv.cfg') || _all(['Scripts', 'Lib', 'Include']) && dirs <= 6) return 'python environment';
     if (_all(['deps', 'incremental', 'build', 'examples'])) return 'build cache';
+    // Composer's vendor folder, whatever `vendor-dir` renamed it to.
+    if (_all(['autoload.php', 'composer'])) return 'php packages';
+    // Go's vendor folder: `modules.txt` beside folders named after hosts (`golang.org`).
+    if (files == 1 && seen.contains('modules.txt') && hostDirs == dirs) return 'go packages';
     if (_fanout()) return 'checksum folders';
     if (plainDirs > 0) return null;
     if (gibberish >= _minOdd && gibberish * 100 >= (files + dirs) * _mostly) return 'checksum names';

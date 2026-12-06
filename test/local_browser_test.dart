@@ -145,7 +145,7 @@ void main() {
     expect(fake.listed, isNot(contains('C:/fake/plain/deep')));
   });
 
-  test('caches are skipped by name, place or layout; names people choose are walked', () async {
+  test('caches are skipped by name, place or layout; build is walked', () async {
     final fake = BlockingLister({
       'C:/fake': [
         dir('C:/fake/node_modules'),
@@ -155,7 +155,16 @@ void main() {
         dir('C:/fake/target'),
         dir('C:/fake/profile'),
         dir('C:/fake/store'),
+        dir('C:/fake/bin'),
+        dir('C:/fake/vendor'),
+        dir('C:/fake/php'),
+        dir('C:/fake/gomods'),
       ],
+      'C:/fake/bin': [dir('C:/fake/bin/tool')],
+      'C:/fake/vendor': [dir('C:/fake/vendor/lib')],
+      // Composer's vendor folder and Go's, under other names.
+      'C:/fake/php': [file('C:/fake/php/autoload.php'), dir('C:/fake/php/composer'), dir('C:/fake/php/acme')],
+      'C:/fake/gomods': [file('C:/fake/gomods/modules.txt'), dir('C:/fake/gomods/golang.org')],
       'C:/fake/AppData': [dir('C:/fake/AppData/Local')],
       'C:/fake/AppData/Local': [dir('C:/fake/AppData/Local/Temp')],
       // An output folder that happens to hold a checkout: must be found.
@@ -175,10 +184,12 @@ void main() {
     addTearDown(browser.dispose);
     await browser.scan();
     expect(browser.repos, ['C:/fake/build/tool']);
-    expect(fake.listed, isNot(contains('C:/fake/node_modules')));
+    for (final name in ['node_modules', 'bin', 'vendor']) {
+      expect(fake.listed, isNot(contains('C:/fake/$name')), reason: name);
+    }
     expect(fake.listed, isNot(contains('C:/fake/AppData/Local/Temp')));
     expect(fake.listed, contains('C:/fake/Windows'), reason: 'only a drive root\'s Windows is the system');
-    for (final cache in ['target', 'profile', 'store']) {
+    for (final cache in ['target', 'profile', 'store', 'php', 'gomods']) {
       expect(fake.listed.where((path) => path.startsWith('C:/fake/$cache/')), isEmpty, reason: cache);
     }
   });
