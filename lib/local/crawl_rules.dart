@@ -56,7 +56,8 @@ class CrawlRules {
       'packages',
       'node_modules|bower_components|.npm|.yarn|.pnpm-store|.node-gyp|site-packages|dist-packages|'
           '.eggs|.tox|.nox|.venv|venv|.virtualenvs|.nuget|.m2|.ivy2|.gradle|.cpan|.cpanm|.gem|.bundle|'
-          '.luarocks|.pub-cache|.cabal|.stack|.opam|.terraform|pods|vendor|go/pkg/mod|go/pkg/sumdb|'
+          '.luarocks|.pub-cache|pub-cache|flutter-pub-cache|.cabal|.stack|.opam|.terraform|pods|vendor|'
+          'go/pkg/mod|go/pkg/sumdb|'
           'appdata/local/npm-cache|appdata/local/pip|appdata/local/yarn|appdata/local/pnpm|'
           'appdata/local/nuget'
     ),
@@ -129,9 +130,13 @@ class _Contents {
       final path = child.path.replaceAll(r'\', '/');
       final name = path.substring(path.lastIndexOf('/') + 1);
       if (child.isLink) continue;
+      final lower = name.toLowerCase();
+      low.add(lower);
       if (child.isDirectory) {
         dirs++;
         seen.add(name);
+        if (lower.endsWith('_data')) dataDir = true;
+        if (name.length == 1 && _isCatalogueKey(name)) singles++;
         if (name.contains('.') && !name.startsWith('.')) hostDirs++;
         if (name.length <= 2 && _isHex(name)) {
           name.length == 1 ? hex1++ : hex2++;
@@ -145,6 +150,8 @@ class _Contents {
       } else {
         files++;
         seen.add(name);
+        if (lower.endsWith('.dll')) dlls++;
+        if (lower.endsWith('.exe')) exes++;
         if (_bytecode(name)) {
           bytecode++;
         } else if (_gibberish(name)) {
@@ -156,7 +163,22 @@ class _Contents {
 
   int files = 0, dirs = 0, gibberish = 0, plainDirs = 0, bytecode = 0, hostDirs = 0;
   int hex1 = 0, hex2 = 0, hexDigit = 0, hexAlpha = 0;
+  int dlls = 0, exes = 0, singles = 0;
+  bool dataDir = false;
   final Set<String> seen = {};
+
+  /// Every name in the listing, lower case.
+  final Set<String> low = {};
+
+  /// DLLs beside an executable: a program's folder, whatever it is called.
+  static const _minDlls = 16;
+
+  /// Folders named by one character (`A`-`Z`, `0`-`9`, `#`): a catalogue's index.
+  static const _minCatalogue = 20;
+
+  /// Names that say a program is installed here: Inno Setup's `unins000.exe`, an uninstaller, the
+  /// Unity player, Steam's API library.
+  static final _installed = RegExp(r'^(unins\d{3}\.exe|uninstall\.exe|unityplayer\.dll|steam_api(64)?\.dll)$');
 
   static const _minOdd = 8; // fewer odd names than this prove nothing
   static const _minFanout2 = 8; // of the 256 folders 00-ff
@@ -182,6 +204,16 @@ class _Contents {
     // Go's vendor folder: `modules.txt` beside folders named after hosts (`golang.org`).
     if (files == 1 && seen.contains('modules.txt') && hostDirs == dirs) return 'go packages';
     if (_fanout()) return 'checksum folders';
+    // A catalogue: most folders named `A`-`Z`, `0`-`9`, `#` (a collection sorted by first letter).
+    if (singles >= _minCatalogue && singles * 100 >= dirs * _nearlyAll) return 'catalogue';
+    // An installed program, from what it leaves behind or from its many libraries.
+    if (low.any(_installed.hasMatch) || dataDir && exes > 0 || dlls >= _minDlls && exes > 0) {
+      return 'installed program';
+    }
+    // An install prefix: `bin` and `lib` beside `share`, `include` or `etc`.
+    if (low.contains('bin') && low.contains('lib') && (low.contains('share') || low.contains('include') || low.contains('etc'))) {
+      return 'install prefix';
+    }
     if (plainDirs > 0) return null;
     if (gibberish >= _minOdd && gibberish * 100 >= (files + dirs) * _mostly) return 'checksum names';
     if (bytecode >= _minOdd && bytecode * 100 >= files * _nearlyAll) return 'bytecode';
@@ -194,6 +226,11 @@ class _Contents {
     if (hex1 < _minFanout1 && hex2 < _minFanout2 || n * 100 < dirs * _nearlyAll) return false;
     return hexDigit * 100 >= n * 10 && hexAlpha * 100 >= n * 25;
   }
+}
+
+bool _isCatalogueKey(String c) {
+  final unit = c.codeUnitAt(0);
+  return c == '#' || unit >= 0x30 && unit <= 0x39 || unit >= 0x41 && unit <= 0x5a || unit >= 0x61 && unit <= 0x7a;
 }
 
 bool _bytecode(String name) {

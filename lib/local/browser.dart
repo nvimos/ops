@@ -344,6 +344,12 @@ class RepoBrowser extends ChangeNotifier {
     while (queue.isNotEmpty) {
       if (cancelled()) return;
       final node = queue.removeFirst();
+      // A folder of many dead ends (a collection with a folder per item): once the
+      // first few siblings turned out to be plain leaves, the rest are not opened.
+      if (node.fan?.deadEnd ?? false) {
+        skipped++;
+        continue;
+      }
       if (++visited > limit) {
         stopped = true;
         break;
@@ -368,6 +374,8 @@ class RepoBrowser extends ChangeNotifier {
       if (cancelled()) return;
       listing.stop();
       samples.add(ScanSample(path: node.path, took: listing.elapsed, entries: children.length));
+      // A plain leaf: no folder inside and no `.git`, so nothing to find here or below.
+      node.fan?.sample(!children.any((c) => c.isDirectory && !c.isLink || _isGit(c)));
 
       // Above the last level the listing answers it, with no call of its own: a
       // `.git` among the children (a folder for a clone, a file for a worktree or
@@ -384,6 +392,7 @@ class RepoBrowser extends ChangeNotifier {
         continue;
       }
 
+      final fan = _Fan();
       for (final child in children) {
         if (!child.isDirectory || child.isLink) continue;
         final clean = _clean(child.path);
@@ -402,7 +411,8 @@ class RepoBrowser extends ChangeNotifier {
         final childLimit = isAppData
             ? (childDepth + appDataDepth < node.limit ? childDepth + appDataDepth : node.limit)
             : node.limit;
-        queue.add(_Node(clean, childDepth, childLimit));
+        queue.add(_Node(clean, childDepth, childLimit, fan));
+        fan.children++;
       }
       // Let the UI breathe every few directories: on Windows a listing can block
       // the event loop for a moment.
@@ -470,11 +480,36 @@ class RepoBrowser extends ChangeNotifier {
   }
 }
 
+/// The children of one folder as a group, for the dead-end rule: how many there are, and what the
+/// first ones listed turned out to be.
+class _Fan {
+  /// At least this many folders make a group worth judging...
+  static const minChildren = 40;
+
+  /// ...from this many listed first; all of them must be plain leaves.
+  static const sampleSize = 8;
+
+  int children = 0;
+  int _listed = 0;
+  bool _plain = true;
+
+  void sample(bool plainLeaf) {
+    if (_listed >= sampleSize) return;
+    _listed++;
+    if (!plainLeaf) _plain = false;
+  }
+
+  bool get deadEnd => children >= minChildren && _listed >= sampleSize && _plain;
+}
+
 class _Node {
-  const _Node(this.path, this.depth, this.limit);
+  const _Node(this.path, this.depth, this.limit, [this.fan]);
 
   final String path;
   final int depth;
+
+  /// The group this folder belongs to; null for the walk's start folder.
+  final _Fan? fan;
 
   /// How deep the walk may go on this branch: [RepoBrowser.maxDepth] normally,
   /// lower inside an `AppData` tree.

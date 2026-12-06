@@ -211,6 +211,83 @@ void main() {
     expect(browser.repos, ['C:/fake/d9']);
   });
 
+  test('a catalogue (a folder per letter) is skipped; a few letter folders are not', () async {
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/roms'), dir('C:/fake/mine'), dir('C:/fake/pub-cache')],
+      'C:/fake/roms': [for (final c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('')) dir('C:/fake/roms/$c')],
+      'C:/fake/mine': [dir('C:/fake/mine/a'), dir('C:/fake/mine/b'), dir('C:/fake/mine/src')],
+    }, repos: {'C:/fake/mine/a'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(fake.listed.where((path) => path.startsWith('C:/fake/roms/')), isEmpty);
+    expect(fake.listed, isNot(contains('C:/fake/pub-cache')));
+    expect(browser.repos, ['C:/fake/mine/a']);
+  });
+
+  test('many dead-end folders are sampled, then skipped; one with something in it stops that', () async {
+    String game(int i) => 'C:/fake/games/g$i';
+    String other(int i) => 'C:/fake/other/o$i';
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/games'), dir('C:/fake/other'), dir('C:/fake/few')],
+      'C:/fake/games': [for (var i = 0; i < 60; i++) dir(game(i))],
+      for (var i = 0; i < 60; i++) game(i): [file('${game(i)}/a.z80')],
+      'C:/fake/other': [for (var i = 0; i < 60; i++) dir(other(i))],
+      // the third folder has a subfolder: the group is not dead ends
+      other(2): [dir('${other(2)}/saves')],
+      'C:/fake/few': [for (var i = 0; i < 30; i++) dir('C:/fake/few/f$i')],
+    });
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(fake.listed.where((path) => path.startsWith('C:/fake/games/')).length, 8, reason: 'the sample');
+    expect(fake.listed.where((path) => path.startsWith('C:/fake/other/o')).length, 60 + 1, reason: '60 and saves');
+    expect(fake.listed.where((path) => path.startsWith('C:/fake/few/')).length, 30, reason: 'under 40: all');
+  });
+
+  test('a repository among the first folders keeps the whole group walked', () async {
+    final fake = BlockingLister({
+      'C:/fake': [dir('C:/fake/many')],
+      'C:/fake/many': [for (var i = 0; i < 50; i++) dir('C:/fake/many/m$i')],
+    }, repos: {'C:/fake/many/m1', 'C:/fake/many/m45'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(browser.repos, ['C:/fake/many/m1', 'C:/fake/many/m45']);
+  });
+
+  test('an installed program is skipped by its marker or its libraries; a plain folder with a repo is not', () async {
+    List<DirEntry> dlls(String folder, int n) => [for (var i = 0; i < n; i++) file('$folder/lib$i.dll')];
+    final fake = BlockingLister({
+      'C:/fake': [
+        dir('C:/fake/inno'),
+        dir('C:/fake/unity'),
+        dir('C:/fake/steam'),
+        dir('C:/fake/libs16'),
+        dir('C:/fake/libs15'),
+        dir('C:/fake/libs20'),
+        dir('C:/fake/prefix'),
+        dir('C:/fake/twodirs'),
+      ],
+      'C:/fake/inno': [file('C:/fake/inno/unins000.exe'), dir('C:/fake/inno/inner')],
+      'C:/fake/unity': [file('C:/fake/unity/UnityPlayer.dll'), dir('C:/fake/unity/inner')],
+      'C:/fake/steam': [file('C:/fake/steam/steam_api64.dll'), dir('C:/fake/steam/inner')],
+      'C:/fake/libs16': [...dlls('C:/fake/libs16', 16), file('C:/fake/libs16/app.exe'), dir('C:/fake/libs16/inner')],
+      // 15 libraries with a program, and 20 without one: both are walked
+      'C:/fake/libs15': [...dlls('C:/fake/libs15', 15), file('C:/fake/libs15/app.exe'), dir('C:/fake/libs15/mod')],
+      'C:/fake/libs20': [...dlls('C:/fake/libs20', 20), dir('C:/fake/libs20/mod')],
+      'C:/fake/prefix': [dir('C:/fake/prefix/bin'), dir('C:/fake/prefix/lib'), dir('C:/fake/prefix/share')],
+      'C:/fake/twodirs': [dir('C:/fake/twodirs/bin'), dir('C:/fake/twodirs/lib'), dir('C:/fake/twodirs/proj')],
+    }, repos: {'C:/fake/libs15/mod', 'C:/fake/libs20/mod', 'C:/fake/twodirs/proj'});
+    final browser = fake.browser('C:/fake');
+    addTearDown(browser.dispose);
+    await browser.scan();
+    for (final skipped in ['inno', 'unity', 'steam', 'libs16', 'prefix']) {
+      expect(fake.listed.where((path) => path.startsWith('C:/fake/$skipped/')), isEmpty, reason: skipped);
+    }
+    expect(browser.repos, ['C:/fake/libs15/mod', 'C:/fake/libs20/mod', 'C:/fake/twodirs/proj']);
+  });
+
   test('system folders are skipped at the root of any drive', () async {
     final fake = BlockingLister({
       'D:/': [dir('D:/Windows'), dir(r'D:/$Recycle.Bin'), dir('D:/Program Files'), dir('D:/src')],
