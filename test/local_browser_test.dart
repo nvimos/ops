@@ -194,6 +194,23 @@ void main() {
     }
   });
 
+  test('the folder limit stops the walk, and says how to go on', () async {
+    final fake = BlockingLister({
+      'C:/fake': [for (var i = 0; i < 10; i++) dir('C:/fake/d$i')],
+    }, repos: {'C:/fake/d9'});
+    final browser = fake.browser('C:/fake')..maxFolders = 4;
+    addTearDown(browser.dispose);
+    await browser.scan();
+    expect(fake.listed.length, 4, reason: 'the root and three more; the fifth folder is over the limit');
+    expect(browser.error, contains('stopped after 4 folders'));
+    expect(browser.error, contains('Settings'));
+
+    browser.maxFolders = RepoBrowser.folderLimitDefault;
+    await browser.scan();
+    expect(browser.error, isNull);
+    expect(browser.repos, ['C:/fake/d9']);
+  });
+
   test('system folders are skipped at the root of any drive', () async {
     final fake = BlockingLister({
       'D:/': [dir('D:/Windows'), dir(r'D:/$Recycle.Bin'), dir('D:/Program Files'), dir('D:/src')],

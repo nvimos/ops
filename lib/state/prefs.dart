@@ -333,6 +333,9 @@ abstract final class Settings {
   /// How many levels below its start folder the crawl goes.
   static const scanDepthKey = 'scanDepth';
 
+  /// How many folders one crawl opens before it stops.
+  static const scanFolderLimitKey = 'scanFolderLimit';
+
   /// Rows one Shift + wheel notch (or one step of the wheel mode) moves a list; 2 to 1000, 5.
   static const wheelStepKey = 'wheelStep';
   static const wheelStepMin = 2;

@@ -100,6 +100,7 @@ class RepoBrowser extends ChangeNotifier {
   RepoBrowser({
     required String startDirectory,
     this.maxDepth = depthDefault,
+    this.maxFolders = folderLimitDefault,
     this.onReport,
     this.lister = const SystemDirectoryLister(),
     Env? env,
@@ -137,9 +138,15 @@ class RepoBrowser extends ChangeNotifier {
   /// are not worth the enumeration.
   static const appDataDepth = 2;
 
-  /// A ceiling on how many directories one scan will open. Seven levels below a
-  /// drive root can still be enormous; the user can narrow the folder instead.
-  static const maxDirectories = 20000;
+  /// A ceiling on how many folders one scan will open (a setting; [folderLimitDefault]
+  /// until Settings says otherwise). Seven levels below a drive root can still be
+  /// enormous; the user can raise the limit or narrow the folder instead. It applies
+  /// to the next scan.
+  int maxFolders;
+
+  static const folderLimitMin = 1000;
+  static const folderLimitMax = 1000000;
+  static const folderLimitDefault = 20000;
 
   String get directory => _directory;
   String _directory;
@@ -320,6 +327,7 @@ class RepoBrowser extends ChangeNotifier {
     var skipped = 0;
     var appDataTrees = 0;
     var stopped = false;
+    final limit = maxFolders;
     Stopwatch? sincePublish;
 
     void hit(String path) {
@@ -336,7 +344,7 @@ class RepoBrowser extends ChangeNotifier {
     while (queue.isNotEmpty) {
       if (cancelled()) return;
       final node = queue.removeFirst();
-      if (++visited > maxDirectories) {
+      if (++visited > limit) {
         stopped = true;
         break;
       }
@@ -406,7 +414,7 @@ class RepoBrowser extends ChangeNotifier {
     found.sort(_byColumns);
     repos = found;
     if (stopped) {
-      error = 'stopped after $maxDirectories directories; narrow the folder to see more';
+      error = 'stopped after $limit folders; narrow the folder or raise the crawl limit in Settings';
     }
     scanning = false;
     notifyListeners();

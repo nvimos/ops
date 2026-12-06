@@ -2088,6 +2088,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
       least one passed build, and never publishes a commit the branch has moved past
 - CRAWL: how many levels below its start folder the crawl looks for repositories, 1 to 12 (default 7,
   see Repos); it applies to the next crawl
+- CRAWL LIMIT: how many folders one crawl opens before it stops, 1,000 to 1,000,000 (default 20,000); the
+  message of a stopped crawl points here; it applies to the next crawl
 - MODES: the modes hidden from the rail, in rail order; a click on a row puts that mode back in the
   place it was dragged to. The rail's order itself is changed by dragging its icons (see the rail)
   - **Track the rail arrangement for this project separately**: a checkbox (the text is part of its

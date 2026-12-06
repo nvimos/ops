@@ -85,6 +85,30 @@ void main() {
     expect(m.state.editorInUse!.id, 'code');
   });
 
+  test('the crawl limit is saved, told to the crawl, and kept inside its range', () async {
+    final m = setUpSettings();
+    addTearDown(m.session.dispose);
+    addTearDown(m.state.dispose);
+    int? told;
+    final state = SettingsState(m.session, onFolderLimit: (n) => told = n, editors: m.state.session.editors);
+    addTearDown(state.dispose);
+    expect(state.scanFolderLimit, RepoBrowser.folderLimitDefault);
+
+    state.typeScanFolderLimit('50000');
+    expect(state.scanFolderLimit, 50000);
+    expect(told, 50000);
+    state.typeScanFolderLimit('999');
+    expect(state.scanFolderLimit, 50000, reason: 'below the range: the field flags it, nothing is saved');
+    state.typeScanFolderLimit('');
+    expect(state.scanFolderLimit, 50000);
+    state.setScanFolderLimit(99999999);
+    expect(state.scanFolderLimit, RepoBrowser.folderLimitMax, reason: 'clamped');
+
+    final again = SettingsState(m.session, editors: m.state.session.editors);
+    addTearDown(again.dispose);
+    expect(again.scanFolderLimit, RepoBrowser.folderLimitMax, reason: 'saved in the prefs');
+  });
+
   test('a local session opens a file in the editor at its line; a missing editor is a message', () async {
     final m = setUpSettings();
     addTearDown(m.session.dispose);
@@ -182,7 +206,7 @@ void main() {
   group('tabs:', () {
     testWidgets('Settings opens on Opening, with the editor and without the delete rows', (t) async {
       await mountSettings(t);
-      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL']);
+      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL', 'CRAWL LIMIT']);
       expect(find.text('VS Code'), findsOneWidget);
       expect(find.text('To the trash'), findsNothing);
       await openTab(t, 'Files');
@@ -196,7 +220,7 @@ void main() {
 
     testWidgets('a half-typed command survives a switch, unsaved; Save still writes it', (t) async {
       final m = await mountSettings(t);
-      await t.enterText(find.byType(TextField).last, 'code -g {file}:{line}');
+      await t.enterText(find.byType(TextField).at(1), 'code -g {file}:{line}');
       await openTab(t, 'Files');
       expect(m.state.savedEditor, isNull);
       await openTab(t, 'Opening');
@@ -270,8 +294,8 @@ void main() {
 
       // In the command field Left moves the caret, and a letter that is a direction key types.
       await openTab(t, 'Opening');
-      await t.enterText(find.byType(TextField).last, 'code');
-      final text = t.widget<TextField>(find.byType(TextField).last).controller!;
+      await t.enterText(find.byType(TextField).at(1), 'code');
+      final text = t.widget<TextField>(find.byType(TextField).at(1)).controller!;
       expect(text.selection.baseOffset, 4);
       await key(LogicalKeyboardKey.arrowLeft);
       expect(text.selection.baseOffset, 3);
@@ -338,7 +362,7 @@ void main() {
       await t.tap(find.byTooltip('Clear'));
       await t.pump();
       expect(m.state.searching, isFalse);
-      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL']);
+      expect(sections(t), ['EDITOR', 'TERMINAL', 'FOLDERS', 'CRAWL', 'CRAWL LIMIT']);
     });
 
     testWidgets('typing in the field keeps the keyboard', (t) async {
