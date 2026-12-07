@@ -23,7 +23,7 @@ enum SettingsTab {
 
 /// Every setting of the Settings mode; the view has one builder per id (a `switch` with no default, so a
 /// new id cannot be forgotten there).
-enum SettingId { editor, terminal, folders, crawl, delete, confirm, preview, remotePick, fetchRemotes, wheel, tooltips, modes }
+enum SettingId { editor, terminal, folders, crawl, crawlLimit, delete, confirm, preview, remotePick, fetchRemotes, wheel, tooltips, modes }
 
 /// One setting as data: the tabs and the search results are both built from [settingEntries].
 class SettingEntry {
@@ -74,6 +74,11 @@ final List<SettingEntry> settingEntries = [
     words: ['depth', 'scan', 'search'],
   ),
   SettingEntry(
+    SettingId.crawlLimit, SettingsTab.opening, 'Crawl limit',
+    'How many folders one crawl opens before it stops.',
+    words: ['folders', 'directories', 'cap', 'max', 'scan', 'stopped'],
+  ),
+  SettingEntry(
     SettingId.delete, SettingsTab.files, 'Delete', 'Where the Delete action of Add and Ignore puts a file.',
     choices: ['To the trash', 'For good'],
     words: ['recycle bin', 'remove'],
@@ -122,7 +127,7 @@ final List<SettingEntry> settingEntries = [
 /// `state.json`, the folder opener and the crawl depth. Detection runs when the mode opens and after
 /// a choice; nothing here throws for a missing program.
 class SettingsState extends ChangeNotifier {
-  SettingsState(this.session, {this.onDepth, Editors? editors, TerminalLauncher? terminals})
+  SettingsState(this.session, {this.onDepth, this.onFolderLimit, Editors? editors, TerminalLauncher? terminals})
     : _editors = editors ?? session.editors,
       _terminals = terminals ?? session.terminals;
 
@@ -142,6 +147,9 @@ class SettingsState extends ChangeNotifier {
 
   /// Told when the crawl depth changes, so the next crawl uses it.
   final void Function(int depth)? onDepth;
+
+  /// Told when the crawl's folder limit changes, so the next crawl uses it.
+  final void Function(int folders)? onFolderLimit;
 
   Prefs get _prefs => session.prefs;
 
@@ -409,13 +417,38 @@ class SettingsState extends ChangeNotifier {
 
   // Crawl ----------------------------------------------------------------------------------------
 
-  int get scanDepth => (_prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault).clamp(RepoBrowser.depthMin, RepoBrowser.depthMax);
+  /// Levels the crawl goes down; 0: no limit.
+  int get scanDepth => (_prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault).clamp(0, 1 << 30);
 
   void setScanDepth(int depth) {
-    final next = depth.clamp(RepoBrowser.depthMin, RepoBrowser.depthMax);
+    final next = depth < 0 ? 0 : depth;
     if (next == scanDepth) return;
     _prefs.setNumber(Settings.scanDepthKey, next);
     onDepth?.call(next);
+    notifyListeners();
+  }
+
+  /// Folders one crawl opens; 0: no limit.
+  int get scanFolderLimit =>
+      (_prefs.number(Settings.scanFolderLimitKey) ?? RepoBrowser.folderLimitDefault).clamp(0, 1 << 40);
+
+  /// The folder limit a field's [text] means, or null when it is not a number of 0 or more.
+  static int? parseScanFolderLimit(String text) {
+    final n = int.tryParse(text.trim());
+    return n != null && n >= 0 ? n : null;
+  }
+
+  /// A keystroke in the field: a valid number is saved, anything else is left for the field to flag.
+  void typeScanFolderLimit(String text) {
+    final n = parseScanFolderLimit(text);
+    if (n != null) setScanFolderLimit(n);
+  }
+
+  void setScanFolderLimit(int folders) {
+    final next = folders < 0 ? 0 : folders;
+    if (next == scanFolderLimit) return;
+    _prefs.setNumber(Settings.scanFolderLimitKey, next);
+    onFolderLimit?.call(next);
     notifyListeners();
   }
 

@@ -63,7 +63,8 @@ class ReposState extends ChangeNotifier {
       _browserOverride ??
       RepoBrowser(
         startDirectory: _hintsNow().startDirectory(),
-        maxDepth: (session.prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault).clamp(RepoBrowser.depthMin, RepoBrowser.depthMax),
+        maxDepth: session.prefs.number(Settings.scanDepthKey) ?? RepoBrowser.depthDefault,
+        maxFolders: session.prefs.number(Settings.scanFolderLimitKey) ?? RepoBrowser.folderLimitDefault,
       );
 
   /// The start dirs of the connected backend, when it has any (a Neovim with genja-startdirs).

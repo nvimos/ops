@@ -47,6 +47,14 @@ live: ## run the app, hot-reload on save (restart=1)
 show-files: ## open the app on the unpacked files_snappy fixture (unpack=1)
 	$(flutter_root)/bin/dart.bat run tool/show_files_fixture.dart $(if $(unpack),--unpack-only,)
 
+# The Repos crawl without the window: matches, skips per reason, the slowest and widest folders.
+# ops.exe is a GUI program, so the shell would not wait for it: Start-Process -Wait does, and passes
+# its exit code on. dir=C:/ depth=7 limit=20000 skips=1 (every skipped folder); exe= another build.
+ops_exe ?= build/windows/x64/runner/Debug/ops.exe
+crawl_args = --crawl $(if $(dir),"$(dir)") $(if $(depth),--depth $(depth)) $(if $(limit),--limit $(limit)) $(if $(skips),--skips)
+crawl: ## the Repos crawl in the terminal (dir= depth= limit= skips=1)
+	$$p = Start-Process -FilePath '$(ops_exe)' -ArgumentList '$(crawl_args)' -Wait -NoNewWindow -PassThru; exit $$p.ExitCode
+
 ##@ build
 
 # Everyday builds have PDF off (fast); single and release turn every option on and switch PDF back

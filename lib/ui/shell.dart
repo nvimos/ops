@@ -721,7 +721,11 @@ class _ShellState extends State<Shell> {
       _add ??= AddIgnoreState(s);
       _graph ??= HistoryState(s)..active(_mode == Mode.history);
       _log ??= LogState(s)..watch(_ws!);
-      _settings ??= SettingsState(s, onDepth: (d) => _dirs?.browser.useDepth(d));
+      _settings ??= SettingsState(
+        s,
+        onDepth: (d) => _dirs?.browser.useDepth(d),
+        onFolderLimit: (n) => _dirs?.browser.maxFolders = n,
+      );
       _dirs!.onScan = _log!.addScan;
       if (s.openProjectOnConnect && !_openedProject) {
         _openedProject = true;

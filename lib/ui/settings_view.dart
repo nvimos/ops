@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../local/browser.dart';
 import '../local/editors.dart';
 import '../local/terminals.dart';
 import '../state/prefs.dart' show RemotePick, Settings;
@@ -40,6 +39,7 @@ class SettingsViewState extends State<SettingsView> {
   // The fields' text belongs to the page, not to a tab: it survives a tab switch, unsaved.
   final _command = TextEditingController();
   late final _wheel = TextEditingController(text: '${st.wheelStep}');
+  late final _folderLimit = TextEditingController(text: '${st.scanFolderLimit}');
   late final _tooltipDistance = TextEditingController(
     text: st.tooltipDistanceOverride?.toString() ?? '',
   );
@@ -64,6 +64,7 @@ class SettingsViewState extends State<SettingsView> {
     _search.dispose();
     _command.dispose();
     _wheel.dispose();
+    _folderLimit.dispose();
     _tooltipDistance.dispose();
     // Only the state the view made itself; the shell's belongs to the shell.
     if (widget.layout == null) _layout.dispose();
@@ -272,7 +273,26 @@ class SettingsViewState extends State<SettingsView> {
         _Choice(label: 'Off', query: q, hint: 'only the fetch button fetches', on: !st.fetchRemotes, onTap: () => st.setFetchRemotes(false)),
         _RepoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
       ],
-      SettingId.wheel => [_WheelField(controller: _wheel, onChanged: st.typeWheelStep)],
+      SettingId.crawlLimit => [
+        _NumberField(
+          controller: _folderLimit,
+          onChanged: st.typeScanFolderLimit,
+          valid: (text) => SettingsState.parseScanFolderLimit(text) != null,
+          range: '0 or more',
+          suffix: 'folders',
+          note: '0 = no limit; applies to the next crawl',
+          width: 130,
+        ),
+      ],
+      SettingId.wheel => [
+        _NumberField(
+          controller: _wheel,
+          onChanged: st.typeWheelStep,
+          valid: (text) => SettingsState.parseWheelStep(text) != null,
+          range: '${Settings.wheelStepMin} to ${Settings.wheelStepMax}',
+          suffix: 'rows',
+        ),
+      ],
       SettingId.tooltips => [_tooltips()],
       SettingId.modes => _modes(),
     }];
@@ -738,13 +758,26 @@ class _CommandField extends StatelessWidget {
 /// The wheel step, saved as it is typed; a value out of range says so and is not saved (as in
 /// Purrage's Settings). The text is the page's, and the error follows from it, so both are still
 /// there when the tab is opened again.
-class _WheelField extends StatelessWidget {
-  const _WheelField({required this.controller, required this.onChanged});
+class _NumberField extends StatelessWidget {
+  const _NumberField({
+    required this.controller,
+    required this.onChanged,
+    required this.valid,
+    required this.range,
+    required this.suffix,
+    this.note,
+    this.width = 90,
+  });
 
   final TextEditingController controller;
   final ValueChanged<String> onChanged;
+  final bool Function(String text) valid;
 
-  static const _range = '${Settings.wheelStepMin} to ${Settings.wheelStepMax}';
+  /// The allowed range, as shown beside the field and in its error.
+  final String range;
+  final String suffix;
+  final String? note;
+  final double width;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -753,11 +786,11 @@ class _WheelField extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-          width: 90,
+          width: width,
           child: ValueListenableBuilder(valueListenable: controller, builder: (context, value, _) => _field(value.text)),
         ),
         const SizedBox(width: 10),
-        const Text('range $_range', style: T.tiny),
+        Text(note == null ? 'range $range' : 'range $range; $note', style: T.tiny),
       ],
     ),
   );
@@ -769,8 +802,8 @@ class _WheelField extends StatelessWidget {
     inputFormatters: [FilteringTextInputFormatter.digitsOnly],
     style: T.body,
     decoration: InputDecoration(
-      suffixText: 'rows',
-      errorText: SettingsState.parseWheelStep(text) == null ? _range : null,
+      suffixText: suffix,
+      errorText: valid(text) ? null : range,
     ),
   );
 }
@@ -848,11 +881,11 @@ class _Depth extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
     child: Row(
       children: [
-        IconAction(icon: Icons.remove, tooltip: 'One level less', onPressed: depth > RepoBrowser.depthMin ? () => onChange(depth - 1) : null),
+        IconAction(icon: Icons.remove, tooltip: 'One level less', onPressed: depth > 0 ? () => onChange(depth - 1) : null),
         SizedBox(width: 36, child: Center(child: Text('$depth', style: T.body))),
-        IconAction(icon: Icons.add, tooltip: 'One level more', onPressed: depth < RepoBrowser.depthMax ? () => onChange(depth + 1) : null),
+        IconAction(icon: Icons.add, tooltip: 'One level more', onPressed: () => onChange(depth + 1)),
         const SizedBox(width: 8),
-        Text('levels (${RepoBrowser.depthMin}–${RepoBrowser.depthMax}); applies to the next crawl', style: T.tiny),
+        Text('levels (0 = no limit); applies to the next crawl', style: T.tiny),
       ],
     ),
   );

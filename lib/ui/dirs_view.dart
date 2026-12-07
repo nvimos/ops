@@ -544,7 +544,7 @@ class _CrawlLine extends StatelessWidget {
         const Icon(Icons.travel_explore, size: 14, color: C.muted),
         const SizedBox(width: 6),
         Tooltip(positionDelegate: pointerTooltipPosition, 
-          message: 'The crawl walks from here, ${state.browser.maxDepth} levels down',
+          message: 'The crawl walks from here, ${state.browser.maxDepth <= 0 ? 'as far down as it goes' : '${state.browser.maxDepth} levels down'}',
           child: Text(state.crawlFolder, style: T.small),
         ),
         const SizedBox(width: 10),

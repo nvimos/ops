@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../timing/ui_timing.dart';
+import 'crawl_rules.dart';
 import 'paths.dart';
 import 'system.dart';
 
@@ -35,6 +36,8 @@ class ScanReport {
     required this.widest,
     required this.stopped,
     this.appDataTrees = 0,
+    this.skipReasons = const {},
+    this.skips = const [],
   });
 
   final String directory;
@@ -49,6 +52,12 @@ class ScanReport {
 
   /// `AppData` folders met; each is walked only [RepoBrowser.appDataDepth] deep.
   final int appDataTrees;
+
+  /// How many folders each rule skipped, by the rule's reason.
+  final Map<String, int> skipReasons;
+
+  /// Every skipped folder with its reason, in walk order; empty unless [RepoBrowser.collectSkips].
+  final List<(String path, String reason)> skips;
 
   String get summary =>
       'scanned $directory  ${_ms(elapsed)}  depth $depth  '
@@ -99,6 +108,7 @@ class RepoBrowser extends ChangeNotifier {
   RepoBrowser({
     required String startDirectory,
     this.maxDepth = depthDefault,
+    this.maxFolders = folderLimitDefault,
     this.onReport,
     this.lister = const SystemDirectoryLister(),
     Env? env,
@@ -112,17 +122,15 @@ class RepoBrowser extends ChangeNotifier {
   final bool isWindows;
 
   /// How many levels below the browsed directory the walk goes (a setting;
-  /// [depthDefault] until Settings says otherwise).
+  /// [depthDefault] until Settings says otherwise). 0 or less: no limit.
   int maxDepth;
 
-  static const depthMin = 1;
-  static const depthMax = 12;
-  static const depthDefault = 5;
+  static const depthDefault = 7;
 
   /// Settings changed the depth: walk again with it, replacing a walk that is
   /// still running with the old one.
   Future<void> useDepth(int depth) {
-    final next = depth.clamp(depthMin, depthMax);
+    final next = depth < 0 ? 0 : depth;
     if (next == maxDepth) return _running ?? Future.value();
     maxDepth = next;
     return _start(empty: false, force: true);
@@ -131,59 +139,25 @@ class RepoBrowser extends ChangeNotifier {
   /// Called once per scan, for the console.
   void Function(ScanReport report)? onReport;
 
-  /// Folders that never hold the checkout the user wants, and would dominate the
-  /// walk on a home directory. Lower case; the comparison lower-cases the name.
-  static const skip = {
-    '.git',
-    'node_modules',
-    '.dart_tool',
-    '.venv',
-    'venv',
-    'build',
-    'target',
-    'dist',
-    '.gradle',
-    '.idea',
-    '.vscode',
-    '.cache',
-    'obj',
-    'bin',
-    'out',
-    'coverage',
-    '.next',
-    '.turbo',
-    '.terraform',
-    'vendor',
-    'pods',
-    '__pycache__',
-    '.npm',
-    '.pnpm-store',
-    '.nuget',
-    '.rustup',
-    '.cargo',
-  };
-
   /// How far below an `AppData` folder the walk may go. It is not skipped — a
   /// stray checkout can live there — but three levels of caches per application
   /// are not worth the enumeration.
   static const appDataDepth = 2;
 
-  /// Whole trees never worth walking on Windows: no checkout lives there, and the
-  /// enumeration cost is enormous. Matched as path prefixes, case-insensitively.
-  static const skipTrees = [
-    'c:/windows',
-    'c:/program files',
-    'c:/program files (x86)',
-    'c:/programdata',
-    r'c:/$recycle.bin',
-    'c:/system volume information',
-    'c:/recovery',
-    'c:/perflogs',
-  ];
+  /// A ceiling on how many folders one scan will open (a setting; [folderLimitDefault]
+  /// until Settings says otherwise). Seven levels below a drive root can still be
+  /// enormous; the user can raise the limit or narrow the folder instead. It applies
+  /// to the next scan. 0 or less: no limit.
+  int maxFolders;
 
-  /// A ceiling on how many directories one scan will open. Five levels below a
-  /// drive root can still be enormous; the user can narrow the folder instead.
-  static const maxDirectories = 20000;
+  static const folderLimitDefault = 20000;
+
+  /// What "no limit" counts as inside the walk.
+  static const _noLimit = 1 << 40;
+
+  /// Keep every skipped folder with its reason for the [ScanReport] (the command line's
+  /// `--skips`); off, only the counts per reason are kept.
+  bool collectSkips = false;
 
   String get directory => _directory;
   String _directory;
@@ -250,15 +224,6 @@ class RepoBrowser extends ChangeNotifier {
   static const publishEvery = Duration(milliseconds: 100);
 
   static String _clean(String path) => canonicalPath(path);
-
-  bool _inSkippedTree(String path) {
-    if (!isWindows) return false;
-    final lower = _clean(path).toLowerCase();
-    for (final tree in skipTrees) {
-      if (lower == tree || lower.startsWith('$tree/')) return true;
-    }
-    return false;
-  }
 
   /// True for a path that sits inside a `.git` folder, in any casing.
   static bool _belowGitDir(String path) {
@@ -371,35 +336,52 @@ class RepoBrowser extends ChangeNotifier {
     final samples = <ScanSample>[];
     var visited = 0;
     var skipped = 0;
+    final reasons = <String, int>{};
+    final skipList = <(String, String)>[];
     var appDataTrees = 0;
     var stopped = false;
+    final limit = maxFolders <= 0 ? _noLimit : maxFolders;
     Stopwatch? sincePublish;
 
-    final queue = Queue<_Node>()..add(_Node(root, 0, maxDepth));
+    void skip(String path, String reason) {
+      skipped++;
+      reasons[reason] = (reasons[reason] ?? 0) + 1;
+      if (collectSkips) skipList.add((path, reason));
+    }
+
+    void hit(String path) {
+      found.add(path);
+      // Show what is found while the walk goes on: the first hit at once,
+      // then at most every [publishEvery].
+      if (sincePublish == null || sincePublish!.elapsed >= publishEvery) {
+        _publish(found);
+        sincePublish = Stopwatch()..start();
+      }
+    }
+
+    final queue = Queue<_Node>()..add(_Node(root, 0, maxDepth <= 0 ? _noLimit : maxDepth));
     while (queue.isNotEmpty) {
       if (cancelled()) return;
       final node = queue.removeFirst();
-      if (++visited > maxDirectories) {
+      // A folder of many dead ends (a collection with a folder per item): once the
+      // first few siblings turned out to be plain leaves, the rest are not opened.
+      if (node.fan?.deadEnd ?? false) {
+        skip(node.path, 'dead-end group');
+        continue;
+      }
+      if (++visited > limit) {
         stopped = true;
         break;
       }
 
-      // One stat, before any listing: a folder that holds a `.git` is a hit, and
-      // its own tree is not walked. Listing a directory is the expensive call.
-      if (await _hasGit(node.path)) {
-        if (cancelled()) return;
-        found.add(node.path);
-        // Show what is found while the walk goes on: the first hit at once,
-        // then at most every [publishEvery].
-        if (sincePublish == null || sincePublish.elapsed >= publishEvery) {
-          _publish(found);
-          sincePublish = Stopwatch()..start();
+      // The last level is never listed: one stat says whether it is a repository.
+      if (node.depth >= node.limit) {
+        if (await _hasGit(node.path)) {
+          if (cancelled()) return;
+          hit(node.path);
         }
-        // The browsed directory is the one exception: it is usually a repository
-        // itself, and the checkouts to switch to live inside it.
-        if (node.path != root) continue;
+        continue;
       }
-      if (node.depth >= node.limit) continue;
 
       final listing = Stopwatch()..start();
       List<DirEntry> children;
@@ -411,20 +393,37 @@ class RepoBrowser extends ChangeNotifier {
       if (cancelled()) return;
       listing.stop();
       samples.add(ScanSample(path: node.path, took: listing.elapsed, entries: children.length));
+      // A plain leaf: no folder inside and no `.git`, so nothing to find here or below.
+      node.fan?.sample(!children.any((c) => c.isDirectory && !c.isLink || _isGit(c)));
 
+      // Above the last level the listing answers it, with no call of its own: a
+      // `.git` among the children (a folder for a clone, a file for a worktree or
+      // a submodule) is a repository, and its own tree is not walked. The browsed
+      // directory is the one exception: it is usually a repository itself, and the
+      // checkouts to switch to live inside it.
+      if (children.any(_isGit)) {
+        hit(node.path);
+        if (node.path != root) continue;
+      } else if (node.path != root) {
+        // A cache, a browser profile, a bare repository: told by the names in its
+        // listing, whatever the folder is called.
+        final why = CrawlRules.byLayout(children);
+        if (why != null) {
+          skip(node.path, why);
+          continue;
+        }
+      }
+
+      final fan = _Fan();
       for (final child in children) {
         if (!child.isDirectory || child.isLink) continue;
         final clean = _clean(child.path);
         final name = _paths.basename(clean);
-        if (skip.contains(name.toLowerCase())) continue;
         // Never below a `.git`, whatever its casing: objects, refs and the rest
         // are nobody's checkout and are expensive to enumerate.
-        if (_belowGitDir(clean)) {
-          skipped++;
-          continue;
-        }
-        if (_inSkippedTree(clean)) {
-          skipped++;
+        final why = _belowGitDir(clean) ? 'version control data' : CrawlRules.byName(clean, windows: isWindows);
+        if (why != null) {
+          skip(clean, why);
           continue;
         }
         final childDepth = node.depth + 1;
@@ -435,7 +434,8 @@ class RepoBrowser extends ChangeNotifier {
         final childLimit = isAppData
             ? (childDepth + appDataDepth < node.limit ? childDepth + appDataDepth : node.limit)
             : node.limit;
-        queue.add(_Node(clean, childDepth, childLimit));
+        queue.add(_Node(clean, childDepth, childLimit, fan));
+        fan.children++;
       }
       // Let the UI breathe every few directories: on Windows a listing can block
       // the event loop for a moment.
@@ -447,7 +447,7 @@ class RepoBrowser extends ChangeNotifier {
     found.sort(_byColumns);
     repos = found;
     if (stopped) {
-      error = 'stopped after $maxDirectories directories; narrow the folder to see more';
+      error = 'stopped after $limit folders; narrow the folder or raise the crawl limit in Settings';
     }
     scanning = false;
     notifyListeners();
@@ -465,6 +465,8 @@ class RepoBrowser extends ChangeNotifier {
       widest: widest.take(6).toList(),
       stopped: stopped,
       appDataTrees: appDataTrees,
+      skipReasons: reasons,
+      skips: skipList,
     ));
   }
 
@@ -477,6 +479,14 @@ class RepoBrowser extends ChangeNotifier {
   /// A `.git` of its own: a folder for a clone, a file for a worktree or a
   /// submodule. One `type` call, no listing.
   Future<bool> _hasGit(String path) => lister.exists(_paths.join(path, '.git'));
+
+  /// A listing entry named `.git`, in any casing and of any type.
+  static bool _isGit(DirEntry entry) {
+    final path = entry.path;
+    if (path.length < 5 || path.substring(path.length - 4).toLowerCase() != '.git') return false;
+    final before = path[path.length - 5];
+    return before == '/' || before == r'\';
+  }
 
   /// The list's two columns decide the order: the containing path first, then the
   /// base name, both case-insensitive - the order a reader scans the screen.
@@ -495,11 +505,36 @@ class RepoBrowser extends ChangeNotifier {
   }
 }
 
+/// The children of one folder as a group, for the dead-end rule: how many there are, and what the
+/// first ones listed turned out to be.
+class _Fan {
+  /// At least this many folders make a group worth judging...
+  static const minChildren = 40;
+
+  /// ...from this many listed first; all of them must be plain leaves.
+  static const sampleSize = 8;
+
+  int children = 0;
+  int _listed = 0;
+  bool _plain = true;
+
+  void sample(bool plainLeaf) {
+    if (_listed >= sampleSize) return;
+    _listed++;
+    if (!plainLeaf) _plain = false;
+  }
+
+  bool get deadEnd => children >= minChildren && _listed >= sampleSize && _plain;
+}
+
 class _Node {
-  const _Node(this.path, this.depth, this.limit);
+  const _Node(this.path, this.depth, this.limit, [this.fan]);
 
   final String path;
   final int depth;
+
+  /// The group this folder belongs to; null for the walk's start folder.
+  final _Fan? fan;
 
   /// How deep the walk may go on this branch: [RepoBrowser.maxDepth] normally,
   /// lower inside an `AppData` tree.
