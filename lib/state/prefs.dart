@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import '../local/paths.dart';
+import '../local/safe_write.dart';
 
 /// Small per-user settings in %APPDATA%/nvimos/state.json (last seen times per repo, branch links,
 /// view choices such as line wrapping).
@@ -76,6 +77,7 @@ class Prefs {
   }
 
   void setFlag(String key, bool value) {
+    _reread();
     final m = ((_data['flags'] as Map?) ?? {}).cast<String, Object?>();
     m[key] = value;
     _data['flags'] = m;
@@ -88,6 +90,7 @@ class Prefs {
   }
 
   void setLastSeen(String repo, DateTime t) {
+    _reread();
     final m = ((_data['lastSeen'] as Map?) ?? {}).cast<String, Object?>();
     m[repo] = t.millisecondsSinceEpoch;
     _data['lastSeen'] = m;
@@ -110,6 +113,7 @@ class Prefs {
   }
 
   void setStrings(String key, List<String> value) {
+    _reread();
     _data[key] = value;
     _save();
   }
@@ -126,6 +130,7 @@ class Prefs {
   }
 
   void setProjectStrings(String repo, String key, List<String> value) {
+    _reread();
     final all = ((_data['projectRails'] as Map?) ?? {}).cast<String, Object?>();
     final rail = ((all[repo] as Map?) ?? {}).cast<String, Object?>();
     rail[key] = value;
@@ -136,6 +141,7 @@ class Prefs {
 
   /// Forget [repo]'s own arrangement: it follows the app-wide one again.
   void dropProjectRail(String repo) {
+    _reread();
     final all = ((_data['projectRails'] as Map?) ?? {}).cast<String, Object?>();
     if (all.remove(repo) == null) return;
     _data['projectRails'] = all;
@@ -188,6 +194,7 @@ class Prefs {
 
   /// Drop [repo]'s own value: it follows the global one again.
   void clearRepoValue(String key, String repo) {
+    _reread();
     if (!hasRepoValue(key, repo)) return;
     _putScoped(key, (entry) {
       final repos = (entry['repos'] as Map).cast<String, Object?>()..remove(repo);
@@ -196,6 +203,7 @@ class Prefs {
   }
 
   void _putScoped(String key, void Function(Map<String, Object?> entry) change) {
+    _reread();
     final all = ((_data['scoped'] as Map?) ?? {}).cast<String, Object?>();
     final entry = ((all[key] as Map?) ?? {}).cast<String, Object?>();
     change(entry);
@@ -206,6 +214,7 @@ class Prefs {
 
   /// Put [path] at the front of the recent projects, once.
   void rememberProject(String path) {
+    _reread();
     final list = recentProjects()..removeWhere((p) => p.toLowerCase() == path.toLowerCase());
     list.insert(0, path);
     _data['recentProjects'] = list.take(30).toList();
@@ -214,6 +223,7 @@ class Prefs {
 
   /// Drop [path] from the recent projects (a stale hint the user removed).
   void forgetProject(String path) {
+    _reread();
     _data['recentProjects'] = (recentProjects()..removeWhere((p) => p.toLowerCase() == path.toLowerCase()));
     _save();
   }
@@ -225,11 +235,13 @@ class Prefs {
   }
 
   void setLastProjectFolder(String path) {
+    _reread();
     _data['lastProjectFolder'] = path;
     _save();
   }
 
   void setBranchLinks(String repo, Map<String, String> links) {
+    _reread();
     final m = ((_data['branchLinks'] as Map?) ?? {}).cast<String, Object?>();
     m[repo] = links;
     _data['branchLinks'] = m;
@@ -264,6 +276,7 @@ class Prefs {
   void clearSetting(String key) => _setting(key, null);
 
   void _setting(String key, Object? value) {
+    _reread();
     final m = ((_data['settings'] as Map?) ?? {}).cast<String, Object?>();
     value == null ? m.remove(key) : m[key] = value;
     _data['settings'] = m;
@@ -272,11 +285,15 @@ class Prefs {
 
   /// Remember [r] as the newest entry (an older copy of it goes); at most [maxRecents] are kept.
   void addRecent(Recent r) {
+    _reread();
     final all = [r, ...recents().where((x) => x != r)].take(maxRecents);
     _setRecents(all);
   }
 
-  void removeRecent(Recent r) => _setRecents(recents().where((x) => x != r));
+  void removeRecent(Recent r) {
+    _reread();
+    _setRecents(recents().where((x) => x != r).toList());
+  }
 
   static const maxRecents = 12;
 
@@ -287,13 +304,34 @@ class Prefs {
     _save();
   }
 
+  /// A save writes the whole map, and the app holds more than one instance (the shell's, the Tasks
+  /// mode's): take what is on disk first, or one would undo what the other saved. A file that cannot
+  /// be read keeps what is in memory, and so does an earlier save that failed.
+  void _reread() {
+    final f = _file;
+    if (f == null || _unsaved) return;
+    try {
+      final decoded = jsonDecode(f.readAsStringSync());
+      if (decoded is! Map) return;
+      _data
+        ..clear()
+        ..addAll(decoded.cast<String, Object?>());
+    } catch (_) {}
+  }
+
+  /// The last save did not reach the file.
+  bool _unsaved = false;
+
   void _save() {
     final f = _file;
     if (f == null) return;
     try {
       f.parent.createSync(recursive: true);
-      f.writeAsStringSync(const JsonEncoder.withIndent('  ').convert(_data));
-    } catch (_) {}
+      replaceFileSync(f, const JsonEncoder.withIndent('  ').convert(_data));
+      _unsaved = false;
+    } catch (_) {
+      _unsaved = true;
+    }
   }
 }
 
