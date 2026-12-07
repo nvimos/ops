@@ -1,0 +1,26 @@
+part of 'shell.dart';
+
+/// The soft reset the interactive harness asks for between cases: the window goes back to a known
+/// place without a new process, folder or connection.
+mixin _ShellReset on _ShellModes {
+  /// Close what is open over the window, forget where the user has been, and show Pull request (or
+  /// the nearest mode the rail shows) with the keyboard. False while the app is still opening.
+  Future<bool> _softReset() async {
+    if (!mounted || _pr == null || _openingProject) return false;
+    Navigator.of(context, rootNavigator: true).popUntil((route) => route.isFirst);
+    Tooltip.dismissAllToolTips();
+    _railKeys.clear();
+    _prKeys.clear();
+    _beforeHelp = null;
+    _reviewing = null;
+    _expanded = false;
+    final shown = _shownModes;
+    _setMode(shown.contains(Mode.pullRequest) ? Mode.pullRequest : _nearestVisible(Mode.pullRequest, shown), record: false);
+    _lastFocus.clear(); // after _setMode, which notes the element of the mode it leaves
+    _history.clear();
+    // _setMode gives the keyboard after the frame, and the focus moves after that.
+    await WidgetsBinding.instance.endOfFrame;
+    await WidgetsBinding.instance.endOfFrame;
+    return mounted;
+  }
+}
