@@ -126,4 +126,19 @@ void main() {
 
     expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'- [x] one\r\n- [ ] two\r\n'.codeUnits]);
   });
+
+  test('two edits of one file at the same time both stay', () async {
+    final repo = await makeTemp();
+    await write(at(repo, 'tasks.md'), '- [ ] one\n- [ ] two\n');
+    final files = LocalFiles(repo.path);
+    await files.tracking();
+
+    await Future.wait([
+      files.setLines('tasks.md', [LineEdit(0, 1, ['- [x] one'], expect: ['- [ ] one'])]),
+      files.setLines('tasks.md', [LineEdit(1, 2, ['- [x] two'], expect: ['- [ ] two'])]),
+    ]);
+
+    expect(await File(at(repo, 'tasks.md')).readAsString(), '- [x] one\n- [x] two\n');
+    expect(repo.listSync().map((e) => e.path).where((p) => p.endsWith('.nvimos-tmp')), isEmpty);
+  });
 }

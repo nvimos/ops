@@ -66,7 +66,8 @@ class PlanningWatcher {
     final path = _slashes(full);
     if (!path.toLowerCase().startsWith('${root.toLowerCase()}/')) return;
     final rel = path.substring(root.length + 1);
-    if (!isPlanning(rel)) return;
+    // the temporary file of an edit is gone again; the file it replaced has its own event
+    if (!isPlanning(rel) || rel.endsWith('.nvimos-tmp')) return;
     _paths.add(rel);
     _soon();
   }

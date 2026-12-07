@@ -8,6 +8,7 @@ import 'git_repo.dart' show GitException;
 import 'move_lock.dart';
 import 'paths.dart';
 import 'rename_path.dart';
+import 'safe_write.dart';
 import 'system.dart';
 
 /// Where a repo's planning lives (tracking.lua), and the files there (files.lua).
@@ -192,7 +193,8 @@ class LocalFiles {
 
   Future<void> setLines(String path, List<LineEdit> edits) async {
     final full = await _trackingPath(path);
-    await lock.access(() => _setLines(File(full), path, edits));
+    // one read-modify-write of a file at a time: a second tick would write over the first
+    await oneAtATime(full, () => lock.access(() => _setLines(File(full), path, edits)));
   }
 
   Future<void> _setLines(File file, String path, List<LineEdit> edits) async {
@@ -212,7 +214,7 @@ class LocalFiles {
       }
       text.replace(edit.first, edit.last, edit.lines);
     }
-    await file.writeAsString(text.join());
+    await replaceFile(file, text.join());
   }
 
   Future<void> create(String path, List<String> lines) async {
