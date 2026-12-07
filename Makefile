@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -99,6 +99,11 @@ test-fast: ## all tests, stop at the first failure
 analyze: ## static analysis
 	$(flutter) analyze
 
+# --- ops-maintainability / claude27.md ------------------------------------------
+# Proof is these targets, not computer-use or a one-off live click. "Done" for the
+# maintain splits means `make verify-maintain` green; "used like a user" means
+# `make shots` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
+
 # Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
 key-drift: ## Help keyTable vs PLAN Keys
 	$(flutter) test test/key_drift_test.dart
@@ -141,6 +146,10 @@ maintain_tests := \
 
 test-maintain: ## maintainability pack (focus, UI extracts, backends)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 $(maintain_tests)
+
+# Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
+# test-maintain. For the user-like walk with evidence, run `make shots` after this (or alone).
+verify-maintain: analyze test-maintain ## analyze + maintainability pack (claude27 proof)
 
 # The visual pass (Phase 1 of `working WIP continue.md`, the manual one): the real window over a
 # throwaway local repo, the real keys and clicks, a check after each step and a PNG of it in

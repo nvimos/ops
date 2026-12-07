@@ -25,7 +25,8 @@ a talk by Lauren Tan and others), <https://www.youtube.com/watch?v=M7DZS0WnrGA>.
   - open the app, use the keys and clicks, look at the result
   - save the steps that worked, so the next check runs the same way
   - evidence comes back with the work: screenshots, a recording, real output
-  - here: `make shots`, `make shots-live`, `make snappy-app`
+  - here: `make shots`, `make shots-live`, `make snappy-app` — deterministic, scripted;
+    not one-off computer-use or a manual live click that nobody can re-run
 - The builder does not grade: someone else judges the work
   - agents grade their own work too kindly
   - review in a fresh context that never saw the reasoning behind the change; a second model
@@ -56,3 +57,19 @@ a talk by Lauren Tan and others), <https://www.youtube.com/watch?v=M7DZS0WnrGA>.
 - Code comments: the speaker's team banned nearly all of them, because agents wrote excuses in them
   - recorded as their practice, not adopted here
 - A weak inner loop automated only produces more bad work, at more cost
+
+## Ops checks that match these rules
+
+Named Make targets so an agent (or a person) re-runs the same proof:
+
+| Rule | Target | What good looks like |
+|------|--------|----------------------|
+| Done means proven | `make verify-maintain` | `analyze` clean (aside from known infos) + maintainability pack green |
+| Narrow packs | `make test-focus`, `make test-parity`, `make key-drift`, `make test-maintain` | the named files pass at concurrency=1 |
+| Use it like a user | `make shots` | keys/clicks through the Shell; assertions hold; PNGs in `out/visual/` |
+| Print-true window | `make shots-live` | after `make dev`; evidence only, no assertions |
+| Snappy | `make snappy` / `make snappy-app` | responsiveness gates |
+
+Computer-use / ad-hoc live clicking is not a substitute for the rows above. When a shot or pack
+fails on a settle race, fix the wait in the test (every correction becomes a check), do not paper
+over it with "rerun until green".
