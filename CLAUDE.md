@@ -10,6 +10,10 @@ second grader, one-way doors, corrections become checks): read it before buildin
 
 ## Working with the user
 
+- Don't add Makefile targets on your own (the user, 2026-12-07). A target needs the project owner
+  asking for it, or instructions that clearly imply it. "The project has targets for this kind of
+  thing" is no reason, and temporary work gets none: run the command directly. When one seems worth
+  having, say why and ask.
 - Several pieces of work at once go to forks in the background, each in its own worktree (Git and
   files), so the main thread stays free for the user's input; the main thread merges, answers and
   asks. Report a fork's result in a few lines when it comes back.
