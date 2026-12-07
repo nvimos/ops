@@ -253,7 +253,7 @@ class DirsViewState extends State<DirsView> {
       return KeyEventResult.handled;
     }
     // Character first; unshifted logical letter when character is null (live Windows path for `gi`).
-    if (_keys.press(e.character)) return KeyEventResult.handled;
+    if (_keys.press(commandChar(e))) return KeyEventResult.handled;
     if (e.character != null || hw.isShiftPressed) return KeyEventResult.ignored;
     return _keys.pressLogical(k) ? KeyEventResult.handled : KeyEventResult.ignored;
   }

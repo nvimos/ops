@@ -554,7 +554,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       _navigate(e, nav, hw.isShiftPressed);
       return KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// The keys of the side pane's switch buttons: Tab walks on, Enter and Space press the button
@@ -570,7 +570,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;
@@ -591,7 +591,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;
@@ -639,7 +639,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       if (pane != null && pane.lineCursor > 0) _runPaneEdit(pane.deleteLine(pane.lineCursor));
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;

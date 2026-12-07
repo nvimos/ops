@@ -196,7 +196,7 @@ class HistoryViewState extends State<HistoryView> {
     final page = _keys.pending ? null : pageKey(e);
     if (page != null) return _page(page) ? KeyEventResult.handled : KeyEventResult.ignored;
     final nav = _keys.pending ? null : navKey(e);
-    if (nav == null) return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    if (nav == null) return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (nav.vertical) {
       st.pane.value == HistoryPane.diff ? _scrollDiff(nav.delta * (nav.big ? 10 : 3)) : _move(nav.delta * (nav.big ? 10 : 1));
     } else if (nav.dir == NavDir.left && st.pane.value == HistoryPane.list) {
