@@ -92,8 +92,6 @@ const allowHelpOnly = <String>{
 /// Documented on PLAN only: contextual prose-keys, Help-mode nav, or chords Help
 /// still omits. Prefer fixing a typo in Help/PLAN over growing this set.
 const allowPlanOnly = <String>{
-  // Global jumps Help does not put in keyTable yet (handlers exist).
-  'Shift+P',
   // "gi while the rail has focus" — PLAN Global; Help only lists mode-local gi.
   'gi (rail)',
   // Behaviour prose, not a distinct chord.
