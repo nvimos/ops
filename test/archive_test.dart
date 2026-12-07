@@ -81,4 +81,41 @@ void main() {
     }, {}).single;
     expect(archiveDir(c, DateTime(2026, 11, 3)), 'openspec/changes/archive/2026-11-03-11-aerial');
   });
+
+  test('a heading in a code fence and a section between requirements survive a merge', () {
+    const living = [
+      '## Requirements',
+      '',
+      '### Requirement: Build',
+      'The app SHALL build:',
+      '',
+      '```sh',
+      '# build the app',
+      'make dev',
+      '```',
+      '',
+      '### Notes',
+      'Keep me.',
+      '',
+      '### Requirement: Sidebar width',
+      'The sidebar SHALL be 30 columns.',
+    ];
+    const change = [
+      '## MODIFIED Requirements',
+      '',
+      '### Requirement: Sidebar width',
+      'The sidebar SHALL be 40 columns:',
+      '',
+      '```',
+      '# columns',
+      '40',
+      '```',
+    ];
+
+    final out = mergeDeltas(living, 'sidebar', 'c', parseDeltas('sidebar', change));
+
+    expect(out, containsAllInOrder(['# build the app', 'make dev', '```', '### Notes', 'Keep me.']));
+    expect(out, containsAllInOrder(['### Requirement: Sidebar width', '```', '# columns', '40', '```']));
+    expect(out, isNot(contains('The sidebar SHALL be 30 columns.')));
+  });
 }
