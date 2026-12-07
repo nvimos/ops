@@ -254,7 +254,16 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
   # Written aside and moved, so the app never reads half a file.
   $tmp = "$($global:InteractiveCommandPath).tmp"
   Set-Content -LiteralPath $tmp -Value (@{ op = 'reset'; id = $id } | ConvertTo-Json -Compress)
-  Move-Item -LiteralPath $tmp -Destination $global:InteractiveCommandPath -Force
+  # The move fails while the app is reading the old file: try again for a moment.
+  for ($try = 1; ; $try++) {
+    try {
+      Move-Item -LiteralPath $tmp -Destination $global:InteractiveCommandPath -Force
+      break
+    } catch {
+      if ($try -ge 10) { throw }
+      Start-Sleep -Milliseconds 50
+    }
+  }
   $deadline = (Get-Date).AddMilliseconds($waitMs)
   while ((Get-Date) -lt $deadline) {
     $s = Read-InteractiveStatus
