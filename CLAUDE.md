@@ -196,6 +196,19 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - Errors: `Session.run` returns the full error text (with Neovim's trace). Show a failed load
   with `ErrorPane` in place of the view, a failed action with `showActionError` (short snackbar,
   Details opens the selectable trace).
+- File budget (OpenSpec `ops-maintainability` / TASK-269): these giants must not keep growing.
+  New code for those areas goes in a sibling under `lib/ui/<mode>/` or a named helper under
+  `lib/state/` / `lib/local/` / `lib/tasks/` — not more lines in the giant. Update the list when a
+  split lands. Approx sizes as of 2026-12-07:
+  - `lib/ui/add_ignore_view.dart` (~1270)
+  - `lib/local/local_backend.dart` (~1085)
+  - `lib/ui/changes_view.dart` (~1031)
+  - `lib/tasks/workspace.dart` (~1022)
+  - `lib/state/changes.dart` (~900)
+  - `lib/ui/shell.dart` (~792)
+  - `lib/ui/settings_view.dart` (~792)
+  - `lib/ui/help_view.dart` (~705)
+  - `lib/ui/tasks/tasks_view.dart` (~676)
 
 ## Performance
 

@@ -26,6 +26,8 @@ does not go into the input.
 - The widget tests do not reproduce it: after the same key sequence the focus lands on the filter.
   The failing case is probably specific to how the list is focused in the running app.
 
+**Status:** open
+
 ## The +/- change counts in the file list do not line up
 
 Changes mode, file list: each file row shows its change counts as a green `+N` (additions) and a red
@@ -51,7 +53,7 @@ green count takes the place of the red column, so the greens are not always unde
   use it.
 - `lib/ui/resizable_pane.dart`: the pane's width calculation reserves the same count width for each file.
 
-### Status
+**Status:** fixed-unverified
 
 Not confirmed in the running app. The file-tree tests pass, but they don't check the alignment. The
 previous version right-aligned the whole count inside one slot, so the sign moved with the number of
@@ -85,3 +87,5 @@ Focus lands on an unlabeled item. Alt+[ and Alt+] do nothing from there.
 
 - Escape in the picker first closes its list. Escape with the list already closed leaves the field.
   The focus then goes to a node with no debug label, which the shell does not handle.
+
+**Status:** open

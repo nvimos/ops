@@ -15,20 +15,20 @@ class IgnoreChoice extends ChangeNotifier {
 
   /// Load the targets of the first path, from the `.gitignore` files the backend finds. Null when
   /// the session has no backend (the ignore files live on the far side of it) or nothing is
-  /// highlighted.
+  /// highlighted. A failed `loadIgnorePanes` throws (the dialog shows it); untracked discovery is
+  /// optional and left out when it fails.
   static Future<IgnoreChoice?> forSelection(AddIgnoreState add) async {
     final backend = add.session.backend;
     final rows = add.actionRows;
     if (backend == null || rows.isEmpty) return null;
     final paths = {for (final r in rows) r.path}.toList();
-    List<IgnoreFileRef> files;
+    var files = (await backend.loadIgnorePanes()).files;
+    // The first load has tracked files and the project file; a nested untracked .gitignore exists
+    // too, and the dialog must not say the rule will create it.
     try {
-      files = (await backend.loadIgnorePanes()).files;
-      // The first load has tracked files and the project file; a nested untracked .gitignore exists
-      // too, and the dialog must not say the rule will create it.
       files = [...files, ...await backend.untrackedIgnoreFiles()];
     } catch (_) {
-      return null;
+      // Discovery only: the tracked list is enough to pick a target.
     }
     final existing = {
       for (final f in files)
