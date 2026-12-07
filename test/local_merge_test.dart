@@ -157,6 +157,50 @@ void main() {
     expect(File('${temp.path}/c.txt').existsSync(), isFalse);
   });
 
+  test('an untracked file the merge would write over refuses before anything moves or is discarded', () async {
+    await editing(5);
+    await temp.write('c.txt', 'my notes\n');
+    final before = await sha('main');
+    for (final how in [MergeHow.refuse, MergeHow.stash, MergeHow.discard]) {
+      await expectLater(
+        backend.merge('main', 'feature', how: how),
+        throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('untracked'), contains('c.txt')))),
+        reason: '$how',
+      );
+      expect(await sha('main'), before, reason: '$how');
+      expect(read('b.txt'), _b.replaceFirst('b5', 'mine'), reason: '$how');
+      expect(read('c.txt'), 'my notes\n', reason: '$how');
+    }
+    expect((await temp.git(['stash', 'list'])).stdout, isEmpty);
+    expect((await temp.git(['diff', '--cached', '--name-only'])).stdout, isEmpty);
+  });
+
+  test('an edit to a file the merge renames counts as an edit to a merged file', () async {
+    await temp.write('b.txt', _b);
+    await commitAll('five lines');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.git(['mv', 'b.txt', 'renamed.txt']);
+    await commitAll('rename');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('b.txt', _b.replaceFirst('b5', 'mine'));
+    final before = await sha('main');
+    expect((await backend.mergeCheck('main', 'feature')).files, ['b.txt']);
+    await expectLater(backend.merge('main', 'feature'), throwsA(isA<GitException>()));
+    expect(await sha('main'), before);
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+  });
+
+  test('when the folder cannot be brought forward the branch is put back', () async {
+    await editing(null);
+    final before = await sha('main');
+    final lock = File('${temp.path}/.git/index.lock')..writeAsStringSync('');
+    await expectLater(backend.merge('main', 'feature'), throwsA(isA<GitException>()));
+    lock.deleteSync();
+    expect(await sha('main'), before);
+    expect(read('a.txt'), 'my a\n');
+    expect((await temp.git(['diff', '--cached', '--name-only'])).stdout, isEmpty);
+  });
+
   test('a merge into a base that is not checked out moves only the branch', () async {
     await editing(null);
     await temp.git(['checkout', '-q', '-b', 'mine']);
