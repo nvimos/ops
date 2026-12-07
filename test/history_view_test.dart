@@ -251,6 +251,18 @@ void main() {
     expect(find.text('1 ref'), findsNothing);
   });
 
+  testWidgets('Escape alone gets out of the ref filter: the list, the field, then the dialog', (t) async {
+    await mount(t);
+    await key(t, LogicalKeyboardKey.keyB);
+    await t.pump();
+    expect(find.text('Branches to draw'), findsOneWidget);
+    for (var i = 0; i < 3; i++) {
+      await key(t, LogicalKeyboardKey.escape);
+    }
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Branches to draw'), findsNothing);
+  });
+
   testWidgets('j moves the selection and the detail follows; a deleted branch is named from its merge', (t) async {
     await mount(t);
     for (var i = 0; i < 5; i++) {

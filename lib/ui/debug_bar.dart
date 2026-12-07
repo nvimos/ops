@@ -24,6 +24,7 @@ const focusRoles = {
   'help selection': 'Help text selection',
   'branch switcher': 'Branch switcher field',
   'dirs filter': 'Directory filter field',
+  'history refs dialog': 'Branches to draw dialog',
   'add and ignore filter': 'Add and Ignore filter field',
   'add and ignore': 'Add and Ignore list',
   'add and ignore ignore tab': 'Ignore rules switch',

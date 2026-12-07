@@ -255,6 +255,8 @@ class DirsViewState extends State<DirsView> {
     // Character first; unshifted logical letter when character is null (live Windows path for `gi`).
     if (_keys.press(commandChar(e))) return KeyEventResult.handled;
     if (e.character != null || hw.isShiftPressed) return KeyEventResult.ignored;
+    // Not a plain letter. Only the fallback is gated: AltGr (Ctrl+Alt) types `{` and `}` above.
+    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) return KeyEventResult.ignored;
     return _keys.pressLogical(k) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
