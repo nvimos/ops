@@ -201,15 +201,14 @@ class ChangesViewState extends State<ChangesView> {
 
   Future<void> _moveSelected() => _moveFile(st.selected!, st.selectedStaged);
 
-  Future<void> _discardSelected() async {
-    final path = st.selected!;
-    if (await confirmDiscard(context, 'All unstaged changes in $path.')) _report(await st.discardFile(path));
-  }
+  Future<void> _discardSelected() => _askDiscard(st.discardTarget());
 
   Future<void> _moveHunk(Hunk h) async => _report(await st.toggleHunk(h));
 
-  Future<void> _discardHunk(Hunk h) async {
-    if (await confirmDiscard(context, 'This hunk of ${st.selected}.')) _report(await st.discardHunk(h));
+  Future<void> _discardHunk(Hunk h) => _askDiscard(st.discardTarget(hunk: h));
+
+  Future<void> _askDiscard(DiscardTarget? t) async {
+    if (t != null && await confirmDiscard(context, t.what)) _report(await st.discard(t));
   }
 
   Future<void> _openLine(int line, bool isOld) async => _report(await st.openLine(line, isOld: isOld));

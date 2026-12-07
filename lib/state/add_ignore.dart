@@ -10,6 +10,7 @@ import '../local/repo.dart';
 import '../local/trash.dart';
 import '../timing/ui_timing.dart';
 import 'action_queue.dart';
+import 'delete_target.dart';
 import 'prefs.dart' show Settings;
 import 'session.dart';
 import 'shown_gate.dart';
@@ -473,12 +474,25 @@ class AddIgnoreState extends ChangeNotifier {
     );
   }
 
-  Future<ActionResult> deleteSelected() async {
-    final rows = actionRows.where((row) => !row.conflicted).toList();
+  /// What a delete is about; take it before asking.
+  DeleteTarget<AddIgnoreRow> deleteTarget() {
+    final rows = actionRows;
+    return DeleteTarget(rows, ensureRepo().then((r) {
+      return r == null ? null : [for (final row in rows) if (!row.conflicted) pathIn(r.path, row.path)];
+    }));
+  }
+
+  /// Delete the rows of [asked] (else the selected ones), or none of them if one changed since.
+  Future<ActionResult> deleteSelected([DeleteTarget<AddIgnoreRow>? asked]) async {
+    final target = asked ?? deleteTarget();
+    final rows = target.rows.where((row) => !row.conflicted).toList();
     if (rows.isEmpty) return const ActionResult('delete', 'nothing to delete');
-    final r = await ensureRepo();
-    if (r == null) return const ActionResult('delete', 'delete needs a local repository');
-    final paths = [for (final row in rows) pathIn(r.path, row.path)];
+    final paths = await target.paths;
+    if (paths.isEmpty) return const ActionResult('delete', 'delete needs a local repository');
+    final listed = {for (final row in this.rows) row.key};
+    if (!rows.every((row) => listed.contains(row.key)) || !await target.unchanged()) {
+      return const ActionResult('delete', 'Nothing deleted: the files changed while you were asked.');
+    }
     return actions.run(
       'delete',
       (b) async => _remove(paths),

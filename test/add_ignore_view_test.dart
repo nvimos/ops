@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/action_queue.dart';
 import 'package:nvimos_poc/state/add_ignore.dart';
+import 'package:nvimos_poc/state/delete_target.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/add_ignore_view.dart';
@@ -44,7 +45,7 @@ class RecordingState extends AddIgnoreState {
   }
 
   @override
-  Future<ActionResult> deleteSelected() async {
+  Future<ActionResult> deleteSelected([DeleteTarget<AddIgnoreRow>? asked]) async {
     calls.add('delete ${actionRows.map((r) => r.path).join(',')}');
     return const ActionResult('delete', null);
   }

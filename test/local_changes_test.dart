@@ -64,7 +64,7 @@ void main() {
 
     st.select('a.txt', staged: false);
     await until(() => st.diff != null && st.diff!.hunks.length == 1 && st.selected == 'a.txt');
-    expect(await st.discardHunk(st.diff!.hunks.single), isNull);
+    expect(await st.discard(st.discardTarget(hunk: st.diff!.hunks.single)!), isNull);
     await until(() => !st.unstaged.any((f) => f.path == 'a.txt'));
     expect(await File('${repo.path}/a.txt').readAsString(), contains('line 10'));
 
