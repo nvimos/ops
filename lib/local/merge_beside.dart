@@ -101,7 +101,24 @@ class LocalMerge {
     return r.exitCode == 0 ? const [] : _conflictLines(r.stdout).skip(1).toList();
   }
 
-  Future<List<String>> _changed(String old, String commit) async => _lines(await _out(['diff', '--name-only', old, commit]));
+  // Both names of a rename: the old one is a file of mine the merge takes away.
+  Future<List<String>> _changed(String old, String commit) async =>
+      _lines(await _out(['diff', '--name-only', '--no-renames', old, commit]));
+
+  // Untracked files, ignored ones too, where the merge writes or removes [changed], or a folder of
+  // them: git refuses to bring the folder forward over these.
+  Future<List<String>> _inTheWay(List<String> changed) async {
+    final specs = <String>{};
+    for (final f in changed) {
+      specs.add(f);
+      for (var at = f.indexOf('/'); at > 0; at = f.indexOf('/', at + 1)) {
+        if (File('$root/${f.substring(0, at)}').existsSync()) specs.add(f.substring(0, at));
+      }
+    }
+    if (specs.isEmpty) return const [];
+    final out = (await _run(['--literal-pathspecs', 'ls-files', '--others', '-z', '--', ...specs])).stdout;
+    return out.split('\u0000').where((e) => e.isNotEmpty).toList();
+  }
 
   // Of [paths]: the ones with uncommitted changes to tracked files.
   Future<List<String>> _dirty(List<String> paths) async {
@@ -122,7 +139,7 @@ class LocalMerge {
     final List<String> paths;
     if (path != null) {
       final inProgress = await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path);
-      paths = _lines(await _out(inProgress ? ['diff', '--cached', '--name-only', 'HEAD'] : ['diff', '--name-only', 'HEAD^1', 'HEAD'], cwd: path));
+      paths = _lines(await _out(['diff', '--name-only', '--no-renames', if (inProgress) ...['--cached', 'HEAD'] else ...['HEAD^1', 'HEAD']], cwd: path));
     } else {
       final (old, next) = await treeMerge(base, head, commit: false);
       paths = await _changed(old, next);
@@ -130,44 +147,57 @@ class LocalMerge {
     return MergeCheck(here: true, files: await _dirty(paths));
   }
 
-  /// Move base (checked out here) and bring the folder forward; see [MergeHow].
+  /// Move base (checked out here) and bring the folder forward; see [MergeHow]. What would stop the
+  /// folder from following is refused before anything is moved or discarded.
   Future<MergeOutcome> forward(String base, String head, String old, String commit, MergeHow how, {String? kept}) async {
     final where = kept == null ? '' : ' (the merge commit is kept in $kept)';
-    final dirty = await _dirty(await _changed(old, commit));
-    if (dirty.isEmpty || how == MergeHow.discard || how == MergeHow.stash) {
-      if (dirty.isNotEmpty && how == MergeHow.stash) {
-        await _run(['stash', 'push', '-q', '-m', 'ops: merge $head', '--', ...dirty]);
-        try {
-          await _moveBase(base, commit, old, head);
-        } on GitException {
-          await _run(['stash', 'pop', '-q', '--index'], ok: {0, 1});
-          rethrow;
-        }
-      } else {
-        await _moveBase(base, commit, old, head);
-        if (dirty.isNotEmpty) await _discard(dirty, old);
-      }
-      await _run(['read-tree', '-m', '-u', old, commit]);
-      String? stash;
-      if (dirty.isNotEmpty && how == MergeHow.stash) {
-        if (await _ok(['stash', 'apply', '-q', '--index'])) {
-          await _run(['stash', 'drop', '-q']);
-          stash = 'dropped';
-        } else {
-          // A clash in the staged part touches nothing: apply again without --index. A clash in the
-          // files has left the markers already, and git refuses to apply onto an unmerged index
-          // ("could not write index", exit 128 since git 2.5x, 1 before).
-          if ((await unmerged(root)).isEmpty) await _run(['stash', 'apply', '-q'], ok: {0, 1});
-          stash = 'kept';
-        }
-      }
-      return MergeOutcome(commit, stash: stash);
-    }
-    if (how == MergeHow.behind) {
+    final changed = await _changed(old, commit);
+    final dirty = await _dirty(changed);
+    if (dirty.isNotEmpty && how == MergeHow.behind) {
       await _moveBase(base, commit, old, head);
       return MergeOutcome(commit, behind: true);
     }
-    throw GitException('nvimos: uncommitted changes in ${dirty.join(', ')}$where');
+    final untracked = await _inTheWay(changed);
+    if (untracked.isNotEmpty) {
+      throw GitException('nvimos: untracked files in the way of the merge: ${untracked.join(', ')}$where');
+    }
+    if (dirty.isNotEmpty && how == MergeHow.refuse) {
+      throw GitException('nvimos: uncommitted changes in ${dirty.join(', ')}$where');
+    }
+    final stashed = dirty.isNotEmpty && how == MergeHow.stash;
+    if (stashed) await _run(['stash', 'push', '-q', '-m', 'ops: merge $head', '--', ...dirty]);
+    await _follow(base, head, old, commit, discard: how == MergeHow.discard ? dirty : const [], stashed: stashed);
+    String? stash;
+    if (stashed) {
+      if (await _ok(['stash', 'apply', '-q', '--index'])) {
+        await _run(['stash', 'drop', '-q']);
+        stash = 'dropped';
+      } else {
+        // A clash in the staged part touches nothing: apply again without --index. A clash in the
+        // files has left the markers already, and git refuses to apply onto an unmerged index
+        // ("could not write index", exit 128 since git 2.5x, 1 before).
+        if ((await unmerged(root)).isEmpty) await _run(['stash', 'apply', '-q'], ok: {0, 1});
+        stash = 'kept';
+      }
+    }
+    return MergeOutcome(commit, stash: stash);
+  }
+
+  // Move base, then the folder. A folder that cannot follow puts base back: left moved, the old
+  // index would show as staged changes that undo the merge.
+  Future<void> _follow(String base, String head, String old, String commit, {required List<String> discard, required bool stashed}) async {
+    var moved = false;
+    try {
+      await _moveBase(base, commit, old, head);
+      moved = true;
+      if (discard.isNotEmpty) await _discard(discard, old);
+      await _run(['read-tree', '-m', '-u', old, commit]);
+    } on GitException catch (e) {
+      if (moved) await _run(['update-ref', '-m', 'nvimos: merge $head undone', 'refs/heads/$base', old, commit]);
+      if (stashed) await _run(['stash', 'pop', '-q', '--index'], ok: {0, 1});
+      if (!moved) rethrow;
+      throw GitException('${e.message}\n$base was put back', detail: e.detail);
+    }
   }
 
   Future<void> _discard(List<String> files, String old) async {
