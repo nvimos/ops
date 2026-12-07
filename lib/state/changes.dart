@@ -9,11 +9,14 @@ import '../timing/ui_timing.dart';
 import 'list_pair.dart';
 import 'action_queue.dart';
 import 'diff_cache.dart';
+import 'discard_target.dart';
 import 'page_stepper.dart';
 import 'prefs.dart' show RemotePick;
 import 'session.dart';
 import 'shown_gate.dart';
 import 'status_store.dart';
+
+export 'discard_target.dart';
 
 part 'changes_diffs.dart';
 part 'changes_panes.dart';
