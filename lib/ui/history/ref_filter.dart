@@ -90,6 +90,8 @@ class RefFilterDialog extends StatefulWidget {
 class _RefFilterDialogState extends State<RefFilterDialog> {
   final _focus = PickerFocusNode(debugLabel: 'history refs');
   final _open = ValueNotifier(0);
+  /// Where Escape leaves the field for; the next Escape from here closes the dialog.
+  final _dialog = FocusNode(debugLabel: 'history refs dialog');
 
   @override
   void initState() {
@@ -103,42 +105,47 @@ class _RefFilterDialogState extends State<RefFilterDialog> {
   void dispose() {
     _focus.dispose();
     _open.dispose();
+    _dialog.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final st = widget.state;
     return Dialog(
       backgroundColor: C.surface2,
       child: SizedBox(
         width: 440,
         height: 420,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Branches to draw', style: T.body),
-              const SizedBox(height: 4),
-              Text('Tick refs, local or remote. None ticked draws the default branches.', style: T.tiny),
-              const SizedBox(height: 10),
-              BranchPicker(
-                value: '',
-                names: st.branchNames,
-                focus: _focus,
-                onPick: (_) {},
-                mode: PickMode.tick,
-                ticks: {...st.ticks},
-                openList: _open,
-                loadRemotes: remoteLoaderOf(st.session),
-                fetchRemotes: remoteFetcherOf(st.session),
-                onTicked: st.setTicks,
-              ),
-            ],
-          ),
+        child: Focus(
+          focusNode: _dialog,
+          child: Padding(padding: const EdgeInsets.all(14), child: _content()),
         ),
       ),
     );
   }
+
+  Widget _content() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Branches to draw', style: T.body),
+      const SizedBox(height: 4),
+      Text('Tick refs, local or remote. None ticked draws the default branches.', style: T.tiny),
+      const SizedBox(height: 10),
+      _picker(widget.state),
+    ],
+  );
+
+  Widget _picker(HistoryState st) => BranchPicker(
+    value: '',
+    names: st.branchNames,
+    focus: _focus,
+    leave: _dialog,
+    onPick: (_) {},
+    mode: PickMode.tick,
+    ticks: {...st.ticks},
+    openList: _open,
+    loadRemotes: remoteLoaderOf(st.session),
+    fetchRemotes: remoteFetcherOf(st.session),
+    onTicked: st.setTicks,
+  );
 }
