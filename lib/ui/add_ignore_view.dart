@@ -478,7 +478,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   /// Delete (the key or the menu): to the trash or for good, after asking only when Settings says so.
   Future<void> _delete() async {
-    final rows = st.actionRows;
+    final target = st.deleteTarget(), rows = target.rows;
     if (rows.isEmpty) return;
     final permanent = !st.session.deleteToTrash;
     if (st.session.confirmDelete) {
@@ -495,7 +495,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       );
       if (!ok || !mounted) return;
     }
-    _report(await st.deleteSelected());
+    _report(await st.deleteSelected(target));
   }
 
   void _tap(int index) {
