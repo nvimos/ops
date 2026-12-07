@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import '../backend/models.dart';
@@ -9,18 +8,26 @@ import 'files.dart';
 import 'git_repo.dart';
 import 'ignored_paths.dart';
 import 'jobs.dart';
+import 'local_ignore.dart';
+import 'local_planning.dart';
+import 'local_status.dart';
 import 'merge_beside.dart';
 import 'paths.dart';
 import 'planning_watcher.dart';
 import 'repo.dart';
 import 'repo_watcher.dart';
-import 'status.dart';
 import 'system.dart';
 
 /// The repository without an editor: git, files, jobs and tracking through the
 /// local seams. Read-only for now; staging and commits arrive in TASK-163.
 class LocalBackend implements RepoBackend {
-  LocalBackend._(this.root, this.repo, this.files, this.jobs);
+  LocalBackend._(this.root, this.repo, this.files, this.jobs) {
+    _planning = LocalPlanning(
+      rootOf: () => root,
+      tracking: () => files.tracking(),
+      isClosed: () => _closed,
+    );
+  }
 
   /// Absolute working-tree root, with forward slashes.
   String root;
@@ -34,6 +41,10 @@ class LocalBackend implements RepoBackend {
   String? mergeTemp;
 
   LocalMerge get _merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
+  LocalStatus get _status => LocalStatus(root, repo, _git);
+  LocalIgnore get _ignore => LocalIgnore(root, repo);
+  late final LocalPlanning _planning;
+
   final _events = StreamController<NvimEvent>.broadcast();
   final _done = Completer<void>();
   int _jobSeq = 0;
@@ -87,7 +98,7 @@ class LocalBackend implements RepoBackend {
     _watchSub = w.changes.listen((c) {
       if (_closed) return;
       if (IgnoredPaths.touchesRules(c.paths)) unawaited(ignoredPaths.reload());
-      _planningFromRepo(c.paths);
+      _planning.fromRepo(c.paths);
       _events.add(NvimEvent('git', 'changed', ++_gitSeq, {
         'cwd': root,
         'root': root,
@@ -100,63 +111,17 @@ class LocalBackend implements RepoBackend {
     });
   }
 
-  // Planning watcher ----------------------------------------------------------------------------
-
-  late final _planning = StreamController<PlanningChange>.broadcast(onListen: () => unawaited(_watchPlanning()));
-  PlanningWatcher? _planningWatcher;
-  StreamSubscription<PlanningChange>? _planningSub;
-
-  /// The planning folder being watched; null while it is the repo itself (the repo watcher's paths
-  /// serve) or before the first listener.
-  String? _planningRoot;
-  bool _planningInRepo = false;
-
   /// Makes the planning watcher; for tests.
-  PlanningWatcher Function(String root) makePlanningWatcher = PlanningWatcher.new;
+  PlanningWatcher Function(String root) get makePlanningWatcher => _planning.makeWatcher;
+  set makePlanningWatcher(PlanningWatcher Function(String root) value) => _planning.makeWatcher = value;
 
   /// The planning folders where `.nvimos` puts them (`../nvimos-meta`), watched on their own: the
   /// repo watcher sees only this repo. In the repo itself, the repo watcher's paths serve.
   @override
-  Stream<PlanningChange> get planningChanges => _planning.stream;
-
-  Future<void> _watchPlanning() async {
-    final t = await files.tracking();
-    if (_closed) return;
-    await _stopPlanning();
-    _planningInRepo = t.root.toLowerCase() == root.toLowerCase();
-    if (_planningInRepo) return;
-    _planningRoot = t.root;
-    final w = _planningWatcher = makePlanningWatcher(t.root);
-    _planningSub = w.changes.listen((c) {
-      if (!_closed) _planning.add(c);
-    });
-  }
-
-  Future<void> _stopPlanning() async {
-    await _planningSub?.cancel();
-    _planningSub = null;
-    await _planningWatcher?.close();
-    _planningWatcher = null;
-    _planningRoot = null;
-  }
-
-  /// Repo watcher paths: planning paths when the planning is in the repo; `.nvimos` edited moves
-  /// the planning folder, so the watch starts again and everything is read again.
-  void _planningFromRepo(Set<String> paths) {
-    if (!_planning.hasListener) return;
-    if (paths.contains('.nvimos')) {
-      unawaited(_watchPlanning().then((_) {
-        if (!_closed) _planning.add(const PlanningChange.all());
-      }));
-      return;
-    }
-    if (!_planningInRepo) return;
-    final mine = paths.where(PlanningWatcher.isPlanning).toSet();
-    if (mine.isNotEmpty) _planning.add(PlanningChange(mine));
-  }
+  Stream<PlanningChange> get planningChanges => _planning.changes;
 
   /// The planning folder the watcher is on (null: none, or the repo itself). For tests.
-  String? get planningRoot => _planningRoot;
+  String? get planningRoot => _planning.planningRoot;
 
   @override
   Future<void> close() async {
@@ -165,7 +130,6 @@ class LocalBackend implements RepoBackend {
     await _watchSub?.cancel();
     await _watcher?.close();
     _watcher = null;
-    await _stopPlanning();
     await _planning.close();
     await files.close();
     _cancelJobs();
@@ -603,7 +567,7 @@ class LocalBackend implements RepoBackend {
       'committer_date': int.tryParse(f[6].trim()) ?? 0,
       'message': f.sublist(7).join('\u001f').trim(),
       'combined': combined && parents.length > 1,
-      'files': [for (final file in files) _fileMap(file)],
+      'files': [for (final file in files) fileMap(file)],
     });
   }
 
@@ -635,249 +599,40 @@ class LocalBackend implements RepoBackend {
       'base': base,
       'head': head,
       'merge_base': mergeBase.stdout.trim(),
-      'files': [for (final file in files) _fileMap(file)],
+      'files': [for (final file in files) fileMap(file)],
     });
-  }
-
-  @override
-  Future<Status> status() async {
-    final rows = await repo.status();
-    final branch = await repo.currentBranch();
-    return Status({
-      'branch': branch,
-      'files': [for (final row in rows) _statusMap(row)],
-    });
-  }
-
-  static const _diffArgs = ['--no-ext-diff', '--no-color', '-M', '--src-prefix=a/', '--dst-prefix=b/'];
-
-  @override
-  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) async {
-    if (staged) {
-      final result = await _git(['diff', '--cached', ..._diffArgs, '--', path]);
-      return _firstDiff(result.stdout);
-    }
-    if (untracked == true) return await _untrackedDiff(path) ?? _noIndexDiff(path);
-
-    final result = await _git(['diff', ..._diffArgs, '--', path]);
-    if (result.stdout.trim().isNotEmpty || untracked == false) return _firstDiff(result.stdout);
-
-    // An untracked file is invisible to `git diff`; compare it with /dev/null.
-    final status = await _git([
-      'status',
-      '--porcelain=v1',
-      '-z',
-      '--untracked-files=all',
-      '--',
-      path,
-    ]);
-    final isUntracked = status.stdout
-        .split('\u0000')
-        .any((record) => record.startsWith('?? '));
-    if (!isUntracked) return null;
-    return _noIndexDiff(path);
-  }
-
-  /// An untracked file against /dev/null, by git.
-  Future<DiffFile?> _noIndexDiff(String path) async {
-    final created = await _git(
-      ['diff', '--no-index', '--no-color', '--', '/dev/null', path],
-      ok: const {0, 1},
-    );
-    return _firstDiff(created.stdout);
   }
 
   /// The largest untracked file whose diff is built here; a bigger one goes to git.
-  static const untrackedLimit = 1 << 20;
-
-  /// An untracked file as all added, read here: what `git diff --no-index /dev/null <path>` gives,
-  /// without a git process (most of a home folder is untracked, and each process is slow on
-  /// Windows). Binary as git decides it (a NUL in the first 8,000 bytes). Null for what this does
-  /// not cover (not a plain file, over [untrackedLimit]): the caller asks git.
-  Future<DiffFile?> _untrackedDiff(String path) async {
-    final file = File('$root/$path');
-    final List<int> bytes;
-    try {
-      final stat = await file.stat();
-      if (stat.type != FileSystemEntityType.file || stat.size > untrackedLimit) return null;
-      bytes = await file.readAsBytes();
-    } on FileSystemException {
-      return null;
-    }
-    final file0 = {'path': path, 'old_path': path, 'status': 'added', 'binary': false, 'additions': 0, 'deletions': 0};
-    final head = bytes.length < 8000 ? bytes : bytes.sublist(0, 8000);
-    if (head.contains(0)) return DiffFile({...file0, 'binary': true, 'hunks': const []});
-    if (bytes.isEmpty) return DiffFile({...file0, 'hunks': const []});
-    final text = utf8.decode(bytes, allowMalformed: true);
-    final lines = text.split('\n');
-    final eol = text.endsWith('\n');
-    if (eol) lines.removeLast();
-    final n = lines.length;
-    return DiffFile({
-      ...file0,
-      'additions': n,
-      'hunks': [
-        {
-          'header': n == 1 ? '@@ -0,0 +1 @@' : '@@ -0,0 +1,$n @@',
-          'old_start': 0,
-          'old_count': 0,
-          'new_start': 1,
-          'new_count': n,
-          'section': '',
-          'lines': [
-            for (var i = 0; i < n; i++)
-              {'kind': 'add', 'text': lines[i], 'new': i + 1, if (!eol && i == n - 1) 'no_eol': true},
-          ],
-        },
-      ],
-    });
-  }
+  static const untrackedLimit = LocalStatus.untrackedLimit;
 
   @override
-  Future<List<DiffFile>?> diffAll({required bool staged}) async {
-    final result = await _git(['diff', if (staged) '--cached', ..._diffArgs]);
-    return parseDiff(_plainSections(result.stdout));
-  }
-
-  /// [text] without the sections of unmerged files (`diff --cc`), which [parseDiff] does not read.
-  static String _plainSections(String text) {
-    if (!text.contains('\ndiff --cc ') && !text.startsWith('diff --cc ')) return text;
-    final out = StringBuffer();
-    var keep = true;
-    for (final line in text.split('\n')) {
-      if (line.startsWith('diff ')) keep = line.startsWith('diff --git ');
-      if (keep) out.writeln(line);
-    }
-    return out.toString();
-  }
-
-  DiffFile? _firstDiff(String text) {
-    final parsed = parseDiff(text);
-    return parsed.isEmpty ? null : parsed.first;
-  }
-
-  Map<String, Object?> _statusMap(StatusRow row) {
-    final staged = row.section == Section.staged;
-    final changed = row.section == Section.changed;
-    final untracked = row.section == Section.untracked;
-    final conflicted = row.section == Section.conflicts;
-    return {
-      'path': row.path,
-      if (row.origPath != null) 'orig': row.origPath,
-      'index': staged || conflicted ? row.code[0] : (untracked ? '?' : ' '),
-      'worktree': changed || conflicted ? row.code[1] : (untracked ? '?' : ' '),
-      'staged': staged,
-      'unstaged': changed,
-      'untracked': untracked,
-      'conflicted': conflicted,
-    };
-  }
-
-  Map<String, Object?> _fileMap(DiffFile file) => {
-    'path': file.path,
-    'old_path': file.oldPath,
-    'status': file.status,
-    'binary': file.binary,
-    'additions': file.additions,
-    'deletions': file.deletions,
-    'hunks': [for (final hunk in file.hunks) _hunkMap(hunk)],
-  };
-
-  Map<String, Object?> _hunkMap(Hunk hunk) => {
-    'header': hunk.header,
-    'old_start': hunk.oldStart,
-    'old_count': hunk.oldCount,
-    'new_start': hunk.newStart,
-    'new_count': hunk.newCount,
-    'section': hunk.section,
-    'lines': [
-      for (final line in hunk.lines)
-        {
-          'kind': switch (line.kind) {
-            LineKind.add => 'add',
-            LineKind.del => 'del',
-            LineKind.context => 'context',
-          },
-          'text': line.text,
-          if (line.oldLine != null) 'old': line.oldLine,
-          if (line.newLine != null) 'new': line.newLine,
-          'no_eol': line.noEol,
-        },
-    ],
-  };
+  Future<Status> status() => _status.status();
 
   @override
-  Future<void> stage(String path) => repo.track([path]);
+  Future<DiffFile?> diffFile(String path, {required bool staged, bool? untracked}) =>
+      _status.diffFile(path, staged: staged, untracked: untracked);
 
   @override
-  Future<void> unstage(String path) async {
-    try {
-      await _git(['restore', '--staged', '--', path]);
-    } on GitException {
-      // A repository with no commit yet has no HEAD to restore from.
-      await _git(['rm', '--cached', '-q', '--', path]);
-    }
-  }
+  Future<List<DiffFile>?> diffAll({required bool staged}) => _status.diffAll(staged: staged);
 
   @override
-  Future<void> discard(String path) async {
-    final rows = await repo.status();
-    StatusRow? row;
-    for (final r in rows) {
-      if (r.path == path) {
-        row = r;
-        break;
-      }
-    }
-    if (row != null && row.section == Section.untracked) {
-      final full = Directory(pathIn(root, path));
-      if (await full.exists()) {
-        await full.delete(recursive: true);
-      } else {
-        final file = File(pathIn(root, path));
-        if (await file.exists()) await file.delete();
-      }
-      return;
-    }
-    await _git(['restore', '--', path]);
-  }
+  Future<void> stage(String path) => _status.stage(path);
 
   @override
-  Future<void> stageHunk(String path, Hunk h) async {
-    final file = await diffFile(path, staged: false);
-    if (file == null) throw GitException('no unstaged diff for $path');
-    if (file.status == 'added') return stage(path);
-    await _applyPatch(_hunkPatch(file, h), cached: true);
-  }
+  Future<void> unstage(String path) => _status.unstage(path);
 
   @override
-  Future<void> unstageHunk(String path, Hunk h) async {
-    final file = await diffFile(path, staged: true);
-    if (file == null) throw GitException('no staged diff for $path');
-    await _applyPatch(_hunkPatch(file, h), cached: true, reverse: true);
-  }
+  Future<void> discard(String path) => _status.discard(path);
 
   @override
-  Future<void> discardHunk(String path, Hunk h) async {
-    final file = await diffFile(path, staged: false);
-    if (file == null) throw GitException('no unstaged diff for $path');
-    if (file.status == 'added') return discard(path);
-    await _applyPatch(_hunkPatch(file, h), reverse: true);
-  }
+  Future<void> stageHunk(String path, Hunk h) => _status.stageHunk(path, h);
 
-  /// One hunk as a patch `git apply` can take, with the file's own headers.
-  /// A path with a space, or a byte git quotes, is quoted; a plain path is not.
-  String _hunkPatch(DiffFile file, Hunk h) => hunkPatch(file, h);
+  @override
+  Future<void> unstageHunk(String path, Hunk h) => _status.unstageHunk(path, h);
 
-  Future<void> _applyPatch(String patch, {bool cached = false, bool reverse = false}) async {
-    await _git([
-      'apply',
-      if (cached) '--cached',
-      if (reverse) '--reverse',
-      '--whitespace=nowarn',
-      '-',
-    ], stdin: patch);
-  }
+  @override
+  Future<void> discardHunk(String path, Hunk h) => _status.discardHunk(path, h);
 
   @override
   /// As the relay does: uncommitted changes to tracked files refuse the switch unless [how] says
@@ -988,163 +743,41 @@ class LocalBackend implements RepoBackend {
   Future<List<FileText>> readFiles(List<String> paths) => files.readFiles(paths);
 
   @override
-  Future<void> setLines(String path, List<LineEdit> edits) async {
-    final full = await _trackingPath(path);
-    await LocalFiles.lock.access(() => _setLines(File(full), path, edits));
-  }
-
-  Future<void> _setLines(File file, String path, List<LineEdit> edits) async {
-    if (!await file.exists()) throw GitException('nvimos: no such file $path');
-    final text = await file.readAsString();
-    final hadFinalNewline = text.endsWith('\n');
-    final lines = const LineSplitter().convert(text);
-    final sorted = [...edits]..sort((a, b) => b.first.compareTo(a.first));
-    for (final edit in sorted) {
-      if (edit.expect != null) {
-        final now = lines.sublist(edit.first.clamp(0, lines.length), edit.last.clamp(0, lines.length));
-        if (!_sameLines(now, edit.expect!)) {
-          throw GitException('nvimos: $path changed since it was read; refresh and try again');
-        }
-      }
-      if (edit.first < 0 || edit.last > lines.length || edit.first > edit.last) {
-        throw GitException('nvimos: bad edit range for $path');
-      }
-      lines.replaceRange(edit.first, edit.last, edit.lines);
-    }
-    final out = lines.join('\n') + (hadFinalNewline ? '\n' : '');
-    await file.writeAsString(out);
-  }
+  Future<void> setLines(String path, List<LineEdit> edits) => files.setLines(path, edits);
 
   @override
-  Future<void> create(String path, List<String> lines) async {
-    final file = File(await _trackingPath(path));
-    await LocalFiles.lock.access(() async {
-      if (await file.exists()) throw GitException('nvimos: $path already exists');
-      await file.parent.create(recursive: true);
-      await file.writeAsString('${lines.join('\n')}\n');
-    });
-  }
+  Future<void> create(String path, List<String> lines) => files.create(path, lines);
 
   @override
-  Future<void> move(String from, String to) async {
-    final src = await _trackingPath(from);
-    final dst = await _trackingPath(to);
-    // Alone: our own reads of the folder would make Windows refuse the rename.
-    await LocalFiles.lock.move(() => _rename(src, dst, from, to));
-  }
-
-  Future<void> _rename(String src, String dst, String from, String to) async {
-    if (!await FileSystemEntity.isFile(src) && !await Directory(src).exists()) {
-      throw GitException('nvimos: no such file or folder $from');
-    }
-    if (await FileSystemEntity.isFile(dst) || await Directory(dst).exists()) {
-      throw GitException('nvimos: $to already exists');
-    }
-    await Directory(dst).parent.create(recursive: true);
-    if (await FileSystemEntity.isDirectory(src)) {
-      await Directory(src).rename(dst);
-    } else {
-      await File(src).rename(dst);
-    }
-  }
+  Future<void> move(String from, String to) => files.move(from, to);
 
   @override
-  Future<bool> pathExists(String path) async {
-    final full = await _trackingPath(path);
-    return LocalFiles.lock.access(() async => await FileSystemEntity.type(full) != FileSystemEntityType.notFound);
-  }
+  Future<bool> pathExists(String path) => files.pathExists(path);
 
   @override
-  Future<List<int>?> readBytes(String path) async {
-    final full = await _trackingPath(path);
-    return LocalFiles.lock.access(() async {
-      final type = await FileSystemEntity.type(full);
-      if (type == FileSystemEntityType.notFound) return null;
-      if (type != FileSystemEntityType.file) throw GitException('nvimos: cannot read $path');
-      return File(full).readAsBytes();
-    });
-  }
+  Future<List<int>?> readBytes(String path) => files.readBytes(path);
 
   @override
-  Future<void> writeBytes(String path, List<int> bytes) async {
-    final file = File(await _trackingPath(path));
-    await LocalFiles.lock.access(() async {
-      await file.parent.create(recursive: true);
-      await file.writeAsBytes(bytes, flush: true);
-    });
-  }
+  Future<void> writeBytes(String path, List<int> bytes) => files.writeBytes(path, bytes);
 
   @override
-  Future<void> deleteFile(String path) async {
-    final full = await _trackingPath(path);
-    await LocalFiles.lock.access(() async {
-      final type = await FileSystemEntity.type(full);
-      if (type == FileSystemEntityType.notFound) return;
-      if (type == FileSystemEntityType.directory) throw GitException('nvimos: $path is a folder');
-      await File(full).delete();
-    });
-  }
-
-  Future<String> _trackingPath(String path) async =>
-      pathIn((await files.tracking()).root, path);
-
-  static bool _sameLines(List<String> a, List<String> b) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) return false;
-    }
-    return true;
-  }
+  Future<void> deleteFile(String path) => files.deleteFile(path);
 
   // Ignore files ------------------------------------------------------------------------------
 
-  /// The absolute file a repo-relative ref names; the exclude target is resolved by git, so a
-  /// worktree or submodule lands on the right `.git/info/exclude`.
-  Future<String> _ignorePath(IgnoreFileRef file) async =>
-      file.exclude ? repo.localExcludePath() : pathIn(root, file.path);
+  @override
+  Future<IgnoreSnapshot> loadIgnorePanes({IgnoreFileRef? selected}) =>
+      _ignore.loadPanes(selected: selected);
 
   @override
-  Future<IgnoreSnapshot> loadIgnorePanes({IgnoreFileRef? selected}) async {
-    const project = IgnoreFileRef.gitignore('.gitignore');
-    final tracked = await repo.trackedGitignoreFiles();
-    final projectExists = await File(pathIn(root, project.path)).exists();
-
-    final others = <IgnoreFileRef>[
-      for (final path in tracked)
-        if (path != project.path) IgnoreFileRef.gitignore(path),
-    ];
-    if (selected != null &&
-        !selected.exclude &&
-        selected.path != project.path &&
-        !others.contains(selected)) {
-      others.add(selected);
-    }
-    others.sort((a, b) => a.path.compareTo(b.path));
-    final files = <IgnoreFileRef>[if (projectExists) project, ...others];
-    if (selected != null && !files.contains(selected)) files.add(selected);
-
-    final chosen = selected ?? files.firstOrNull;
-    final text = chosen == null ? null : await readIgnoreFile(chosen);
-    return IgnoreSnapshot(files: files, selected: chosen, text: text);
-  }
+  Future<List<IgnoreFileRef>> untrackedIgnoreFiles() => _ignore.untrackedFiles();
 
   @override
-  Future<List<IgnoreFileRef>> untrackedIgnoreFiles() async {
-    const project = IgnoreFileRef.gitignore('.gitignore');
-    final paths = await repo.untrackedGitignoreFiles();
-    return [
-      for (final path in paths)
-        if (path != project.path) IgnoreFileRef.gitignore(path),
-    ];
-  }
+  Future<String> readIgnoreFile(IgnoreFileRef file) => _ignore.readFile(file);
 
   @override
-  Future<String> readIgnoreFile(IgnoreFileRef file) async =>
-      repo.readTextFile(await _ignorePath(file));
-
-  @override
-  Future<List<IgnoreAppend>> appendIgnoreLines(IgnoreFileRef file, List<String> patterns) async =>
-      repo.appendIgnoreLines(await _ignorePath(file), patterns);
+  Future<List<IgnoreAppend>> appendIgnoreLines(IgnoreFileRef file, List<String> patterns) =>
+      _ignore.appendLines(file, patterns);
 
   @override
   Future<bool> replaceIgnoreLine(
@@ -1152,15 +785,14 @@ class LocalBackend implements RepoBackend {
     int number,
     String expected,
     String? replacement,
-  ) async => repo.replaceIgnoreLine(await _ignorePath(file), number, expected, replacement);
+  ) => _ignore.replaceLine(file, number, expected, replacement);
 
   @override
-  Future<void> insertIgnoreLine(IgnoreFileRef file, int number, String text) async =>
-      repo.insertIgnoreLine(await _ignorePath(file), number, text);
+  Future<void> insertIgnoreLine(IgnoreFileRef file, int number, String text) =>
+      _ignore.insertLine(file, number, text);
 
   @override
-  Future<void> createIgnoreFile(IgnoreFileRef file) async =>
-      repo.createIgnoreFile(await _ignorePath(file));
+  Future<void> createIgnoreFile(IgnoreFileRef file) => _ignore.createFile(file);
 
   // Jobs --------------------------------------------------------------------------------------
 
@@ -1197,7 +829,7 @@ class LocalBackend implements RepoBackend {
         : LocalJobs(root, onEvent: _onJob);
     this.root = root;
     if (_planning.hasListener) {
-      unawaited(_watchPlanning().then((_) {
+      unawaited(_planning.watch().then((_) {
         if (!_closed) _planning.add(const PlanningChange.all());
       }));
     }
