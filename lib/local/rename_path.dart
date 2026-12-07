@@ -15,8 +15,26 @@ Future<void> renamePath(String src, String dst, {required String from, required 
   }
   await Directory(dst).parent.create(recursive: true);
   if (await FileSystemEntity.isDirectory(src)) {
-    await Directory(src).rename(dst);
+    await _renameWithRetry(() => Directory(src).rename(dst));
   } else {
-    await File(src).rename(dst);
+    await _renameWithRetry(() => File(src).rename(dst));
   }
+}
+
+/// Windows briefly refuses a folder rename while a recursive watcher or indexer still holds it
+/// (`Access is denied`, ERROR_ACCESS_DENIED = 5). [MoveLock] covers our own opens; a few short
+/// retries clear the rest (TASK-272 / archive_fallback).
+Future<T> _renameWithRetry<T>(Future<T> Function() rename) async {
+  const attempts = 5;
+  Object? last;
+  for (var i = 0; i < attempts; i++) {
+    try {
+      return await rename();
+    } on FileSystemException catch (e) {
+      last = e;
+      if (!Platform.isWindows || e.osError?.errorCode != 5 || i == attempts - 1) rethrow;
+      await Future<void>.delayed(Duration(milliseconds: 20 * (i + 1)));
+    }
+  }
+  throw last!;
 }

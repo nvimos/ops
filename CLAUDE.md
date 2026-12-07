@@ -67,7 +67,7 @@ second grader, one-way doors, corrections become checks): read it before buildin
     count of `nvimos_*` folders in `%TEMP%` is the same before and after.
   - a run that was killed or crashed leaves things behind: remove them (the folders, the headless
     `nvim --clean` processes, the daemons) and don't leave them for the user.
-- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `status_store_test` "two mode states…" is flaky (also before 2026-11-20); don't chase it as a regression. `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). Still flaky: `archive_fallback_test.dart` "success merges both specs…" (local backend), the folder move fails with `Rename failed … Access is denied` in about 1 run of 5, with the load code before and after that change alike.
+- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). TASK-272 (2026-12-07): `LocalBackend` folder rename retries Windows `Access is denied` (watcher/indexer) a few times, so `archive_fallback_test` "success merges both specs…" should not flake on that; `status_store_test` "two mode states…" still races under file concurrency > 1 and carries `timeout: 30s` + `retry: 2` — a fail of that case alone (`--concurrency=1`) is a real regression.
 - Flutter: `C:/tools/flutter` (Makefile `flutter_root`; Makefile variables are lowercase, 2026-11-23, except the exported
   `PUB_CACHE` and `CMAKE_BUILD_PARALLEL_LEVEL`), `PUB_CACHE=C:/tools/pub-cache`. Use only
   this SDK, also for a quick `pub get`, analyze or test. Never `H:/flutter` (an older checkout):
@@ -77,8 +77,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
   breaks oddly; `C:/tools/flutter/bin/flutter pub get` repairs it.
 - `make test` runs 2 files at a time (`test_concurrency ?= 2`, 2026-11-20; `dart_test.yaml` says
   the same). The Neovim tests `pr_state_test` "Down past the last file…" and `status_store_test`
-  ("two mode states…") failed at 4 and passed one at a time; rerun them with `--concurrency=1`
-  before treating them as regressions.
+  ("two mode states…", TASK-272 `retry: 2`) failed at 4 and passed one at a time; rerun them with
+  `--concurrency=1` before treating them as regressions.
 - A test that needs another platform uses `variant: TargetPlatformVariant.only(TargetPlatform.windows)`,
   not `debugDefaultTargetPlatformOverride` with `addTearDown`: the tear-down runs after Flutter's
   check that debug variables are reset, so the test fails.
