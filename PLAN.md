@@ -140,6 +140,8 @@ From vim, fugitive and vifm conventions; all built. The Help mode (`?`) lists th
 Keys act on the focused pane; while a text field has focus, keys type into it,
 except Esc (leave the field), Enter (confirm) and `?` in an empty search or filter field (Help).
 `/` and `?` share a key on many layouts, so both go by the character typed, not by the key.
+A plain-letter command does not run while Alt or Meta is held without Ctrl; Ctrl+Alt (AltGr) still
+types its character, brackets and braces included.
 
 <!-- {{{ keys -->
 
@@ -493,6 +495,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     - every call: `core.fsmonitor=false`, `core.pager=cat`, `core.editor=false`,
       `sequence.editor=false`, `GIT_TERMINAL_PROMPT=0`; `diff`, `show` and `log` also
       `--no-ext-diff --no-textconv`
+    - file names given after `--` are names, not patterns (`[`, `]`, `*` mean themselves); History's
+      path field and the file listing still take patterns
     - the editor `git var GIT_EDITOR` names is the user's: a repository's `core.editor` is not offered
     - before a command that writes (add, rm, commit, checkout, restore, apply, stash, merge,
       merge-tree, read-tree, rebase, worktree add) the configuration is listed; when the repository's
@@ -1176,6 +1180,10 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
               moves and the folder is brought forward (`read-tree -m -u old new`), which rewrites only
               the files the merge changes; other edits stay as they are; Neovim reloads the buffers on
               merged files (`:checktime`)
+            - the folder is to be brought forward but an untracked file (ignored ones too) is where the
+              merge writes or removes something: refused before anything is moved, stashed or
+              discarded, naming the files
+            - the folder still cannot follow: base is put back, and the error says so
           - the commit: a merge commit "Merge branch 'head' into base"; made without a work tree, a
             head that already has all of base is a fast-forward instead (no merge commit)
           - no question first, unless base is checked out here and the merge changes a file I am
@@ -1183,8 +1191,8 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
             - a buffer with unsaved changes on such a file refuses up front, whatever the choice:
               "lib/client.dart (buffer 7) has unsaved changes, and the merge changes it", with "Open
               in a new tab" (`:tab sbuffer 7`); the local backend has no buffers
-            - uncommitted edits in such files: a dialog lists them with four ways on, my other edits
-              are left alone in every case
+            - uncommitted edits in such files (a file the merge renames counts under both names): a
+              dialog lists them with four ways on, my other edits are left alone in every case
               - Stash, apply, pop (the default, it has Enter): stash `ops: merge <head>`, move base,
                 bring the folder forward, apply on top and drop; a clash leaves conflict markers and
                 keeps the stash; a base that moved meanwhile puts the stash back
@@ -1243,8 +1251,9 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
             away, merges plainly and says so
           - where it falls short of these rules (found 2026-11-30, in the code and with probes of the
             relay; not decided, not fixed)
-            - an untracked file where the merge adds one, or my edit in a file the merge renames, is
-              not seen by the check: base moves, then `read-tree` refuses and the folder stays behind
+            - with Neovim, until the relay has the fix: an untracked file where the merge adds one, or
+              my edit in a file the merge renames, is not seen by the check: base moves, then
+              `read-tree` refuses and the folder stays behind
             - finishing a conflicted merge does not look for base in another worktree: it moves base
               and leaves that folder stale
             - a pick rewrites a CRLF file with LF endings
@@ -1400,6 +1409,11 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
 
 staged and unstaged files with checkboxes, the selected file's hunks with stage,
 unstage and discard buttons, commit message and Commit button. Click a line: Neovim opens it.
+
+- discard asks first, and acts on exactly what the question named
+  - the file or hunk is taken when the question is asked; if it changed or went away meanwhile,
+    nothing is discarded and an error says so
+  - the question for an untracked file says the whole file is deleted
 
 - the branch switcher heads the left pane, in place of the branch's name
   - the same field as the base and head pickers of Pull request (`BranchPicker`: a click on it opens the
@@ -1773,6 +1787,8 @@ keyboard J/K/Enter/Esc/C and /.
 - delete follows Settings: the trash by default, for good when that is chosen, and the question
   first only when Settings asks for one (`confirmDelete`, off by default) — the dialog's title and
   wording follow the choice (`Move to the trash?` / `Delete for good?`)
+  - it deletes the rows the question named; if they changed or went away while it was open,
+    nothing is deleted and an error says so
 - all files (2026-11-23): a button in the list's header, left of the preview, ignore panes and
   reload buttons, and `T`, list every file git tracks too, so the mode doubles as a quick file
   browser beside the preview. This stretches the mode beyond git and ignore, on purpose
@@ -2285,6 +2301,8 @@ _not strictly normative_
   takes the keyboard for that walk, so it answers "how does it look", not "is it right"
 - real Win32 focus (live `gi`, Escape then Alt+[/]): `make test-interactive` (`tool/interactive/`),
   not part of `make test`; needs `make dev` and AutoHotkey v2
+  - one running app for all cases; before each it is put back to a known state without a restart
+    (dialogs closed, nothing to go back to, Pull request, the shell has the keys)
 - responsiveness is checked on real loads, not on toy repositories (`make snappy`, `make
   snappy-app`; build details in CLAUDE.md)
   - the Tasks mode on a snapshot of the planning repository
