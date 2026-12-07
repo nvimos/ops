@@ -71,11 +71,13 @@ void main() {
 
   test('Cancel ends a hanging attempt at once and the buttons can start again', () async {
     final server = await silentServer();
-    server.listen((c) {});
+    var asked = false; // the first request arrived: the socket is open and waits for an answer
+    server.listen((c) => c.listen((_) => asked = true));
     // Longer than the test may run: only the cancel can end the attempt.
     final s = Session(port: server.port)..connectTimeout = const Duration(minutes: 1);
     final attempt = s.connect();
-    await until(() => s.conn == Conn.connecting);
+    await until(() => asked);
+    expect(s.conn, Conn.connecting);
     s.cancelConnect();
     expect(s.conn, Conn.disconnected);
     expect(s.notice, 'connecting cancelled');
