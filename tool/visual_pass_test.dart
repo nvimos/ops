@@ -59,10 +59,9 @@ void main() {
     expect(rail.mode, Mode.pullRequest, reason: 'the window opens on Pull request');
     await _shot(t, '01-pull-request', 'the window over a local repo: the rail, Pull request, the status bar (Phase 1 group 4, rail order)');
 
-    // The two revisions it opens on: main and the first branch, with the branch's diff drawn.
-    await _settle(t, rounds: 3, ms: 200);
-    expect(find.textContaining('FILES CHANGED'), findsWidgets);
-    expect(find.textContaining('invoices'), findsWidgets, reason: 'the branch diff is drawn');
+    // The two revisions it opens on: main and the newest branch (by commit date), with its diff.
+    await _waitFor(t, () => find.textContaining('FILES CHANGED').evaluate().isNotEmpty, why: 'the PR file list loaded');
+    await _waitFor(t, () => find.textContaining('invoices').evaluate().isNotEmpty, why: 'the branch diff is drawn');
     await _shot(t, '02-pull-request-diff', 'the two revisions reviewed: commits, files changed and a diff (Phase 1 group 1 and 3)');
 
     // The rail: an icon dragged with the mouse, then one dragged by touch, as TASK-200 asks.
@@ -83,7 +82,8 @@ void main() {
     await _open(t);
     await _mode(t, LogicalKeyboardKey.digit4);
     await _waitFor(t, () => find.text('cart also has a total').evaluate().isNotEmpty, why: 'the graph loaded');
-    expect(find.text('7 days'), findsWidgets, reason: 'a first visit starts at 7 days');
+    // The range chip can land a frame after the first commit titles (History loads then paints).
+    await _waitFor(t, () => find.text('7 days').evaluate().isNotEmpty, why: 'a first visit starts at 7 days');
     await _shot(t, '05-history-graph', 'TASK-234: the graph over the last 7 days, lanes, branch labels, a merge row (Phase 1 group 1)');
 
     // t: the range steps to the next one and the graph reloads.
@@ -135,17 +135,25 @@ void main() {
     await _shot(t, '11-add-ignore', 'TASK-208: add, untrack, ignore and delete: the list with all its sections (Phase 1 group 4)');
 
     // The ignore panes, the project .gitignore selected: its dead lines are struck through.
+    // Dead marks come from reading the files above the selected pane; wait until they settle
+    // (CLAUDE.md: do not read the pane the moment the text appears).
     await _waitFor(t, () => find.text('!out/keep.txt').evaluate().isNotEmpty, why: 'the project .gitignore is shown');
-    final dead = t.widget<Text>(find.text('!out/keep.txt'));
-    expect(dead.style?.decoration, TextDecoration.lineThrough, reason: 'a rule inside an excluded folder cannot re-include');
+    await _waitFor(
+      t,
+      () => t.widget<Text>(find.text('!out/keep.txt')).style?.decoration == TextDecoration.lineThrough,
+      why: 'a rule inside an excluded folder cannot re-include',
+    );
     expect(t.widget<Text>(find.text('*.tmp')).style?.decoration, isNot(TextDecoration.lineThrough));
     await _shot(t, '12-ignore-pane', 'TASK-193 3.8: the .gitignore pane, its dead lines struck through (Phase 1 group 4)');
 
     // The other file: a nested .gitignore with a negation nothing above re-includes.
     await t.tap(find.descendant(of: find.byType(IgnorePane), matching: find.text('docs')).first);
     await _waitFor(t, () => find.text('!generated/keep.md').evaluate().isNotEmpty, why: 'the nested file is shown');
-    expect(t.widget<Text>(find.text('!generated/keep.md')).style?.decoration, TextDecoration.lineThrough,
-        reason: 'the folder above it is excluded, so this can never re-include anything');
+    await _waitFor(
+      t,
+      () => t.widget<Text>(find.text('!generated/keep.md')).style?.decoration == TextDecoration.lineThrough,
+      why: 'the folder above it is excluded, so this can never re-include anything',
+    );
     await _shot(t, '13-ignore-pane-nested', 'TASK-193: a nested .gitignore and its dead negation (Phase 1 group 4)');
   });
 
@@ -314,29 +322,32 @@ docs/generated/
   await w('openspec/changes/1-checkout/proposal.md', '# 1. checkout\n\nStatus: In Progress (backlog TASK-2)\n\n## Why\n\nPeople want to pay.\n');
   await w('openspec/changes/1-checkout/tasks.md', '# Tasks\n\n## 1. Build\n\n- [x] 1.1 the button\n- [ ] 1.2 the dialog\n');
   await _git(d, ['add', '.']);
-  await _commit(d, '2026-11-24T09:00:00', ['commit', '-q', '-m', 'the shop: a cart, its tax, and the plan']);
+  // Relative to now: History starts at "7 days" and widens only when that window is empty. Fixed
+  // calendar dates (e.g. 2026-11-24) age out of the window and the shot then fails forever.
+  final t0 = DateTime.now().toLocal().subtract(const Duration(days: 1, hours: 8));
+  await _commit(d, t0, ['commit', '-q', '-m', 'the shop: a cart, its tax, and the plan']);
 
   // A branch merged back into main, so the graph draws a merge row.
   await _git(d, ['checkout', '-q', '-b', 'PR-typing']);
   await w('docs/notes.md', 'Type it in, not out.\n');
   await _git(d, ['add', '.']);
-  await _commit(d, '2026-11-24T10:00:00', ['commit', '-q', '-m', 'docs: a note on typing']);
+  await _commit(d, t0.add(const Duration(hours: 1)), ['commit', '-q', '-m', 'docs: a note on typing']);
   await _git(d, ['checkout', '-q', 'main']);
   await w('src/tax.dart', 'num tax(num net) => (net * 0.25 * 100).roundToDouble() / 100;\n');
-  await _commit(d, '2026-11-24T11:00:00', ['commit', '-q', '-am', 'tax: two decimals']);
+  await _commit(d, t0.add(const Duration(hours: 2)), ['commit', '-q', '-am', 'tax: two decimals']);
   await w('src/cart.dart', '$cart\nclass Line {\n  final num price;\n  Line(this.price);\n}\n');
-  await _commit(d, '2026-11-24T12:00:00', ['commit', '-q', '-am', 'cart also has a total']);
-  await _commit(d, '2026-11-24T13:00:00', ['merge', '-q', '--no-ff', '-m', "Merge branch 'PR-typing'", 'PR-typing']);
+  await _commit(d, t0.add(const Duration(hours: 3)), ['commit', '-q', '-am', 'cart also has a total']);
+  await _commit(d, t0.add(const Duration(hours: 4)), ['merge', '-q', '--no-ff', '-m', "Merge branch 'PR-typing'", 'PR-typing']);
 
   // Two open PR branches, the second stacked on the first: History draws both lines, and the Pull
   // request view opens on the newest one (the head picker starts at the most recent branch).
   await _git(d, ['checkout', '-q', '-b', 'PR-invoices']);
   await w('src/invoices.dart', "String invoice(int n) => 'INV-\$n';\n");
   await _git(d, ['add', '.']);
-  await _commit(d, '2026-11-25T09:00:00', ['commit', '-q', '-m', 'invoices: number them']);
+  await _commit(d, t0.add(const Duration(hours: 5)), ['commit', '-q', '-m', 'invoices: number them']);
   await _git(d, ['checkout', '-q', '-b', 'PR-totals']);
   await w('src/total.dart', 'num grand(num net) => net + tax(net);\n\nnum withInvoices(num net) => grand(net) * 2;\n');
-  await _commit(d, '2026-11-25T10:00:00', ['commit', '-q', '-am', 'totals: count the invoices too']);
+  await _commit(d, t0.add(const Duration(hours: 6)), ['commit', '-q', '-am', 'totals: count the invoices too']);
 
   // The uncommitted work: one staged, one changed, one untracked, on main.
   await _git(d, ['checkout', '-q', 'main']);
@@ -352,10 +363,16 @@ Future<void> _git(Directory dir, List<String> args, {Map<String, String>? env}) 
   if (r.exitCode != 0) throw StateError('git ${args.join(' ')}: ${r.stderr}');
 }
 
-/// A commit dated [at] (an ISO local time): the graph's order and the head picker's "most recent
-/// branch" are fixed, not whatever the clock said while the test ran.
-Future<void> _commit(Directory dir, String at, List<String> args) =>
-    _git(dir, args, env: {'GIT_AUTHOR_DATE': '$at +0100', 'GIT_COMMITTER_DATE': '$at +0100'});
+/// A commit at [at]: order among workshop commits is fixed by the caller's offsets from a shared
+/// base; the base itself is relative to now so History's "7 days" window stays non-empty.
+Future<void> _commit(Directory dir, DateTime at, List<String> args) {
+  final local = at.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  final stamp =
+      '${local.year}-${two(local.month)}-${two(local.day)}T${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+  // Fixed +0100 keeps git happy without depending on the machine's zone string.
+  return _git(dir, args, env: {'GIT_AUTHOR_DATE': '$stamp +0100', 'GIT_COMMITTER_DATE': '$stamp +0100'});
+}
 
 /// Open the workshop, connect the local backend to it and pump the window. The teardowns run the
 /// other way round: the session lets go of the folder before the folder is deleted.

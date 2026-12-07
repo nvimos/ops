@@ -3,6 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// Keep the selected list row in view after a cursor move. Pane motion rules (Up/Down past ends,
+/// Left/Right to the diff, Tab order) live with [navKey] in nav_keys.dart.
+
 /// Scroll [controller] the least that brings the row at [top] .. [top] + [height] into view.
 /// Rows are estimated by the caller (lists build lazily), so a row can end up a little off.
 void revealRange(ScrollController controller, double top, double height) {

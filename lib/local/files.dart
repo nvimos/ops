@@ -6,6 +6,7 @@ import 'package:nvimos_poc/backend/models.dart';
 import 'git_repo.dart' show GitException;
 import 'move_lock.dart';
 import 'paths.dart';
+import 'rename_path.dart';
 import 'system.dart';
 
 /// Where a repo's planning lives (tracking.lua), and the files there (files.lua).
@@ -184,5 +185,91 @@ class LocalFiles {
     final lines = text.split('\n');
     if (lines.last.isEmpty) lines.removeLast();
     return [for (final line in lines) line.endsWith('\r') ? line.substring(0, line.length - 1) : line];
+  }
+
+  Future<String> _trackingPath(String path) async => pathIn((await tracking()).root, path);
+
+  Future<void> setLines(String path, List<LineEdit> edits) async {
+    final full = await _trackingPath(path);
+    await lock.access(() => _setLines(File(full), path, edits));
+  }
+
+  Future<void> _setLines(File file, String path, List<LineEdit> edits) async {
+    if (!await file.exists()) throw GitException('nvimos: no such file $path');
+    final text = await file.readAsString();
+    final hadFinalNewline = text.endsWith('\n');
+    final lines = const LineSplitter().convert(text);
+    final sorted = [...edits]..sort((a, b) => b.first.compareTo(a.first));
+    for (final edit in sorted) {
+      if (edit.expect != null) {
+        final now = lines.sublist(edit.first.clamp(0, lines.length), edit.last.clamp(0, lines.length));
+        if (!_sameLines(now, edit.expect!)) {
+          throw GitException('nvimos: $path changed since it was read; refresh and try again');
+        }
+      }
+      if (edit.first < 0 || edit.last > lines.length || edit.first > edit.last) {
+        throw GitException('nvimos: bad edit range for $path');
+      }
+      lines.replaceRange(edit.first, edit.last, edit.lines);
+    }
+    final out = lines.join('\n') + (hadFinalNewline ? '\n' : '');
+    await file.writeAsString(out);
+  }
+
+  Future<void> create(String path, List<String> lines) async {
+    final file = File(await _trackingPath(path));
+    await lock.access(() async {
+      if (await file.exists()) throw GitException('nvimos: $path already exists');
+      await file.parent.create(recursive: true);
+      await file.writeAsString('${lines.join('\n')}\n');
+    });
+  }
+
+  Future<void> move(String from, String to) async {
+    final src = await _trackingPath(from);
+    final dst = await _trackingPath(to);
+    // Alone: our own reads of the folder would make Windows refuse the rename.
+    await lock.move(() => renamePath(src, dst, from: from, to: to));
+  }
+
+  Future<bool> pathExists(String path) async {
+    final full = await _trackingPath(path);
+    return lock.access(() async => await FileSystemEntity.type(full) != FileSystemEntityType.notFound);
+  }
+
+  Future<List<int>?> readBytes(String path) async {
+    final full = await _trackingPath(path);
+    return lock.access(() async {
+      final type = await FileSystemEntity.type(full);
+      if (type == FileSystemEntityType.notFound) return null;
+      if (type != FileSystemEntityType.file) throw GitException('nvimos: cannot read $path');
+      return File(full).readAsBytes();
+    });
+  }
+
+  Future<void> writeBytes(String path, List<int> bytes) async {
+    final file = File(await _trackingPath(path));
+    await lock.access(() async {
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(bytes, flush: true);
+    });
+  }
+
+  Future<void> deleteFile(String path) async {
+    final full = await _trackingPath(path);
+    await lock.access(() async {
+      final type = await FileSystemEntity.type(full);
+      if (type == FileSystemEntityType.notFound) return;
+      if (type == FileSystemEntityType.directory) throw GitException('nvimos: $path is a folder');
+      await File(full).delete();
+    });
+  }
+
+  static bool _sameLines(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }

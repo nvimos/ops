@@ -43,6 +43,7 @@ class PrView extends StatefulWidget {
     this.onStopReview,
     this.onOpenTask,
     this.onOpenChange,
+    this.paneFocus,
   });
 
   /// Shared state (the Tasks mode opens a review for a branch); created here when null.
@@ -56,6 +57,9 @@ class PrView extends StatefulWidget {
 
   /// Opens the proposal in a folder (`openspec/changes/<id>`).
   final void Function(String dir)? onOpenChange;
+
+  /// Shell focus for the list panes; Escape from a closed head/base picker lands here.
+  final FocusNode? paneFocus;
 
   @override
   State<PrView> createState() => _PrViewState();
@@ -192,7 +196,11 @@ class _PrViewState extends State<PrView> {
 
   Widget _columns(Task? t) => Row(
     children: [
-      ResizablePane(autoWidth: _autoWidth(), minWidth: _minSidebar, child: _Sidebar(pr: _pr, links: _links)),
+      ResizablePane(
+        autoWidth: _autoWidth(),
+        minWidth: _minSidebar,
+        child: _Sidebar(pr: _pr, links: _links, paneFocus: widget.paneFocus),
+      ),
       // The diff pane listens to a step on its own; the rest of the view stays.
       Expanded(
         child: ListenableBuilder(
@@ -282,16 +290,17 @@ class _ReviewBanner extends StatelessWidget {
 
 /// The left pane: pickers on top, then the files and commits lists.
 class _Sidebar extends StatelessWidget {
-  const _Sidebar({required this.pr, required this.links});
+  const _Sidebar({required this.pr, required this.links, this.paneFocus});
 
   final PrState pr;
   final ReviewLinks links;
+  final FocusNode? paneFocus;
 
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      PrPickers(pr: pr),
+      PrPickers(pr: pr, paneFocus: paneFocus),
       const Divider(height: 1),
       Expanded(child: _Lists(pr: pr, links: links)),
     ],
@@ -366,9 +375,12 @@ Future<void> mergeBranches(BuildContext context, PrState pr) => mergeWithChoices
 );
 
 class PrPickers extends StatelessWidget {
-  const PrPickers({super.key, required this.pr});
+  const PrPickers({super.key, required this.pr, this.paneFocus});
 
   final PrState pr;
+
+  /// Escape from a closed picker lands here (shell list focus), not the unlabeled modal scope.
+  final FocusNode? paneFocus;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -383,6 +395,7 @@ class PrPickers extends StatelessWidget {
           tags: pr.tags.toSet(),
           focus: pr.baseFocus,
           next: pr.headFocus,
+          leave: paneFocus,
           onPick: pr.pickBase,
           onPickAt: (rev, remote) => pr.pickBase(rev, remote: remote),
           valueRemote: pr.baseRemote,
@@ -397,6 +410,8 @@ class PrPickers extends StatelessWidget {
           merged: pr.merged,
           tags: pr.tags.toSet(),
           focus: pr.headFocus,
+          next: paneFocus,
+          leave: paneFocus,
           onPick: pr.pickHead,
           onPickAt: (rev, remote) => pr.pickHead(rev, remote: remote),
           valueRemote: pr.headRemote,

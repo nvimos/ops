@@ -12,12 +12,19 @@ import 'widgets.dart';
 import 'pointer_tooltip.dart';
 
 /// Ask how to ignore the highlighted rows, then write the rules. Only a session without a local
-/// repository (or with nothing highlighted) gets a notice instead of the dialog; a failed write
-/// comes back as the action's usual notice.
+/// repository (or with nothing highlighted) gets a notice instead of the dialog; a failed load or
+/// write comes back as the action's usual notice.
 Future<void> showIgnoreDialog(BuildContext context, AddIgnoreState add) async {
-  final choice = await IgnoreChoice.forSelection(add);
-  if (!context.mounted) return;
-  if (choice == null) return showActionError(context, 'ignore needs a local repository and a highlighted row');
+  late final IgnoreChoice choice;
+  try {
+    final loaded = await IgnoreChoice.forSelection(add);
+    if (!context.mounted) return;
+    if (loaded == null) return showActionError(context, 'ignore needs a local repository and a highlighted row');
+    choice = loaded;
+  } catch (e) {
+    if (context.mounted) showActionError(context, '$e');
+    return;
+  }
   final go = await showDialog<bool>(context: context, builder: (_) => IgnoreDialog(choice: choice));
   if (go != true) return;
   final result = await choice.apply();

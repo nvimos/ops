@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ops_asciidoc/ops_asciidoc.dart' show asciidocBuiltIn;
@@ -16,6 +15,11 @@ import '../state/prefs.dart';
 import '../state/preview.dart';
 import '../state/preview_links.dart';
 import '../timing/ui_timing.dart';
+import 'add_ignore/filter.dart';
+import 'add_ignore/header.dart';
+import 'add_ignore/list.dart';
+import 'add_ignore/row.dart';
+import 'add_ignore/side_switch.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'ignore_dialog.dart';
@@ -25,15 +29,14 @@ import 'link_dialog.dart';
 import 'nav_history.dart';
 import 'nav_keys.dart';
 import 'page_step.dart';
-import 'path_cells.dart';
 import 'preview_pane.dart';
 import 'reveal.dart';
-import 'search_field_scope.dart';
 import 'side_pane.dart';
-import 'theme.dart';
 import 'widgets.dart';
 import 'wheel_mode.dart';
 import 'pointer_tooltip.dart';
+
+export 'add_ignore/row.dart' show SectionHeader, AddIgnoreRowTile, addIgnoreRowHeight, addIgnoreHeaderHeight;
 
 /// The Add and Ignore mode: every changed or untracked path as one whole-file row, in sections
 /// (conflicts, staged, changed, untracked), with a filter, a selection and the row actions add,
@@ -51,10 +54,6 @@ class AddIgnoreView extends StatefulWidget {
   @override
   State<AddIgnoreView> createState() => AddIgnoreViewState();
 }
-
-/// Heights of the list items; every row and header has one, so a row's top follows from its index.
-const double addIgnoreRowHeight = 30;
-const double addIgnoreHeaderHeight = 28;
 
 class AddIgnoreViewState extends State<AddIgnoreView> {
   final focus = FocusNode(debugLabel: 'add and ignore');
@@ -757,7 +756,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   Widget _sidePane() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _SideSwitch(
+      AddIgnoreSideSwitch(
         view: _sideView,
         preview: _sideView == SideView.preview ? _previewState : null,
         ignoreFocus: _ignoreTabFocus,
@@ -776,7 +775,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
               )
             : Focus(
                 focusNode: _previewFocus,
-                child: _StalePreview(
+                child: StalePreview(
                   pending: _previewState.pending,
                   child: PreviewPane(
                     state: _previewState,
@@ -795,7 +794,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     builder: (context, _) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Header(
+        AddIgnoreHeader(
           count: st.rows.length,
           selection: st.selection,
           selected: () => st.selectionCount,
@@ -807,7 +806,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
           onIgnoreView: () => _toggleSide(SideView.ignore),
           onPreviewView: () => _toggleSide(SideView.preview),
         ),
-        _Filter(controller: _filter, focus: _filterFocus, onChanged: st.setFilter),
+        AddIgnoreFilter(controller: _filter, focus: _filterFocus, onChanged: st.setFilter),
         Expanded(child: _body()),
       ],
     ),
@@ -821,7 +820,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     return WheelMode(
       onStep: st.move,
       step: st.session.wheelStep,
-      builder: (context, steps) => _List(
+      builder: (context, steps) => AddIgnoreList(
         rows: st.visible,
         items: st.items,
         sectionCount: st.sectionCount,
@@ -904,505 +903,3 @@ List<PopupMenuEntry<RowMenu>> rowMenuItems({required bool permanent}) => [
     ),
   ),
 ];
-
-// Molecules and atoms -----------------------------------------------------------------------------
-
-class _Header extends StatelessWidget {
-  const _Header({
-    required this.count,
-    required this.selection,
-    required this.selected,
-    required this.lit,
-    required this.view,
-    required this.allFiles,
-    required this.onAllFiles,
-    required this.onReload,
-    required this.onIgnoreView,
-    required this.onPreviewView,
-  });
-
-  final int count;
-
-  /// The highlight's notice and its size: only the count text listens, not the header.
-  final Listenable selection;
-  final int Function() selected;
-
-  /// The list has the keyboard: its title is lit.
-  final bool lit;
-
-  /// The right-hand pane's view while it is open, or null when it is hidden.
-  final SideView? view;
-
-  /// Every tracked file shows too (the Tracked section).
-  final bool allFiles;
-  final VoidCallback onAllFiles, onReload, onIgnoreView, onPreviewView;
-
-  @override
-  Widget build(BuildContext context) => PaneHeader(
-    title: Row(
-      children: [
-        Flexible(
-          child: Text('Add and Ignore', overflow: TextOverflow.ellipsis, style: lit ? T.title : T.title.copyWith(color: C.muted)),
-        ),
-        const SizedBox(width: 8),
-        ListenableBuilder(
-          listenable: selection,
-          builder: (context, _) => Text(selected() > 1 ? '${selected()} of $count selected' : '$count', style: T.tiny),
-        ),
-      ],
-    ),
-    trailing: [
-      IconAction(
-        icon: Icons.folder_copy_outlined,
-        tooltip: allFiles
-            ? 'Show only what git has to say about: changed and untracked files (T)'
-            : 'All files: list every tracked file too, to browse and preview them (T)',
-        onPressed: onAllFiles,
-        color: allFiles ? C.accent : C.muted,
-      ),
-      IconAction(
-        icon: Icons.preview_outlined,
-        tooltip: view == SideView.preview ? 'Hide the pane (v)' : 'Preview the highlighted files (v)',
-        onPressed: onPreviewView,
-        color: view == SideView.preview ? C.accent : C.muted,
-      ),
-      IconAction(
-        icon: Icons.rule,
-        tooltip: view == SideView.ignore ? 'Hide the pane (p)' : 'Show the ignore panes: .gitignore files and lines (p)',
-        onPressed: onIgnoreView,
-        color: view == SideView.ignore ? C.accent : C.muted,
-      ),
-      IconAction(icon: Icons.refresh, tooltip: 'Reload the list (r)', onPressed: onReload),
-    ],
-  );
-}
-
-/// The visible switch above the side pane: the ignore panes or the preview, remembered, and the
-/// close button. The same views as `p` and `v`.
-/// The preview while the next file loads: what it showed stays, dimmed and not clickable, so the
-/// pane is never blank between two files. Only this listens to [pending]; the pane is the same
-/// [child] instance either way.
-class _StalePreview extends StatelessWidget {
-  const _StalePreview({required this.pending, required this.child});
-
-  final ValueListenable<bool> pending;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
-    valueListenable: pending,
-    child: child,
-    builder: (context, stale, child) => IgnorePointer(
-      ignoring: stale,
-      child: Opacity(opacity: stale ? 0.45 : 1, child: child),
-    ),
-  );
-}
-
-class _SideSwitch extends StatelessWidget {
-  const _SideSwitch({
-    required this.view,
-    required this.preview,
-    required this.ignoreFocus,
-    required this.previewFocus,
-    required this.onPick,
-    required this.onRender,
-    required this.onHide,
-  });
-
-  final SideView view;
-
-  /// The preview's state while it is the view shown.
-  final PreviewState? preview;
-
-  /// The two switch buttons' places in the mode's Tab cycle.
-  final FocusNode ignoreFocus, previewFocus;
-  final ValueChanged<SideView> onPick;
-  final ValueChanged<bool> onRender;
-  final VoidCallback onHide;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    height: 34,
-    padding: const EdgeInsets.symmetric(horizontal: 8),
-    decoration: const BoxDecoration(
-      color: C.surface2,
-      border: Border(bottom: BorderSide(color: C.border)),
-    ),
-    child: Row(
-      children: [
-        Expanded(child: _tabs()),
-        IconAction(icon: Icons.close, tooltip: 'Hide the pane (p or v)', onPressed: onHide),
-      ],
-    ),
-  );
-
-  /// The two buttons; a narrow pane cuts their labels short. The Preview button gets more room: its
-  /// label is the longer one.
-  Widget _tabs() => Row(
-    children: [
-      Flexible(
-        flex: 4,
-        child: _SideTab(
-          label: 'Ignore rules',
-          icon: Icons.rule,
-          chosen: view == SideView.ignore,
-          tip: 'The .gitignore files and their lines (p)',
-          focusNode: ignoreFocus,
-          onTap: () => onPick(SideView.ignore),
-        ),
-      ),
-      const SizedBox(width: 6),
-      Flexible(
-        flex: 5,
-        // its own semantics node, as the tab beside it (see _SideTab)
-        child: Semantics(
-          container: true,
-          child: PreviewButton(
-            state: preview,
-            focusNode: previewFocus,
-            onShow: () => onPick(SideView.preview),
-            onRender: onRender,
-          ),
-        ),
-      ),
-    ],
-  );
-}
-
-class _SideTab extends StatelessWidget {
-  const _SideTab({
-    required this.label,
-    required this.icon,
-    required this.chosen,
-    required this.tip,
-    required this.focusNode,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final bool chosen;
-  final String tip;
-  final FocusNode focusNode;
-  final VoidCallback onTap;
-
-  /// Its own semantics node: the two tabs' tooltips would merge into one parent node, which keeps
-  /// only the first tooltip's overlay link, and the other bubble would be an orphan node the Windows
-  /// accessibility bridge rejects (see `test/support/tooltip_semantics.dart`).
-  @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: tip,
-      child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap, focusNode: focusNode),
-    ),
-  );
-}
-
-class _Filter extends StatelessWidget {
-  const _Filter({required this.controller, required this.focus, required this.onChanged});
-
-  final TextEditingController controller;
-  final FocusNode focus;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: SearchFieldScope(
-      controller: controller,
-      child: ClearOnAltX(
-        controller: controller,
-        onCleared: onChanged,
-        child: TextField(
-          controller: controller,
-          focusNode: focus,
-          style: T.body,
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search, size: 15, color: C.muted),
-            prefixIconConstraints: const BoxConstraints(minWidth: 30),
-            suffixIcon: ClearButton(controller: controller, onCleared: onChanged),
-            suffixIconConstraints: ClearButton.constraints,
-            hintText: 'Filter (/)',
-          ),
-          onChanged: onChanged,
-        ),
-      ),
-    ),
-  );
-}
-
-/// The rows with a header above the first row of each section. The list is built when the rows
-/// change; a cursor move reaches each row through [selection], and only a row whose highlight
-/// changed rebuilds ([_RowHighlight]).
-class _List extends StatelessWidget {
-  const _List({
-    required this.rows,
-    required this.items,
-    required this.sectionCount,
-    required this.selection,
-    required this.cursor,
-    required this.controller,
-    required this.isSelected,
-    required this.onTap,
-    required this.onAdd,
-    required this.onUntrack,
-    required this.onIgnore,
-    required this.onMenu,
-    this.scrolls = true,
-  });
-
-  final List<AddIgnoreRow> rows;
-
-  /// A header (section) before the first row of each section, else a row index; built by the state.
-  final List<({AddIgnoreSection? header, int row})> items;
-  final int Function(AddIgnoreSection) sectionCount;
-  final Listenable selection;
-  final int Function() cursor;
-  final ScrollController controller;
-  final bool Function(AddIgnoreRow) isSelected;
-  final ValueChanged<int> onTap, onAdd, onUntrack, onIgnore;
-
-  /// False while the wheel steps through the list: it must not scroll on its own then.
-  final bool scrolls;
-
-  /// A right click on a row, with where it happened.
-  final void Function(int index, Offset at) onMenu;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      controller: controller,
-      physics: scrolls ? null : const NeverScrollableScrollPhysics(),
-      itemCount: items.length,
-      itemExtentBuilder: (at, _) => items[at].header == null ? addIgnoreRowHeight : addIgnoreHeaderHeight,
-      itemBuilder: (context, at) {
-        final item = items[at];
-        if (item.header != null) return SectionHeader(item.header!, sectionCount(item.header!));
-        final i = item.row;
-        final row = rows[i];
-        return _RowHighlight(
-          selection: selection,
-          lit: () => (cursor: cursor() == i, selected: isSelected(row)),
-          builder: (lit) => AddIgnoreRowTile(
-            row: row,
-            cursor: lit.cursor,
-            selected: lit.selected,
-            onTap: () => onTap(i),
-            onAdd: () => onAdd(i),
-            onUntrack: () => onUntrack(i),
-            onIgnore: () => onIgnore(i),
-            onMenu: (at) => onMenu(i, at),
-          ),
-        );
-      },
-    );
-  }
-}
-
-String _sectionTitle(AddIgnoreSection s) => switch (s) {
-  AddIgnoreSection.conflicts => 'Conflicts',
-  AddIgnoreSection.staged => 'Staged',
-  AddIgnoreSection.changed => 'Changed',
-  AddIgnoreSection.untracked => 'Untracked',
-  AddIgnoreSection.tracked => 'Tracked',
-};
-
-/// The section heading above its rows, as in Purrage: `Staged (3)` in the section style, at the bottom
-/// of its strip, close to its rows.
-typedef _Lit = ({bool cursor, bool selected});
-
-/// One row's highlight: it listens to the selection notice and rebuilds its row only when the
-/// cursor or the highlight came to it or left it. A move then rebuilds two rows, not every row on
-/// screen with its buttons and tooltips (TASK-251).
-class _RowHighlight extends StatefulWidget {
-  const _RowHighlight({required this.selection, required this.lit, required this.builder});
-
-  final Listenable selection;
-  final _Lit Function() lit;
-  final Widget Function(_Lit lit) builder;
-
-  @override
-  State<_RowHighlight> createState() => _RowHighlightState();
-}
-
-class _RowHighlightState extends State<_RowHighlight> {
-  late _Lit _lit = widget.lit();
-
-  @override
-  void initState() {
-    super.initState();
-    widget.selection.addListener(_check);
-  }
-
-  @override
-  void didUpdateWidget(_RowHighlight old) {
-    super.didUpdateWidget(old);
-    if (!identical(old.selection, widget.selection)) {
-      old.selection.removeListener(_check);
-      widget.selection.addListener(_check);
-    }
-    _lit = widget.lit();
-  }
-
-  @override
-  void dispose() {
-    widget.selection.removeListener(_check);
-    super.dispose();
-  }
-
-  void _check() {
-    final now = widget.lit();
-    if (now != _lit) setState(() => _lit = now);
-  }
-
-  @override
-  Widget build(BuildContext context) => widget.builder(_lit);
-}
-
-class SectionHeader extends StatelessWidget {
-  const SectionHeader(this.section, this.count, {super.key});
-
-  final AddIgnoreSection section;
-  final int count;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-    child: Align(
-      alignment: Alignment.bottomLeft,
-      child: Text('${_sectionTitle(section)} ($count)', style: T.section, maxLines: 1),
-    ),
-  );
-}
-
-/// What a row's letter says and its colour, as `git status -s` prints that side and colours it with
-/// its defaults: the index side is green (`color.status.added` / `updated`), the worktree side is
-/// red (`changed`), and an untracked or unmerged path is red too. The theme's greens and reds are
-/// muted so the letters sit in the dark sheet instead of glowing like a terminal.
-(String, Color) _kind(AddIgnoreRow row) {
-  final file = row.file;
-  if (row.conflicted) {
-    final code = file.index.trim().isEmpty ? file.worktree.trim() : file.index.trim();
-    return (code.isEmpty ? 'U' : code, C.red);
-  }
-  if (row.untracked) return ('?', C.red);
-  if (row.clean) return ('·', C.muted);
-  final staged = row.section == AddIgnoreSection.staged;
-  final code = (staged ? file.index : file.worktree).trim();
-  if (code.isEmpty) return ('M', staged ? C.green : C.red);
-  return (code, staged ? C.green : C.red);
-}
-
-/// What the row's letter means on its side, for the hover tooltip.
-String _kindTip(AddIgnoreRow row, String letter) {
-  if (row.conflicted) return 'Unmerged: a conflict is waiting to be resolved';
-  if (row.untracked) return 'Untracked: git does not track this path yet';
-  if (row.clean) return 'Tracked: committed and unchanged';
-  final what = switch (letter) {
-    'A' => 'Added',
-    'D' => 'Deleted',
-    'R' => 'Renamed',
-    'C' => 'Copied',
-    'T' => 'Type changed',
-    _ => 'Modified',
-  };
-  return row.section == AddIgnoreSection.staged
-      ? '$what: staged in the index, ready to commit'
-      : '$what: in the working tree, not staged yet';
-}
-
-/// One whole-file row: the kind of change, the folder, the actions in their fixed slot, then the name,
-/// as in Purrage. The columns are top-level children of the row, so every row's folder ends and name
-/// starts at the same place.
-class AddIgnoreRowTile extends StatelessWidget {
-  const AddIgnoreRowTile({
-    super.key,
-    required this.row,
-    required this.cursor,
-    required this.selected,
-    required this.onTap,
-    required this.onAdd,
-    required this.onUntrack,
-    required this.onIgnore,
-    required this.onMenu,
-  });
-
-  final AddIgnoreRow row;
-
-  /// The keyboard cursor is on this row.
-  final bool cursor;
-
-  /// The row is highlighted (part of the selection).
-  final bool selected;
-  final VoidCallback onTap, onAdd, onUntrack, onIgnore;
-
-  /// A right click, with where it happened.
-  final ValueChanged<Offset> onMenu;
-
-  /// The room the row's buttons take (three 21 px icons: add, untrack, ignore), so the name column
-  /// stays put whatever a row shows and whether the mouse is on it.
-  static const double actionsWidth = 63;
-
-  @override
-  Widget build(BuildContext context) {
-    final (letter, color) = _kind(row);
-    return HoverRow(
-      selected: selected || cursor,
-      pointer: false, // a click on a file row is obvious (the file lists keep the plain cursor)
-      onTap: onTap,
-      onContextMenu: onMenu,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      child: SizedBox(
-        height: addIgnoreRowHeight,
-        child: Row(
-          children: [
-            Tooltip(positionDelegate: pointerTooltipPosition, 
-              message: _kindTip(row, letter),
-              child: SizedBox(width: 18, child: Text(letter, style: T.small.copyWith(color: color, fontWeight: FontWeight.w600))),
-            ),
-            const SizedBox(width: 8),
-            Expanded(flex: 2, child: PathFolder(row.folder)),
-            const SizedBox(width: 8),
-            SizedBox(width: actionsWidth, child: _Actions(row: row, onAdd: onAdd, onUntrack: onUntrack, onIgnore: onIgnore)),
-            const SizedBox(width: 8),
-            Expanded(flex: 3, child: PathName(row.name, color: row.isDirectory ? C.folder : null)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// The row's buttons, always there: add or untrack, then the eye that ignores the row (and stops
-/// tracking it when it is tracked, so the file goes away). Delete is in the right-click menu, as in
-/// Purrage.
-class _Actions extends StatelessWidget {
-  const _Actions({required this.row, required this.onAdd, required this.onUntrack, required this.onIgnore});
-
-  final AddIgnoreRow row;
-  final VoidCallback onAdd, onUntrack, onIgnore;
-
-  @override
-  Widget build(BuildContext context) {
-    final staged = row.section == AddIgnoreSection.staged;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (!staged && !row.conflicted && !row.clean) IconAction(icon: Icons.add, tooltip: 'Add: stage the whole file (t)', onPressed: onAdd),
-        if (row.section != AddIgnoreSection.untracked && !row.conflicted)
-          IconAction(icon: Icons.remove, tooltip: 'Untrack: take it out of the index (u)', onPressed: onUntrack),
-        if (!row.conflicted)
-          IconAction(
-            icon: Icons.visibility_off_outlined,
-            tooltip: row.untracked
-                ? 'Ignore: add the literal path to the project .gitignore (I; i or right-click to choose)'
-                : 'Ignore and untrack: add the literal path to the project .gitignore and stop tracking it, '
-                      'so it leaves the list (I; i or right-click to choose)',
-            onPressed: onIgnore,
-          ),
-      ],
-    );
-  }
-}
