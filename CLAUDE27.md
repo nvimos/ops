@@ -65,8 +65,9 @@ Named Make targets so an agent (or a person) re-runs the same proof:
 | Rule | Target | What good looks like |
 |------|--------|----------------------|
 | Done means proven | `make verify-maintain` | `analyze` clean (aside from known infos) + maintainability pack green |
-| Narrow packs | `make test-focus`, `make test-parity`, `make key-drift`, `make test-maintain` | the named files pass at concurrency=1 |
+| Narrow packs | `make test-focus`, `make test-parity`, `make key-drift`, `make test-maintain` | the named files pass at concurrency=1 (`test-maintain` temporary until after release26) |
 | Use it like a user | `make shots` | keys/clicks through the Shell; assertions hold; PNGs in `out/visual/` |
+| Real Win32 focus | `make test-interactive` | built `ops.exe`; cases in `tool/interactive/cases/`; not in `make test` / CI yet |
 | Print-true window | `make shots-live` | after `make dev`; evidence only, no assertions |
 | Snappy | `make snappy` / `make snappy-app` | responsiveness gates |
 
