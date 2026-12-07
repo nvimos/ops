@@ -364,5 +364,5 @@ void main() {
     addTearDown(browser.dispose);
     await browser.scan();
     expect(fake.listed, ['D:/', 'D:/src']);
-  });
+  }, testOn: 'windows'); // a drive root keeps its slash only under the host's Windows path rules
 }
