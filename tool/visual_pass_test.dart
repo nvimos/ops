@@ -3,7 +3,7 @@
 /// Phase 1 of `working WIP continue.md` is the manual test pass. This file does as much of it as a
 /// test can: it opens the real window (`Shell`) over a throwaway local repository (the local
 /// backend, no Neovim, no sockets), presses the real keys and clicks, checks what the screen says,
-/// and saves a screenshot of every step to `out/visual/`. Run it with `make shots`.
+/// and saves a screenshot of every step to `out/visual/`. Run it with `make test-widgets`.
 ///
 /// It is not a golden test: nothing is compared against a stored image, so it never goes red for a
 /// font or a pixel. The checks are the widget assertions; the PNGs are the evidence a person would
@@ -507,7 +507,7 @@ void _writeIndex() {
   final out = StringBuffer()
     ..writeln('# The visual pass: shots')
     ..writeln()
-    ..writeln('Written by `make shots` (`tool/visual_pass_test.dart`) on ${DateTime.now().toIso8601String().split('T').first}.')
+    ..writeln('Written by `make test-widgets` (`tool/visual_pass_test.dart`) on ${DateTime.now().toIso8601String().split('T').first}.')
     ..writeln('Every step below is a check the test also asserted; the PNG is what a person would have looked at.')
     ..writeln();
   for (final step in _index.keys.toList()..sort()) {

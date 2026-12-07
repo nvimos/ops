@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -102,7 +102,7 @@ analyze: ## static analysis
 # --- ops-maintainability / claude27.md ------------------------------------------
 # Proof is these targets, not computer-use or a one-off live click. "Done" for the
 # maintain splits means `make verify-maintain` green; "used like a user" means
-# `make shots` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
+# `make test-widgets` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
 
 # Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
 key-drift: ## Help keyTable vs PLAN Keys
@@ -144,12 +144,12 @@ maintain_tests := \
 	test/archive_fallback_test.dart \
 	test/status_store_test.dart
 
-# Temporary until after release26: then drop this pack; keep narrower targets + test-interactive + shots.
+# Temporary until after release26: then drop this pack; keep narrower targets + test-interactive + test-widgets.
 test-maintain: ## maintainability pack (focus, UI extracts, backends; remove after release26)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 $(maintain_tests)
 
 # Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
-# test-maintain. For the user-like walk with evidence, run `make shots` after this (or alone).
+# test-maintain. For the user-like walk with evidence, run `make test-widgets` after this (or alone).
 verify-maintain: analyze test-maintain ## analyze + maintainability pack (claude27 proof)
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
@@ -159,18 +159,16 @@ case ?=
 test-interactive: ## real-window cases (gi, Escape+Alt+]; make dev first)
 	pwsh -NoProfile -File tool/interactive/run.ps1 $(if $(exe),-Exe '$(exe)',) $(if $(case),-Case '$(case)',)
 
-# The visual pass (Phase 1 of `working WIP continue.md`, the manual one): the real window over a
-# throwaway local repo, the real keys and clicks, a check after each step and a PNG of it in
-# out/visual with shots.md, which says what each one stands for. Not part of `make test`: it writes
-# files and waits in real time for the backend (its own timeout, not dart_test.yaml's 11s).
-shots: ## the visual pass: PNGs of Phase 1's screens
+# Widget-test visual pass (Phase 1 of `working WIP continue.md`): real Shell over a throwaway
+# local repo, real keys and clicks, a check after each step and a PNG in out/visual with shots.md.
+# Not part of `make test`: writes files and waits in real time for the backend (own timeout).
+test-widgets: ## visual pass as widget tests (keys/clicks + PNGs in out/visual)
 	$(flutter) test tool/visual_pass_test.dart --timeout 180s
 
-# The same pass, print-true: starts the Debug build (make dev first) in its own window, captures it
-# with PrintWindow (real fonts, title bar, the exe's icon) and, modes="1,2,4" given, walks those
-# modes with Alt+<n> and Enter. It takes the keyboard for a few seconds, so it is not a test.
+# Print-true twin: Debug build (make dev first), PrintWindow capture, optional Alt+<n> walk.
+# Takes the keyboard briefly; evidence only, no assertions.
 modes ?=
-shots-live: ## the built app's window as PNGs (modes= to walk some)
+shots-live: ## built-app window PNGs (modes= to walk some)
 	pwsh -NoProfile -File tool/shots_live.ps1 $(if $(modes),-Modes '$(modes)',)
 
 # The release workflow's PDF check: PDF on (PDFium builds, slow), the sample's pages drawn in the

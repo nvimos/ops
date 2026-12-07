@@ -12,4 +12,4 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of
-narrower packs + this suite + `make shots`.
+narrower packs + this suite + `make test-widgets`.

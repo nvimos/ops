@@ -2267,7 +2267,7 @@ _not strictly normative_
 
 _not strictly normative_
 
-- the manual pass (Phase 1 of `working WIP continue.md`) has a machine half: `make shots`
+- the manual pass (Phase 1 of `working WIP continue.md`) has a machine half: `make test-widgets`
   (`tool/visual_pass_test.dart`) opens the real window over a throwaway repository through the local
   backend, presses the real keys, clicks with the real mouse, checks what the screen says and saves
   a PNG of every step in `out/visual`, with `shots.md` naming the Phase 1 item each one stands for
@@ -2283,6 +2283,8 @@ _not strictly normative_
   dev` first), captures the real window with `PrintWindow` - frame, title bar, icon, real fonts -
   and optionally walks a few modes with `modes=1,5` (Alt+<n> then Enter). No assertions, and it
   takes the keyboard for that walk, so it answers "how does it look", not "is it right"
+- real Win32 focus (live `gi`, Escape then Alt+[/]): `make test-interactive` (`tool/interactive/`),
+  not part of `make test`; needs `make dev` and AutoHotkey v2
 - responsiveness is checked on real loads, not on toy repositories (`make snappy`, `make
   snappy-app`; build details in CLAUDE.md)
   - the Tasks mode on a snapshot of the planning repository

@@ -91,9 +91,9 @@ second grader, one-way doors, corrections become checks): read it before buildin
   repo, branch links). A test that shows `TasksView` or touches `Prefs` sets `Prefs.baseOverride` to
   a `keepForCleanup` temp folder; an ad hoc run on a real repo sets `$env:APPDATA` to a temp folder
   (deleted after), so the user's file is never written.
-- `make shots` (`tool/visual_pass_test.dart`) is the visual pass over Phase 1's manual checks: the
-  real `Shell` over a throwaway repo through the local backend, the real keys and clicks, and a PNG
-  per step in `out/visual` (gitignored) with `shots.md`, which says what each one stands for. It
+- `make test-widgets` (`tool/visual_pass_test.dart`) is the visual pass over Phase 1's manual checks:
+  the real `Shell` over a throwaway repo through the local backend, the real keys and clicks, and a
+  PNG per step in `out/visual` (gitignored) with `shots.md`, which says what each one stands for. It
   lives outside `test/` on purpose, so `make test` never writes files; run it with
   `--timeout 180s`. Two clocks: a step waits in `t.runAsync` for the backend **and** pumps the same
   duration, or a load that debounces (the History detail) never fires. Alt+N leaves the keyboard on
@@ -102,6 +102,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
   first), captured with `PrintWindow` so the title bar, icon and real fonts are in the shot;
   `modes=1,5` walks Alt+<n> then Enter, which takes the keyboard and often fails from a background
   shell (it warns when two shots are identical). No assertions - evidence only.
+  Real-window focus cases (live `gi`, Escape then Alt+[/]): `make test-interactive`
+  (`tool/interactive/`), not part of `make test`.
 - Measuring a Tasks interaction in a widget test
   - a tap on a sidebar entry leaves the keys in the sidebar: `j` then moves the sidebar, not the
     list. Press Right first; check `browser.view` / `selected` before trusting a number (a "26 ms

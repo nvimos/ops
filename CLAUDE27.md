@@ -25,8 +25,8 @@ a talk by Lauren Tan and others), <https://www.youtube.com/watch?v=M7DZS0WnrGA>.
   - open the app, use the keys and clicks, look at the result
   - save the steps that worked, so the next check runs the same way
   - evidence comes back with the work: screenshots, a recording, real output
-  - here: `make shots`, `make shots-live`, `make snappy-app` — deterministic, scripted;
-    not one-off computer-use or a manual live click that nobody can re-run
+  - here: `make test-widgets`, `make test-interactive`, `make shots-live`, `make snappy-app` —
+    deterministic, scripted; not one-off computer-use or a manual live click that nobody can re-run
 - The builder does not grade: someone else judges the work
   - agents grade their own work too kindly
   - review in a fresh context that never saw the reasoning behind the change; a second model
@@ -66,8 +66,8 @@ Named Make targets so an agent (or a person) re-runs the same proof:
 |------|--------|----------------------|
 | Done means proven | `make verify-maintain` | `analyze` clean (aside from known infos) + maintainability pack green |
 | Narrow packs | `make test-focus`, `make test-parity`, `make key-drift`, `make test-maintain` | the named files pass at concurrency=1 (`test-maintain` temporary until after release26) |
-| Use it like a user | `make shots` | keys/clicks through the Shell; assertions hold; PNGs in `out/visual/` |
-| Real Win32 focus | `make test-interactive` | built `ops.exe`; cases in `tool/interactive/cases/`; not in `make test` / CI yet |
+| Use it like a user | `make test-widgets` | keys/clicks through the Shell; assertions hold; PNGs in `out/visual/` |
+| Real Win32 focus | `make test-interactive` | built `ops.exe` + AHK; cases in `tool/interactive/cases/`; not in `make test` / CI yet |
 | Print-true window | `make shots-live` | after `make dev`; evidence only, no assertions |
 | Snappy | `make snappy` / `make snappy-app` | responsiveness gates |
 

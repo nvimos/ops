@@ -1,13 +1,13 @@
 # The visual pass, print-true: the built app in a real window, one PNG per mode.
 #
-# `make shots` (tool/visual_pass_test.dart) is the cheap pass: no build, no window, a widget test
-# that draws the app's own widgets with flutter test's fonts. This is its counterpart for the few
-# things only the real window has: the real fonts, the title bar, the window chrome, the exe's own
-# icon. It starts the Debug build, walks the modes with Alt+<n> and Enter (as a person does), and
-# saves the window - PrintWindow, so an overlapped window still captures whole - to out/visual.
+# `make test-widgets` (tool/visual_pass_test.dart) is the cheap pass: no build, no window, a widget
+# test that draws the app's own widgets with flutter test's fonts. This is its counterpart for the
+# few things only the real window has: the real fonts, the title bar, the window chrome, the exe's
+# own icon. It starts the Debug build, walks the modes with Alt+<n> and Enter (as a person does),
+# and saves the window - PrintWindow, so an overlapped window still captures whole - to out/visual.
 #
 # It needs `make dev` first, and it takes the keyboard for about ten seconds, so it is not part of
-# `make test` or `make shots`.
+# `make test` or `make test-widgets`.
 
 param(
   # The exe to run. Default: this checkout's Debug build.
