@@ -154,10 +154,12 @@ verify-maintain: analyze test-maintain ## analyze + maintainability pack (claude
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
 # (or exe=). Takes the keyboard briefly. case=dirs-gi to run one file.
+# Per-case timeout default 20s (dirs-gi ~10s, escape-alt-bracket ~3s after startup).
 exe ?=
 case ?=
+interactive_timeout ?= 20
 test-interactive: ## real-window cases (gi, Escape+Alt+]; make dev first)
-	pwsh -NoProfile -File tool/interactive/run.ps1 $(if $(exe),-Exe '$(exe)',) $(if $(case),-Case '$(case)',)
+	pwsh -NoProfile -File tool/interactive/run.ps1 $(if $(exe),-Exe '$(exe)',) $(if $(case),-Case '$(case)',) -CaseTimeoutSeconds $(interactive_timeout)
 
 # Widget-test visual pass (Phase 1 of `working WIP continue.md`): real Shell over a throwaway
 # local repo, real keys and clicks, a check after each step and a PNG in out/visual with shots.md.

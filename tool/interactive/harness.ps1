@@ -156,6 +156,7 @@ function Get-AutoHotkey {
 
 # Tokens: alt+6 enter down gi shift+c escape alt+] …
 function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
+  Assert-CaseTimeLeft
   $ahk = Get-AutoHotkey
   $script = Join-Path $PSScriptRoot 'ahk\keys.ahk'
   # Call operator keeps args as separate argv (Start-Process ArgumentList quoting is messy).
@@ -164,37 +165,62 @@ function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
     throw "ahk keys failed (exit $LASTEXITCODE): $($tokens -join ' ') $output"
   }
   Wait-Idle 200
+  Assert-CaseTimeLeft
 }
 
-function Write-CaseResult([string]$name, [bool]$ok, [string]$detail = '') {
+function Write-CaseResult([string]$name, [bool]$ok, [int]$ms = -1, [string]$detail = '') {
   $mark = if ($ok) { 'pass' } else { 'FAIL' }
+  $time = if ($ms -ge 0) { '{0,5}ms' -f $ms } else { '     ' }
   if ($detail) {
-    Write-Host ("{0,-6} {1} — {2}" -f $mark, $name, $detail)
+    Write-Host ("{0,-6} {1} {2} — {3}" -f $mark, $time, $name, $detail)
   } else {
-    Write-Host ("{0,-6} {1}" -f $mark, $name)
+    Write-Host ("{0,-6} {1} {2}" -f $mark, $time, $name)
   }
 }
 
 # Status file written by lib/ui/interactive_probe.dart when OPS_INTERACTIVE=1.
-$script:InteractiveStatusPath = $env:OPS_INTERACTIVE_STATUS
-if (-not $script:InteractiveStatusPath) {
-  $script:InteractiveStatusPath = Join-Path $env:TEMP 'nvimos-interactive-status.json'
+$global:InteractiveStatusPath = $env:OPS_INTERACTIVE_STATUS
+if (-not $global:InteractiveStatusPath) {
+  $global:InteractiveStatusPath = Join-Path $env:TEMP 'nvimos-interactive-status.json'
 }
 
 function Read-InteractiveStatus {
-  if (-not (Test-Path -LiteralPath $script:InteractiveStatusPath)) {
+  if (-not (Test-Path -LiteralPath $global:InteractiveStatusPath)) {
     return @{ focus = ''; mode = ''; ms = 0 }
   }
   try {
-    return Get-Content -LiteralPath $script:InteractiveStatusPath -Raw | ConvertFrom-Json
+    return Get-Content -LiteralPath $global:InteractiveStatusPath -Raw | ConvertFrom-Json
   } catch {
     return @{ focus = ''; mode = ''; ms = 0 }
   }
 }
 
+# Per-case deadline (set by run.ps1). Must be $global: — harness is dot-sourced, so $script:
+# in these functions is harness.ps1's scope, not run.ps1's.
+$global:InteractiveCaseDeadline = $null
+$global:InteractiveCaseTimeoutSeconds = 20
+
+function Assert-CaseTimeLeft {
+  if ($null -eq $global:InteractiveCaseDeadline) { return }
+  if ((Get-Date) -gt $global:InteractiveCaseDeadline) {
+    throw "case timed out after $($global:InteractiveCaseTimeoutSeconds)s"
+  }
+}
+
+function Get-CaseWaitMs([int]$wantMs) {
+  Assert-CaseTimeLeft
+  if ($null -eq $global:InteractiveCaseDeadline) { return $wantMs }
+  $left = [int]($global:InteractiveCaseDeadline - (Get-Date)).TotalMilliseconds
+  if ($left -le 0) { throw "case timed out after $($global:InteractiveCaseTimeoutSeconds)s" }
+  if ($left -lt $wantMs) { return $left }
+  return $wantMs
+}
+
 function Wait-InteractiveMode([string]$mode, [int]$waitMs = 8000) {
-  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $budget = Get-CaseWaitMs $waitMs
+  $deadline = (Get-Date).AddMilliseconds($budget)
   while ((Get-Date) -lt $deadline) {
+    Assert-CaseTimeLeft
     $s = Read-InteractiveStatus
     if ($s.mode -eq $mode) { return }
     Start-Sleep -Milliseconds 100
@@ -204,8 +230,10 @@ function Wait-InteractiveMode([string]$mode, [int]$waitMs = 8000) {
 }
 
 function Wait-InteractiveFocus([string]$focus, [int]$waitMs = 5000) {
-  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $budget = Get-CaseWaitMs $waitMs
+  $deadline = (Get-Date).AddMilliseconds($budget)
   while ((Get-Date) -lt $deadline) {
+    Assert-CaseTimeLeft
     $s = Read-InteractiveStatus
     if ($s.focus -eq $focus) { return }
     Start-Sleep -Milliseconds 80

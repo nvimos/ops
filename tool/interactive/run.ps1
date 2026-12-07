@@ -4,11 +4,15 @@
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
 #   pwsh -File tool/interactive/run.ps1 -Exe path\to\ops.exe -Case dirs-gi
+#   pwsh -File tool/interactive/run.ps1 -CaseTimeoutSeconds 20
 
 param(
   [string]$Exe = '',
   [string]$Case = '',
-  [int]$TimeoutSeconds = 45
+  # Per-case budget after the window is up (measured: dirs-gi ~10s, escape-alt-bracket ~3s).
+  [int]$CaseTimeoutSeconds = 20,
+  # Wait for ops.exe to show a window (startup only).
+  [int]$StartupTimeoutSeconds = 45
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +26,7 @@ if (-not (Test-Path -LiteralPath $Exe)) {
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
 . (Join-Path $PSScriptRoot 'harness.ps1')
+$global:InteractiveCaseTimeoutSeconds = $CaseTimeoutSeconds
 
 $casesDir = Join-Path $PSScriptRoot 'cases'
 $caseFiles = @(Get-ChildItem -LiteralPath $casesDir -Filter '*.ps1' | Sort-Object Name)
@@ -57,40 +62,45 @@ $env:APPDATA = $appData
 $statusPath = Join-Path $work 'status.json'
 $env:OPS_INTERACTIVE = '1'
 $env:OPS_INTERACTIVE_STATUS = $statusPath
-$script:InteractiveStatusPath = $statusPath
+$global:InteractiveStatusPath = $statusPath
 Remove-Item -LiteralPath $statusPath -ErrorAction SilentlyContinue
 
 $failed = 0
 $app = $null
 try {
-  # Child inherits APPDATA / OPS_INTERACTIVE* from this process.
   $app = Start-Process -FilePath $Exe -ArgumentList @($repo) -WorkingDirectory (Split-Path -Parent $Exe) -PassThru
-  $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-  while ((Get-Date) -lt $deadline) {
+  $startupDeadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
+  while ((Get-Date) -lt $startupDeadline) {
     Start-Sleep -Milliseconds 250
     $app.Refresh()
     if ($app.HasExited) { throw "ops.exe exited (code $($app.ExitCode)) before a window" }
     if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
   }
-  if ($app.MainWindowHandle -eq [IntPtr]::Zero) { throw "no window after $TimeoutSeconds s" }
+  if ($app.MainWindowHandle -eq [IntPtr]::Zero) {
+    throw "no window after ${StartupTimeoutSeconds}s"
+  }
 
   $hwnd = Activate-App $app
-  Wait-Idle 1500
+  Wait-Idle 800
 
   foreach ($file in $caseFiles) {
     $name = $file.BaseName
+    $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     try {
       Activate-App $app | Out-Null
       $hwnd = $app.MainWindowHandle
       $uiaRoot = Get-UiaRoot $hwnd
-      # Each case file defines Run-Case; redefine per file.
       Remove-Item Function:Run-Case -ErrorAction SilentlyContinue
       . $file.FullName
       Run-Case -App $app -Hwnd $hwnd -Root $uiaRoot
-      Write-CaseResult $name $true
+      Assert-CaseTimeLeft
+      Write-CaseResult $name $true $sw.ElapsedMilliseconds
     } catch {
       $failed++
-      Write-CaseResult $name $false $_.Exception.Message
+      Write-CaseResult $name $false $sw.ElapsedMilliseconds $_.Exception.Message
+    } finally {
+      $global:InteractiveCaseDeadline = $null
     }
   }
 } finally {
