@@ -241,3 +241,26 @@ function Wait-InteractiveFocus([string]$focus, [int]$waitMs = 5000) {
   $s = Read-InteractiveStatus
   throw "focus '$focus' not reached (status mode='$($s.mode)' focus='$($s.focus)')"
 }
+
+# The command file InteractiveProbe polls (set by run.ps1); the status field `done` answers it.
+$global:InteractiveCommandPath = $env:OPS_INTERACTIVE_COMMAND
+$global:InteractiveCommandId = 0
+
+# Soft reset between cases: same process and folder, back to Pull request with the shell's keyboard.
+# Waits for the app to say so; the first call also waits for the project to be open.
+function Invoke-InteractiveReset([int]$waitMs = 15000) {
+  $global:InteractiveCommandId++
+  $id = $global:InteractiveCommandId
+  # Written aside and moved, so the app never reads half a file.
+  $tmp = "$($global:InteractiveCommandPath).tmp"
+  Set-Content -LiteralPath $tmp -Value (@{ op = 'reset'; id = $id } | ConvertTo-Json -Compress)
+  Move-Item -LiteralPath $tmp -Destination $global:InteractiveCommandPath -Force
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    if ($s.done -eq $id -and $s.mode -eq 'pullRequest' -and $s.focus -eq 'shell') { return }
+    Start-Sleep -Milliseconds 100
+  }
+  $s = Read-InteractiveStatus
+  throw "reset $id not done in ${waitMs}ms (done=$($s.done) mode='$($s.mode)' focus='$($s.focus)' error='$($s.error)')"
+}
