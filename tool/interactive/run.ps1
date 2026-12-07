@@ -91,6 +91,8 @@ try {
     $sw = [Diagnostics.Stopwatch]::StartNew()
     try {
       # Every case starts from the same place; the reset has its own wait, outside the case's budget.
+      # A minimized window draws no frames and could never answer: bring it up first.
+      Activate-App $app | Out-Null
       Invoke-InteractiveReset
       $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
       $sw.Restart()
