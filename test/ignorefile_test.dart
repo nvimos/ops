@@ -511,4 +511,19 @@ void main() {
     expect(edit.ok, isTrue, reason: edit.refusal);
     expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'!/src/a.log\r\n'.codeUnits]);
   });
+
+  test('Dirname asks the file on disk whether the parent rule is still there', () async {
+    final (_, add, repo) = await localRepo();
+    final file = File('${repo.path}/.gitignore');
+    await file.writeAsString('/src/a.log\n/src/\n');
+    final pane = await openPane(add);
+    await until(() => pane.lines.length == 2);
+    // someone else takes the parent rule out; the pane has not read the file again
+    await file.writeAsString('/src/a.log\n');
+
+    final edit = await pane.dirnameLine(1);
+
+    expect(edit.ok, isTrue, reason: edit.refusal);
+    expect(await file.readAsString(), '/src/\n');
+  });
 }
