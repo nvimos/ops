@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -84,5 +85,25 @@ void main() {
     expect(s.error, isNull);
     s.dispose();
     await server.close();
+  });
+
+  test('Cancel ends a connect that is still pending', () async {
+    // Stands in for a host that never answers: the socket never comes, and no network is touched.
+    var given = false;
+    await IOOverrides.runZoned(
+      () async {
+        final s = Session()..connectTimeout = const Duration(minutes: 1);
+        final attempt = s.connect();
+        await until(() => s.conn == Conn.connecting);
+        s.cancelConnect();
+        await attempt;
+        expect(s.conn, Conn.disconnected);
+        expect(s.error, isNull);
+        s.dispose();
+      },
+      socketStartConnect: (host, int port, {sourceAddress, int sourcePort = 0}) async =>
+          ConnectionTask.fromSocket(Completer<Socket>().future, () => given = true),
+    );
+    expect(given, isTrue);
   });
 }

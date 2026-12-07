@@ -38,7 +38,7 @@ class NvimBackend implements RepoBackend, EditorSession {
   /// [cancelled] completing closes the socket too, so a request still waiting on it fails at once.
   static Future<NvimBackend> connect(String host, int port,
       {Duration timeout = const Duration(seconds: 8), Future<void>? cancelled}) async {
-    final rpc = await NvimRpc.connect(host, port, timeout: timeout);
+    final rpc = await NvimRpc.connect(host, port, timeout: timeout, cancelled: cancelled);
     cancelled?.then((_) => rpc.close());
     try {
       return await _handshake(rpc).timeout(timeout);
