@@ -351,6 +351,7 @@ mixin _ShellModes on _ShellFields {
         onStopReview: _stopReview,
         onOpenTask: _openTask,
         onOpenChange: _openChange,
+        paneFocus: _focus,
       ),
       ChangesView(key: _changesKey, onRail: _focusRail),
       AddIgnoreView(key: _addKey, state: _add!, onRail: _focusRail),

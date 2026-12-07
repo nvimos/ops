@@ -88,8 +88,15 @@ class DirsViewState extends State<DirsView> {
 
   /// The shell calls this on a switch to Directories: the filter takes the keyboard, so typing
   /// filters at once; Esc, Tab or arrow down go to the list. While the start screen shows, it
-  /// takes the keyboard.
-  void focusFilter() => st.startShown ? _start.currentState?.takeFocus() : _filterFocus.requestFocus();
+  /// takes the keyboard. Clears a pending key sequence so a half-typed `g` cannot steal the next key.
+  void focusFilter() {
+    _keys.clear();
+    if (st.startShown) {
+      _start.currentState?.takeFocus();
+      return;
+    }
+    _filterFocus.requestFocus();
+  }
 
   /// Esc on the list: the start screen takes its place, once it is built.
   void _showStart() {
@@ -245,7 +252,10 @@ class DirsViewState extends State<DirsView> {
       if (nav.dir == NavDir.left) _toRail();
       return KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    // Character first; unshifted logical letter when character is null (live Windows path for `gi`).
+    if (_keys.press(e.character)) return KeyEventResult.handled;
+    if (e.character != null || hw.isShiftPressed) return KeyEventResult.ignored;
+    return _keys.pressLogical(k) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Esc with the keyboard on the view itself (a click beside the start screen's controls).

@@ -273,6 +273,50 @@ void main() {
     expect(picked, ['main']);
   });
 
+  testWidgets('Escape with the list closed restores focus to leave (labelled), not the modal scope', (t) async {
+    final focus = PickerFocusNode(debugLabel: 'branch switcher');
+    final leave = FocusNode(debugLabel: 'changes');
+    addTearDown(focus.dispose);
+    addTearDown(leave.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: Column(
+            children: [
+              SizedBox(
+                width: 300,
+                child: BranchPicker(
+                  value: 'main',
+                  names: const ['main', 'dev', 'feature/x'],
+                  focus: focus,
+                  next: leave,
+                  leave: leave,
+                  onPick: (_) {},
+                  mode: PickMode.act,
+                ),
+              ),
+              Focus(focusNode: leave, child: const SizedBox(height: 8, width: 8)),
+            ],
+          ),
+        ),
+      ),
+    );
+    focus.requestFocus();
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowDown); // open list into the rows
+    await t.pump();
+    expect(find.text('dev'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape); // close the list; field keeps focus
+    await t.pump();
+    expect(find.text('dev'), findsNothing);
+    expect(focus.hasPrimaryFocus, isTrue);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape); // leave the picker
+    await t.pump();
+    expect(leave.hasPrimaryFocus, isTrue);
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'changes');
+  });
+
   testWidgets('the openList notifier focuses the field and opens the list of all branches', (t) async {
     final focus = PickerFocusNode();
     final open = ValueNotifier<int>(0);

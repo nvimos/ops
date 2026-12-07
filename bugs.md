@@ -25,8 +25,15 @@ does not go into the input.
 
 - The widget tests do not reproduce it: after the same key sequence the focus lands on the filter.
   The failing case is probably specific to how the list is focused in the running app.
+- Hardened (TASK-278): `focusFilter` clears a pending KeySequence; `_onKey` falls back to
+  `pressLogical` when `KeyEvent.character` is null (unshifted letters). Live-app root cause still
+  uncertain if character is always set.
 
-**Status:** open
+### Status
+
+Hardened in code and covered by widget tests; live-app confirmation still needed.
+
+**Status:** fixed-unverified
 
 ## The +/- change counts in the file list do not line up
 
@@ -87,5 +94,7 @@ Focus lands on an unlabeled item. Alt+[ and Alt+] do nothing from there.
 
 - Escape in the picker first closes its list. Escape with the list already closed leaves the field.
   The focus then goes to a node with no debug label, which the shell does not handle.
+- Fixed (TASK-278): `restoreModeFocus` + BranchPicker `leave` / `next` — Escape no longer bare-unfocuses
+  into the modal scope; Changes uses the list node, Pull request uses the shell pane focus.
 
-**Status:** open
+**Status:** fixed-unverified (widget tests cover Escape restore and Alt+] after Shift+C Escape)
