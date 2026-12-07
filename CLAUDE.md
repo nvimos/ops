@@ -5,7 +5,7 @@ Backend plugin: relay (`nvimos/relay`), checkout `../nvimos-relay` (git calls in
 `make nvim` puts it on the rtp; the old `../nvimos-poc-backend` is gone).
 The original idea files (`~/ws/nvimos-meta/poc-nvim-backend/flutter*.md`) hold main ideas only;
 the plan wins where they disagree. Keep them vague (no buttons, no keys) when updating them.
-`claude27.md` holds the rules for verifying agent work (done means proven, use it like a user, a
+`CLAUDE27.md` holds the rules for verifying agent work (done means proven, use it like a user, a
 second grader, one-way doors, corrections become checks): read it before building a change.
 
 ## Working with the user
@@ -201,16 +201,16 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - File budget (OpenSpec `ops-maintainability` / TASK-269): these giants must not keep growing.
   New code for those areas goes in a sibling under `lib/ui/<mode>/` or a named helper under
   `lib/state/` / `lib/local/` / `lib/tasks/` — not more lines in the giant. Update the list when a
-  split lands. Approx sizes as of 2026-12-07:
-  - `lib/ui/add_ignore_view.dart` (~1270)
-  - `lib/local/local_backend.dart` (~1085)
-  - `lib/ui/changes_view.dart` (~1031)
-  - `lib/tasks/workspace.dart` (~1022)
-  - `lib/state/changes.dart` (~900)
-  - `lib/ui/shell.dart` (~792)
-  - `lib/ui/settings_view.dart` (~792)
-  - `lib/ui/help_view.dart` (~705)
-  - `lib/ui/tasks/tasks_view.dart` (~676)
+  split lands. Lines (`wc -l`) as of 2026-12-07, after the splits:
+  - `lib/ui/add_ignore_view.dart` (905)
+  - `lib/ui/settings_view.dart` (892)
+  - `lib/local/local_backend.dart` (844)
+  - `lib/ui/help_view.dart` (778)
+  - `lib/ui/tasks/tasks_view.dart` (775)
+  - `lib/ui/changes_view.dart` (563)
+  - `lib/tasks/workspace.dart` (331, plus `workspace_*.dart`)
+  - `lib/state/changes.dart` (301, plus `changes_*.dart`)
+  - `lib/ui/shell.dart` (269, plus `shell_*.dart`)
 
 ## Performance
 

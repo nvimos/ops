@@ -99,7 +99,7 @@ test-fast: ## all tests, stop at the first failure
 analyze: ## static analysis
 	$(flutter) analyze
 
-# --- ops-maintainability / claude27.md ------------------------------------------
+# --- ops-maintainability / CLAUDE27.md ------------------------------------------
 # Proof is these targets, not computer-use or a one-off live click. "Done" for the
 # maintain splits means `make verify-maintain` green; "used like a user" means
 # `make test-widgets` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
@@ -144,13 +144,14 @@ maintain_tests := \
 	test/archive_fallback_test.dart \
 	test/status_store_test.dart
 
-# Temporary until after release26: then drop this pack; keep narrower targets + test-interactive + test-widgets.
+# Temporary: once release26 is pushed and its release is built, remove test-maintain, verify-maintain
+# and the maintain_tests list. Keep the narrower targets, test-interactive and test-widgets.
 test-maintain: ## maintainability pack (focus, UI extracts, backends; remove after release26)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 $(maintain_tests)
 
 # Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
 # test-maintain. For the user-like walk with evidence, run `make test-widgets` after this (or alone).
-verify-maintain: analyze test-maintain ## analyze + maintainability pack (claude27 proof)
+verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove after release26)
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
 # (or exe=). Takes the keyboard briefly. case=dirs-gi to run one file.
