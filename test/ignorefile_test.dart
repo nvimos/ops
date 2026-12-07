@@ -498,4 +498,17 @@ void main() {
     expect(find.byTooltip('git never looks inside build/, so this cannot re-include anything'), findsOneWidget);
     await expectTooltipsInSemantics(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  test('a line edit keeps the byte order mark of the ignore file', () async {
+    final (_, add, repo) = await localRepo();
+    final file = File('${repo.path}/.gitignore');
+    await file.writeAsString('\uFEFF/src/a.log\r\n');
+    final pane = await openPane(add);
+    await until(() => pane.lines.isNotEmpty);
+
+    final edit = await pane.flipLine(1);
+
+    expect(edit.ok, isTrue, reason: edit.refusal);
+    expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'!/src/a.log\r\n'.codeUnits]);
+  });
 }

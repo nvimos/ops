@@ -3,6 +3,7 @@ library;
 
 import 'dart:io';
 
+import 'edited_text.dart';
 import 'git_repo.dart';
 import 'system.dart';
 
@@ -25,7 +26,9 @@ class HiddenWrite {
   /// Off Windows a refusal is just a refusal: there is no `attrib`.
   final bool isWindows;
 
+  /// A byte order mark the file has is kept: reading it as text dropped it.
   Future<void> write(File file, String text) async {
+    if (!text.startsWith('\uFEFF') && await hasBom(file)) text = '\uFEFF$text';
     try {
       await file.writeAsString(text);
       return;
