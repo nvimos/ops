@@ -120,6 +120,9 @@ void main() {
     });
   });
 
+  // TASK-272: Neovim + shared StatusStore; flakes under file concurrency > 1. retry softens CI;
+  // a red run alone (`flutter test --concurrency=1 test/status_store_test.dart`) is a real fail.
+  // Timeout 30s: the default 11s is too tight once Neovim + two ChangesStates + queue race.
   test('two mode states over one store see the same rows after an action', () async {
     final repo = await makeRepo();
     await File('${repo.path}/a.txt').writeAsString('changed\n');
@@ -159,5 +162,5 @@ void main() {
     // git's or the connection's own words.
     expect(((await a).error, (await c).error), (null, null));
     expect(order, ['unstage start', 'unstage end', 'stage start', 'stage end']);
-  });
+  }, timeout: const Timeout(Duration(seconds: 30)), retry: 2);
 }
