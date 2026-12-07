@@ -7,6 +7,7 @@ import '../backend/models.dart';
 import '../state/branch_picker.dart';
 import '../state/picker_focus.dart';
 import '../state/session.dart';
+import 'focus_restore.dart';
 import 'reveal.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -49,6 +50,7 @@ class BranchPicker extends StatefulWidget {
     required this.focus,
     required this.onPick,
     this.next,
+    this.leave,
     this.mode = PickMode.pick,
     this.fold = false,
     this.openList,
@@ -76,6 +78,10 @@ class BranchPicker extends StatefulWidget {
   final Set<String> tags;
   final PickerFocusNode focus;
   final FocusNode? next;
+
+  /// Where Escape goes when the list is already closed (a labelled mode pane). Defaults to [next].
+  /// Never bare-unfocus: that lands on the unlabeled modal scope (see [restoreModeFocus]).
+  final FocusNode? leave;
 
   /// A revision was picked (a local branch, or a remote one by its full name in [PickMode.pick]).
   final ValueChanged<String> onPick;
@@ -252,17 +258,16 @@ class _BranchPickerState extends State<BranchPicker> {
     _open = false;
     _inList = false;
     _text.text = text;
+    // RawAutocomplete only rebuilds options when the text changes; a pick of the row already
+    // shown in the field would leave the overlay up without a repoke (unfocus used to hide it).
+    _repokeText();
   }
 
-  /// The pick is done: the keyboard moves to [BranchPicker.next], or leaves the field.
-  void _handOn() {
-    final next = widget.next;
-    if (next != null) {
-      next.requestFocus();
-    } else {
-      widget.focus.unfocus();
-    }
-  }
+  /// The pick is done: the keyboard moves to [BranchPicker.next], else [BranchPicker.leave].
+  void _handOn() => restoreModeFocus(widget.next ?? widget.leave);
+
+  /// Escape with the list closed: a labelled mode node, never the unlabeled modal scope.
+  void _leaveKeyboard() => restoreModeFocus(widget.leave ?? widget.next);
 
   /// What a click or Enter does with a row.
   void _pickRow(PickRow row) {
@@ -338,12 +343,12 @@ class _BranchPickerState extends State<BranchPicker> {
   }
 
   /// Escape in the field, when the list is not in the keys' way: closes an open list, else leaves
-  /// the picker.
+  /// the picker for a labelled mode node ([leave] / [next]).
   void _escape() {
     if (_open) {
       _close();
     } else {
-      widget.focus.unfocus();
+      _leaveKeyboard();
     }
   }
 

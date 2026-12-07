@@ -65,6 +65,17 @@ void main() {
     expect(focused(), 'branch switcher');
     expect(find.text('dev'), findsNothing); // the input, not the list
 
+    // Escape with the list already closed: labelled Changes list, not the unlabeled modal scope.
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settle();
+    expect(focused(), 'changes');
+    final afterEscape = shown();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.bracketRight);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await settle();
+    expect(shown(), isNot(afterEscape)); // Alt+] still switches modes
+
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() async {
       s.dispose();

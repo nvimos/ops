@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/ui/key_sequence.dart';
 
@@ -21,6 +22,19 @@ void main() {
     expect(k.press('s'), isFalse); // too late: a plain s
     expect(k.press(null), isFalse);
     expect(log, ['v', 'gs']);
+    k.dispose();
+  });
+
+  test('pressLogical maps letter keys; clear drops a pending prefix', () {
+    final log = <String>[];
+    final k = KeySequence({'gi': () => log.add('gi')});
+    expect(k.pressLogical(LogicalKeyboardKey.keyG), isTrue);
+    expect(k.pending, isTrue);
+    k.clear();
+    expect(k.pending, isFalse);
+    expect(k.pressLogical(LogicalKeyboardKey.keyG), isTrue);
+    expect(k.pressLogical(LogicalKeyboardKey.keyI), isTrue);
+    expect(log, ['gi']);
     k.dispose();
   });
 }

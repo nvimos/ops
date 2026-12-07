@@ -1,6 +1,7 @@
 // The Directories view with data: every tooltip of its header, crawl line, filter and row menus has
 // its bubble in the semantics tree.
 import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/repo_backend.dart';
@@ -123,4 +124,25 @@ void main() {
       });
     });
   }
+
+  testWidgets('gi from the list focuses the filter; also when character is null', (t) async {
+    await _show(t, withEditor: false);
+    final state = t.state<DirsViewState>(find.byType(DirsView));
+    state.focus.requestFocus();
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'dirs');
+
+    await t.sendKeyEvent(LogicalKeyboardKey.keyG, character: 'g');
+    await t.sendKeyEvent(LogicalKeyboardKey.keyI, character: 'i');
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'dirs filter');
+
+    state.focus.requestFocus();
+    await t.pump();
+    // Live-app path: KeyDown without character (widget tests normally set it).
+    await t.sendKeyEvent(LogicalKeyboardKey.keyG);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await t.pump();
+    expect(FocusManager.instance.primaryFocus?.debugLabel, 'dirs filter');
+  });
 }

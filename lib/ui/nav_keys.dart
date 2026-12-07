@@ -2,6 +2,13 @@ import 'package:flutter/services.dart';
 
 enum NavDir { up, down, left, right }
 
+/// Pane motion (every mode with lists): Up/Down and j/k step the active list; one more past the
+/// last item goes to the pane below, past the first to the pane above (never the diff). Left/Right
+/// move between a list and the pane on its right (the diff). Tab / Shift+Tab visit every stop in
+/// visual order and wrap; the mode rail is one stop in front of the first. Reveal helpers
+/// ([revealIndex] / [revealRow] in reveal.dart) keep the selected row in view. Handlers call
+/// [navKey] so arrows, hjkl and WASD cannot drift apart.
+///
 /// A direction key: one of the arrow keys, `h j k l` or `w a s d`, which are the same keys. Holding
 /// Shift (or typing the capital letter, for up and down) makes it [big]: the long step.
 ///
