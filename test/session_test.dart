@@ -72,7 +72,8 @@ void main() {
   test('Cancel ends a hanging attempt at once and the buttons can start again', () async {
     final server = await silentServer();
     server.listen((c) {});
-    final s = Session(port: server.port); // the default timeout would take 8 s
+    // Longer than the test may run: only the cancel can end the attempt.
+    final s = Session(port: server.port)..connectTimeout = const Duration(minutes: 1);
     final attempt = s.connect();
     await until(() => s.conn == Conn.connecting);
     s.cancelConnect();
