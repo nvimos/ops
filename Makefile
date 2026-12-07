@@ -21,7 +21,7 @@ test_concurrency ?= 2
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain shots shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -102,6 +102,45 @@ analyze: ## static analysis
 # Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
 key-drift: ## Help keyTable vs PLAN Keys
 	$(flutter) test test/key_drift_test.dart
+
+# LocalBackend vs NvimBackend on high-traffic ops (status, ignore, stage/unstage, planning, staged
+# diff). Needs a working Neovim on PATH; soft-skips only a missing-relay NvimError for planning.
+test-parity: ## LocalBackend vs NvimBackend parity
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 test/local_backend_parity_test.dart
+
+# Escape after Shift+P/C, dirs gi, key sequences, Help/PLAN drift (ops-maintainability focus pack).
+maintain_focus_tests := \
+	test/key_drift_test.dart \
+	test/branch_picker_test.dart \
+	test/branch_keys_test.dart \
+	test/key_sequence_test.dart \
+	test/dirs_view_test.dart
+
+test-focus: ## Escape restore, dirs gi, key drift
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 $(maintain_focus_tests)
+
+# Smoke after the ops-maintainability extracts (TASK-269…278): focus + Add/Ignore + Changes +
+# shell + Workspace + LocalBackend + archive rename + status_store. concurrency=1 so status_store's
+# two-mode case is not fighting other files. Not part of `make test` (narrower, intentional).
+maintain_tests := \
+	$(maintain_focus_tests) \
+	test/add_ignore_view_test.dart \
+	test/add_ignore_state_test.dart \
+	test/changes_view_test.dart \
+	test/changes_state_test.dart \
+	test/changes_diff_cache_test.dart \
+	test/shell_modes_test.dart \
+	test/shell_resize_test.dart \
+	test/workspace_test.dart \
+	test/workspace_reload_test.dart \
+	test/workspace_load_test.dart \
+	test/local_backend_test.dart \
+	test/local_backend_parity_test.dart \
+	test/archive_fallback_test.dart \
+	test/status_store_test.dart
+
+test-maintain: ## maintainability pack (focus, UI extracts, backends)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=1 $(maintain_tests)
 
 # The visual pass (Phase 1 of `working WIP continue.md`, the manual one): the real window over a
 # throwaway local repo, the real keys and clicks, a check after each step and a PNG of it in
