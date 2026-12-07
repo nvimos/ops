@@ -1,5 +1,6 @@
-// The soft reset between interactive cases: from a mode with a field focused, a dialog open and a
-// back trail, the window is on Pull request with the shell's keyboard and nothing to go back to.
+// The soft reset between interactive cases: from another mode, with a dialog open, a back trail and
+// the head picker remembered as Pull request's focus, the window is on Pull request with the shell's
+// keyboard and nothing to go back to.
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show kBackMouseButton;
@@ -36,6 +37,12 @@ void main() {
     await t.pump();
   }
 
+  Future<void> focusHeadPicker(WidgetTester t) async {
+    FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'head picker').requestFocus();
+    await settle(t);
+    expect(focused(), 'head picker');
+  }
+
   testWidgets('reset: no dialog, Pull request, the shell has the keys, no way back', (t) async {
     Prefs.baseOverride = keepForCleanup(Directory.systemTemp.createTempSync('nvimos_shell_reset_')).path;
     addTearDown(() => Prefs.baseOverride = null);
@@ -47,6 +54,8 @@ void main() {
     await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell())));
     await settle(t);
 
+    // leaving Pull request remembers the head picker: the reset must forget that
+    await focusHeadPicker(t);
     t.widget<ModeRail>(find.byType(ModeRail)).onSelect(Mode.changes);
     await settle(t);
     await alt(t, LogicalKeyboardKey.digit3);
@@ -62,7 +71,8 @@ void main() {
     await settle(t);
     expect(mode(t), Mode.pullRequest, reason: 'the back trail is empty');
 
-    // a second reset from where the first left off
+    // a second reset, on Pull request already, with a field holding the keys
+    await focusHeadPicker(t);
     await reset(t);
     expect((mode(t), focused()), (Mode.pullRequest, 'shell'));
 

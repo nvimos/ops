@@ -23,6 +23,9 @@ class InteractiveProbe {
   final InteractiveControl _control;
   int _seq = 0;
 
+  /// The last status did not reach the file (the runner or a scanner had it open): write again.
+  bool _unwritten = false;
+
   static InteractiveProbe? _instance;
 
   /// Set by the shell: how to put the window back to its starting state. Unused without a probe.
@@ -48,7 +51,7 @@ class InteractiveProbe {
   }
 
   Future<void> _poll(Timer _) async {
-    if (await _control.poll()) _write();
+    if (await _control.poll() || _unwritten) _write();
   }
 
   void _write() {
@@ -64,8 +67,9 @@ class InteractiveProbe {
     });
     try {
       File(_path).writeAsStringSync('$body\n');
+      _unwritten = false;
     } on FileSystemException {
-      // status path unwritable: interactive runner will time out on reads
+      _unwritten = true; // the next poll tries again; a path never writable times the runner out
     }
   }
 }
