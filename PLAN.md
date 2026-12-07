@@ -1787,9 +1787,11 @@ keyboard J/K/Enter/Esc/C and /.
   at start on the view last used, remembered in `Prefs` (`sideView`)
   - a visible switch above it picks the ignore panes or the preview; the same key again hides the
     pane, the other key switches it; the close button on the switch hides it
-  - Right / `l` from the list goes to the pane shown, whatever its view, and Left / `h` comes back;
-    Tab / Shift+Tab walk the switch's two buttons and then the pane, and from the list they land on
-    the switch
+  - Right / `l` (and Ctrl+Right) from the list goes to the pane shown, whatever its view, and
+    Left / `h` comes back; Tab / Shift+Tab walk the switch's two buttons and then the pane, land on
+    the switch from the list, and wrap round to the rail at both ends
+  - Enter or Space on a switch button opens that view and moves the keys into the pane; the preview
+    then scrolls with `j` / `k`, the arrows and the page keys, and Left / `h` / Esc goes back
   - its left edge drags (7 px, the resize cursor) between 280 px and 60 % of the window; 360 px
     until dragged, a double click on the edge goes back to it, and the width is remembered
     (`sidePaneWidth`)
