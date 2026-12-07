@@ -99,6 +99,10 @@ test-fast: ## all tests, stop at the first failure
 analyze: ## static analysis
 	$(flutter) analyze
 
+# Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
+key-drift: ## Help keyTable vs PLAN Keys
+	$(flutter) test test/key_drift_test.dart
+
 # The visual pass (Phase 1 of `working WIP continue.md`, the manual one): the real window over a
 # throwaway local repo, the real keys and clicks, a check after each step and a PNG of it in
 # out/visual with shots.md, which says what each one stands for. Not part of `make test`: it writes
