@@ -5,6 +5,7 @@ import 'dart:ui' show AppExitResponse;
 import 'package:material_ui/material_ui.dart';
 
 import 'local/crawl_cli.dart';
+import 'ui/interactive_probe.dart';
 import 'state/prefs.dart';
 import 'state/session.dart';
 import 'timing/ui_timing.dart';
@@ -105,6 +106,7 @@ class _NvimosAppState extends State<NvimosApp> {
     _lifecycle = AppLifecycleListener(onExitRequested: _onExit);
     showPrefsRecovery(_session);
     PointerTooltips.instance.install();
+    InteractiveProbe.install(_session);
     _session.pointerSize
       ..addListener(_pointerSizeChanged)
       ..start();
