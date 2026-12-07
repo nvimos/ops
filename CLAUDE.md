@@ -5,6 +5,8 @@ Backend plugin: relay (`nvimos/relay`), checkout `../nvimos-relay` (git calls in
 `make nvim` puts it on the rtp; the old `../nvimos-poc-backend` is gone).
 The original idea files (`~/ws/nvimos-meta/poc-nvim-backend/flutter*.md`) hold main ideas only;
 the plan wins where they disagree. Keep them vague (no buttons, no keys) when updating them.
+`claude27.md` holds the rules for verifying agent work (done means proven, use it like a user, a
+second grader, one-way doors, corrections become checks): read it before building a change.
 
 ## Working with the user
 
