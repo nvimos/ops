@@ -5,6 +5,7 @@ import 'package:nvimos_poc/local/files.dart';
 import 'package:nvimos_poc/local/paths.dart';
 
 import 'support/temp_dirs.dart';
+import 'package:nvimos_poc/backend/models.dart';
 
 Future<Directory> makeTemp() async => keepForCleanup(await Directory.systemTemp.createTemp('nvimos_files_'));
 
@@ -114,5 +115,15 @@ void main() {
     expect(read[1].lines, ['a', 'b']);
     expect(read[2].lines, isEmpty);
     expect(read[3].lines, isEmpty);
+  });
+
+  test('an edit keeps CRLF line endings and the byte order mark', () async {
+    final repo = await makeTemp();
+    final file = File(at(repo, 'tasks.md'));
+    await file.writeAsString('\uFEFF- [ ] one\r\n- [ ] two\r\n');
+
+    await LocalFiles(repo.path).setLines('tasks.md', [LineEdit(0, 1, ['- [x] one'], expect: ['- [ ] one'])]);
+
+    expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'- [x] one\r\n- [ ] two\r\n'.codeUnits]);
   });
 }
