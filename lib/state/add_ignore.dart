@@ -1,3 +1,5 @@
+import 'dart:io' show ProcessException;
+
 import 'package:flutter/foundation.dart';
 
 import '../backend/models.dart';
@@ -113,6 +115,8 @@ class AddIgnoreState extends ChangeNotifier {
       paths = await _trackedFiles();
     } on GitException {
       return; // not a git folder here: the Tracked section stays empty
+    } on ProcessException {
+      return; // git could not start there: the folder went away meanwhile
     }
     if (_disposed || !showTracked || listEquals(paths, _tracked)) return;
     _tracked = paths;
