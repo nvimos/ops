@@ -101,6 +101,15 @@ jobs:
         if: inputs.files == ''
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
+      # The full suite above replays the git tape; this checks it against real git as well. Windows,
+      # because the saved answers were recorded there: a git version or behaviour that moves fails
+      # here (and in `git answers differently` in a local verify run), not months later.
+      - name: saved git answers still match real git
+        if: runner.os == 'Windows' && inputs.files == ''
+        env:
+          NVIMOS_GIT_TAPES: verify
+          NVIMOS_BACKEND: ${{ github.workspace }}/relay
+        run: pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s test/remote_branches_test.dart
       # A run by hand that names test files: only those, `repeat` times, no analyze. For trying a
       # fix on one failing platform without waiting for the whole suite.
       - name: only the named test files
