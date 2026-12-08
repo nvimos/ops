@@ -19,14 +19,6 @@ class TreeFile {
   final Widget? trailing;
 }
 
-IconData statusIcon(String status) => switch (status) {
-  'added' || 'untracked' => Icons.add_box_outlined,
-  'deleted' => Icons.indeterminate_check_box_outlined,
-  'renamed' => Icons.drive_file_rename_outline,
-  'conflicted' => Icons.warning_amber_rounded,
-  _ => Icons.edit_square,
-};
-
 Color statusColor(String status) => switch (status) {
   'added' || 'untracked' => C.green,
   'deleted' => C.red,

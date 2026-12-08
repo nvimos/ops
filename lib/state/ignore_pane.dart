@@ -440,12 +440,6 @@ class IgnorePaneState extends ChangeNotifier {
     return _replace(number, line, flip.text, 'flipped line $number to ${flip.text}');
   }
 
-  /// The line's refusal for a disabled Dirname item, or null when it can run.
-  static String? dirnameRefusal(String line) => IgnoreEdits.dirname(line).refusal;
-
-  /// The line's refusal for a disabled Flip item, or null when it can run.
-  static String? flipRefusal(String line) => IgnoreEdits.flip(line).refusal;
-
   Future<IgnoreEdit> _replace(int number, String expected, String? replacement, String summary) async {
     final file = _selected;
     final b = _add.session.backend;

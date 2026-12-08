@@ -603,9 +603,6 @@ class LocalBackend implements RepoBackend {
     });
   }
 
-  /// The largest untracked file whose diff is built here; a bigger one goes to git.
-  static const untrackedLimit = LocalStatus.untrackedLimit;
-
   @override
   Future<Status> status() => _status.status();
 
