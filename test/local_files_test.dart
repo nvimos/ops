@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/files.dart';
 import 'package:nvimos_poc/local/paths.dart';
+import 'package:nvimos_poc/local/safe_write.dart';
 
 import 'support/temp_dirs.dart';
 import 'package:nvimos_poc/backend/models.dart';
@@ -139,6 +140,6 @@ void main() {
     ]);
 
     expect(await File(at(repo, 'tasks.md')).readAsString(), '- [x] one\n- [x] two\n');
-    expect(repo.listSync().map((e) => e.path).where((p) => p.endsWith('.nvimos-tmp')), isEmpty);
+    expect(repo.listSync().map((e) => e.path).where((p) => p.endsWith(tempFileSuffix)), isEmpty);
   });
 }

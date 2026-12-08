@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../backend/repo_backend.dart';
+import 'safe_write.dart';
 import 'tree_watch.dart';
 
 /// The watcher of a planning folder (`backlog/`, `openspec/`, `legacy/` and the root's `index.tsv`)
@@ -67,7 +68,7 @@ class PlanningWatcher {
     if (!path.toLowerCase().startsWith('${root.toLowerCase()}/')) return;
     final rel = path.substring(root.length + 1);
     // the temporary file of an edit is gone again; the file it replaced has its own event
-    if (!isPlanning(rel) || rel.endsWith('.nvimos-tmp')) return;
+    if (!isPlanning(rel) || rel.endsWith(tempFileSuffix)) return;
     _paths.add(rel);
     _soon();
   }
