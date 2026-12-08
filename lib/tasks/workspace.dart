@@ -270,6 +270,8 @@ abstract class Workspace extends ChangeNotifier {
   Future<String?> setTaskPriority(Task t, String priority);
   Future<String?> setTaskMilestone(Task t, String name);
   Future<String?> setChangeMilestone(Change c, String name);
+  Future<String?> setTaskDue(Task t, String day);
+  Future<String?> setChangeDue(Change c, String day);
   Future<String?> toggleCheck(String path, Check c, {bool cycle = false});
   Future<String?> undoAutoStatus(AutoStatus a);
   Future<String?> archive(Change c, {DateTime? now});
