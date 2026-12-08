@@ -97,7 +97,7 @@ test-fast: ## all tests, stop at the first failure
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency) --fail-fast
 
 analyze: ## static analysis
-	$(flutter) analyze
+	$(flutter) analyze $(analyze_flags)
 
 # --- ops-maintainability / CLAUDE27.md ------------------------------------------
 # Proof is these targets, not computer-use or a one-off live click. "Done" for the
@@ -151,6 +151,8 @@ test-maintain: ## maintainability pack (focus, UI extracts, backends; remove aft
 
 # Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
 # test-maintain. For the user-like walk with evidence, run `make test-widgets` after this (or alone).
+# The accepted infos must not stop it before the tests; warnings and errors still do.
+verify-maintain: analyze_flags := --no-fatal-infos
 verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove after release26)
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
