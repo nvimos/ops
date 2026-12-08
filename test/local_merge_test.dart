@@ -264,7 +264,7 @@ void main() {
   });
 
   test('an untracked file that differs only in case is in the way, where git ignores case', () async {
-    final ignores = (await temp.git(['config', '--get', 'core.ignorecase'])).stdout.toString().trim() == 'true';
+    final ignores = (await temp.git(['config', '--default', 'false', '--get', 'core.ignorecase'])).stdout.toString().trim() == 'true';
     if (!ignores) return markTestSkipped('a case-sensitive file system');
     await editing(5);
     await temp.write('C.txt', 'my notes\n');
