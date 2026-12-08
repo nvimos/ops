@@ -134,9 +134,22 @@ class LocalMerge {
 
   /// The untracked files, ignored ones too, that a forced checkout of [ref] writes over or removes:
   /// where [ref] has a path that the index lacks.
-  Future<List<String>> checkoutOverwrites(String ref) async => _inTheWay(
-    _names((await _run(['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=D', '-z', ref, '--'])).stdout).toList(),
-  );
+  Future<List<String>> checkoutOverwrites(String ref) async => _inTheWay(await _lacking(ref));
+
+  Future<List<String>> _lacking(String ref) async =>
+      _names((await _run(['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=D', '-z', ref, '--'])).stdout).toList();
+
+  /// The untracked files, ignored ones too, where the in-place rebase of [head] onto [base] writes
+  /// or removes a file: [base]'s, and those of every commit it replays (one added and removed again
+  /// in between too). A head that is not checked out is refused, so nothing is in its way.
+  Future<List<String>> rebaseOverwrites(String base, String head) async {
+    if (await _current() != head || await _out(['rev-list', '--count', '$head..$base']) == '0') return const [];
+    final replayed = await _run([
+      'log', '--no-merges', '--right-only', '--cherry-pick', '--no-renames', '--no-show-signature', //
+      '--diff-filter=d', '--name-only', '--format=', '-z', '$base...$head', '--',
+    ]);
+    return _inTheWay([...await _lacking(base), ..._names(replayed.stdout)]);
+  }
 
   /// The merge that waits in [head]'s folder, which [start] would delete; null when there is none.
   /// A folder git cannot read throws: nothing is deleted then.

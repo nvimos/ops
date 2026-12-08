@@ -22,6 +22,7 @@ import 'mark_chip.dart';
 import 'merge_dialogs.dart';
 import 'resizable_pane.dart';
 import 'page_step.dart';
+import 'rebase_guard.dart';
 import 'reveal.dart';
 import 'tasks/review_panel.dart';
 import 'theme.dart';
@@ -344,9 +345,11 @@ class ActionsLine extends StatelessWidget {
   );
 }
 
-/// Rebase head onto base, no question (a conflict is undone); always say what happened.
+/// Rebase head onto base, asked only when it would take ignored files (a conflict is undone);
+/// say what happened.
 Future<void> rebaseBranch(BuildContext context, PrState pr) async {
   final (base, head) = (pr.base!, pr.head!);
+  if (!await guardRebase(context, pr.session.backend, base, head) || !context.mounted) return;
   final r = await pr.rebase();
   if (!context.mounted) return;
   if (r.error != null) return showActionError(context, r.error!);

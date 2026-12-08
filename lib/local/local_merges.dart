@@ -49,4 +49,7 @@ mixin LocalMergeCalls implements RepoBackend {
 
   @override
   Future<List<String>?> checkoutOverwrites(String ref) => merges.checkoutOverwrites(ref);
+
+  @override
+  Future<List<String>?> rebaseOverwrites(String base, String head) => merges.rebaseOverwrites(base, head);
 }

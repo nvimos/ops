@@ -3,9 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../state/merge_conflict.dart';
+import '../state/overwrites.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'merge_waiting_dialog.dart';
+import 'rebase_guard.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -35,7 +37,7 @@ class MergeFlow {
   /// The merge itself, with the choice for my edits.
   final Future<MergeResult> Function(MergeHow how) run;
 
-  /// Rebase head onto base beside the checkout; the error text or null.
+  /// Rebase head onto base, beside the checkout unless head is checked out here; the error or null.
   final Future<String?> Function() rebase;
 
   /// The merge once more after a rebase, from the start.
@@ -110,20 +112,31 @@ String droppedText(List<String>? work, List<String> conflicted) => switch (work)
 Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async {
   final open = f.open;
   final work = open == null ? const <String>[] : await f.controller.work(open.path);
+  final inPlace = await f.controller.rebaseInPlace(f.base, f.head);
   if (!context.mounted) return;
+  if (inPlace != null) {
+    if (rebaseRefusal(inPlace) case final refusal?) return showActionError(context, refusal);
+  }
+  final where = inPlace == null
+      ? 'The rebase happens beside your checkout: your folder and the branch you are on stay as they are.'
+      : '${f.head} is checked out here, so the rebase happens in your folder.';
+  final taken = inPlace == null ? '' : rebaseOverwriteText(inPlace);
   final ok = await confirm(
     context,
     title: 'Rebase ${f.head} onto ${f.base}, then merge?',
     text: '${f.base} moved while the merge ran, so nothing was saved.\n'
-        'The rebase happens beside your checkout: your folder and the branch you are on stay as they are.'
+        '$where'
+        '${taken.isEmpty ? '' : '\n\n$taken'}'
         '${droppedText(work, open?.files ?? const [])}',
     okLabel: 'Rebase and merge',
-    okTip: 'Rebase ${f.head} onto ${f.base} beside the checkout, then merge it',
-    danger: work == null || work.isNotEmpty,
+    okTip: 'Rebase ${f.head} onto ${f.base}, then merge it',
+    danger: taken.isNotEmpty || work == null || work.isNotEmpty,
     keep: true,
   );
   if (!ok || !context.mounted) return;
-  final changed = open == null ? null : await f.controller.unshownWork(open.path, work);
+  var changed = open == null ? null : await f.controller.unshownWork(open.path, work);
+  final now = await f.controller.rebaseInPlace(f.base, f.head);
+  if (now != null) changed ??= unshownRebase(inPlace ?? const Overwrites([]), now);
   if (!context.mounted) return;
   if (changed != null) return showActionError(context, 'Not rebased: $changed.');
   final err = await f.rebase();

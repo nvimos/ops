@@ -164,6 +164,11 @@ abstract interface class RepoBackend {
   /// there was nothing to do.
   Future<String> rebase(String base, String head);
 
+  /// The untracked files, ignored ones too, where [rebase] writes or removes a file: [base]'s,
+  /// those of every commit it replays, and [head]'s where it is checked out first. Empty when
+  /// there is nothing to rebase; null when the backend cannot tell (an older relay).
+  Future<List<String>?> rebaseOverwrites(String base, String head);
+
   /// Rebase [head] onto [base] without checking it out (a worktree of its own), for a merge whose
   /// base moved meanwhile; returns the new head's sha, or [upToDate].
   Future<String> mergeRebase(String base, String head);

@@ -4,6 +4,7 @@ import '../backend/repo_backend.dart';
 import '../backend/models.dart';
 import 'diff_prefs.dart';
 import 'nvim_launcher.dart';
+import 'overwrites.dart';
 
 /// Runs a backend action; returns the error text, or null (Session.run).
 typedef RunAction = Future<String?> Function(Future<void> Function(RepoBackend b) action);
@@ -164,7 +165,18 @@ class ConflictController extends ChangeNotifier {
   }
 
   /// Rebase head onto base beside the checkout, for a merge whose base moved; the error text or null.
+  /// A head checked out here is rebased in the folder instead (see [rebaseInPlace]).
   Future<String?> rebaseBeside(String base, String head) => _run((x) => x.mergeRebase(base, head));
+
+  /// What [rebaseBeside] writes over in the folder when [head] is checked out here; null: it is
+  /// not, and nothing of the folder is touched.
+  Future<Overwrites?> rebaseInPlace(String base, String head) async {
+    Overwrites? over;
+    final err = await _run((x) async {
+      if ((await x.status()).branch == head) over = await rebaseOverwritesOf(x, base, head);
+    });
+    return err == null ? over : const Overwrites(null);
+  }
 
   /// Show the unsaved buffer a merge refused on in a new editor tab.
   Future<String?> openBuffer(int buf) => _run((x) => x.openBufferInTab(buf));

@@ -65,6 +65,9 @@ class ViewBackend implements RepoBackend {
   Future<List<String>?> checkoutOverwrites(String ref) async => const [];
 
   @override
+  Future<List<String>?> rebaseOverwrites(String base, String head) async => const [];
+
+  @override
   Future<MergeStart> mergeStart(String base, String head) async =>
       MergeStart({'path': '/webshop-merge', 'files': conflicting});
 
