@@ -33,6 +33,16 @@ Color segmentColor(HistoryGraph g, int segment) {
   return _palette[h % _palette.length];
 }
 
+/// The colour of a branch named [name], from the same palette and in the same way as
+/// [segmentColor]; the root of the unmerged map takes the accent instead.
+Color branchColor(String name) {
+  var h = 0;
+  for (final u in name.codeUnits) {
+    h = (h * 31 + u) & 0x7fffffff;
+  }
+  return _palette[h % _palette.length];
+}
+
 const laneWidth = 14.0;
 const graphRowHeight = 26.0;
 
@@ -66,6 +76,7 @@ class GraphList extends StatelessWidget {
     required this.onTap,
     required this.scroll,
     required this.onEnd,
+    this.onContextMenu,
   });
 
   final HistoryGraph graph;
@@ -75,6 +86,9 @@ class GraphList extends StatelessWidget {
   final ValueListenable<Set<HistoryColumn>> columns;
   final ValueChanged<int> onTap;
   final ScrollController scroll;
+
+  /// A right click on a commit's row, with the row and where it happened.
+  final void Function(int row, Offset at)? onContextMenu;
 
   /// The list is scrolled to (near) its end: the next page.
   final VoidCallback onEnd;
@@ -111,6 +125,7 @@ class GraphList extends StatelessWidget {
         bar: band,
         padding: graphRowPadding,
         onTap: () => onTap(i),
+        onContextMenu: onContextMenu == null ? null : (at) => onContextMenu!(i, at),
         child: child!,
       ),
     );
@@ -350,6 +365,7 @@ class GroupedList extends StatelessWidget {
     required this.onTap,
     required this.onFold,
     required this.scroll,
+    this.onContextMenu,
   });
 
   final HistoryGraph graph;
@@ -359,6 +375,9 @@ class GroupedList extends StatelessWidget {
   final ValueChanged<int> onTap;
   final ValueChanged<String> onFold;
   final ScrollController scroll;
+
+  /// A right click on a commit's row, with the row and where it happened.
+  final void Function(int row, Offset at)? onContextMenu;
 
   @override
   Widget build(BuildContext context) => ListView.builder(
@@ -382,6 +401,7 @@ class GroupedList extends StatelessWidget {
         resting: _restingOf(graph.rows[c.row]),
         padding: graphRowPadding,
         onTap: () => onTap(c.row),
+        onContextMenu: onContextMenu == null ? null : (at) => onContextMenu!(c.row, at),
         child: child!,
       ),
     ),

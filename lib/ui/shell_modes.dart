@@ -44,6 +44,16 @@ mixin _ShellModes on _ShellFields {
     _pr!.pick(base: _ws!.defaultBranch, head: branch);
   }
 
+  /// A commit's right-click in History: pre-fill the Pull request view's base or head. Head also
+  /// switches there (recording the way back) and clears a review's banner; base stays in History.
+  void _useHistoryCommit(String sha, {required bool base}) {
+    _pr!.pick(base: base ? sha : null, head: base ? null : sha);
+    if (_reviewing != null) _stopReview();
+    if (base) return;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    _setMode(Mode.pullRequest);
+  }
+
   /// Open the Active Directory in the first mode with something to do: Pull request when there is
   /// a branch to review, else Changes when the checkout is dirty, else Tasks.
   Future<void> _openProject() async {
@@ -355,7 +365,13 @@ mixin _ShellModes on _ShellFields {
       ),
       ChangesView(key: _changesKey, onRail: _focusRail),
       AddIgnoreView(key: _addKey, state: _add!, onRail: _focusRail),
-      HistoryView(key: _historyKey, state: _graph!, onRail: _focusRail),
+      HistoryView(
+        key: _historyKey,
+        state: _graph!,
+        onRail: _focusRail,
+        onPutInBase: (sha) => _useHistoryCommit(sha, base: true),
+        onPutInHead: (sha) => _useHistoryCommit(sha, base: false),
+      ),
       TasksView(key: _tasksKey, ws: _ws!, onReview: _review, onRail: _focusRail),
       DirsView(key: _dirsKey, state: _dirs!, onRail: _focusRail, onOpen: _openProject),
       SettingsView(key: _settingsKey, state: _settings!, layout: _rail, onRail: _focusRail),
