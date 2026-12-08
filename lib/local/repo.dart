@@ -10,7 +10,7 @@ import 'system.dart';
 
 /// A repository on disk: its working tree, index and ignore files. Git is started through
 /// [GitCommand], which decodes the output as UTF-8, so non-ASCII paths survive.
-class Repo implements GitRepo {
+class Repo {
   Repo._(this.path, {required this.git, required this.env})
       : hidden = HiddenWrite(runner: git.runner, isWindows: env.isWindows);
 
@@ -24,7 +24,6 @@ class Repo implements GitRepo {
   final HiddenWrite hidden;
 
   /// Absolute path of the working tree root, as the file system resolves it.
-  @override
   final String path;
 
   /// Open the repository that [path], any folder of a working tree, belongs to; a bare repository
@@ -64,7 +63,6 @@ class Repo implements GitRepo {
     return result;
   }
 
-  @override
   Future<List<StatusRow>> status() async {
     final result = await git.run(
       const [
@@ -91,7 +89,6 @@ class Repo implements GitRepo {
   }
 
   /// Stage a whole file, or a deletion when the file is gone.
-  @override
   Future<void> track(Iterable<String> paths) async {
     for (final batch in argumentBatches(paths)) {
       await _git(['add', '--', ...batch]);
@@ -100,7 +97,6 @@ class Repo implements GitRepo {
 
   /// Stop tracking [paths] but leave them on disk: one `git rm --cached` per
   /// batch of arguments, usually one for the whole selection.
-  @override
   Future<void> untrack(Iterable<String> paths) async {
     for (final batch in argumentBatches(paths)) {
       try {
@@ -144,7 +140,8 @@ class Repo implements GitRepo {
     return batches;
   }
 
-  @override
+  /// The checked-out branch (`git branch --show-current`), or null when HEAD is
+  /// detached. Read-only: the app names the branch, it never switches it.
   Future<String?> currentBranch() async {
     final result = await _git(['branch', '--show-current'], throwOnError: false);
     if (result.exitCode != 0) return null;
@@ -173,17 +170,14 @@ class Repo implements GitRepo {
   }
 
   /// The tracked `.gitignore` files that exist on disk.
-  @override
   Future<List<String>> trackedGitignoreFiles() => _existingGitignores(const ['--cached']);
 
   /// The untracked, not-ignored `.gitignore` files that exist on disk.
-  @override
   Future<List<String>> untrackedGitignoreFiles() =>
       _existingGitignores(const ['--others', '--exclude-standard']);
 
   /// `.git/info/exclude` for this repository, resolved through git so worktrees
   /// and submodules land on the right file.
-  @override
   Future<String> localExcludePath() async {
     final result = await _git(['rev-parse', '--git-path', 'info/exclude']);
     var out = result.stdout.trim();
@@ -195,7 +189,6 @@ class Repo implements GitRepo {
   }
 
   /// Text of an ignore file, or an empty string when it does not exist yet.
-  @override
   Future<String> readTextFile(String absolutePath) async {
     final file = File(absolutePath);
     if (!await file.exists()) return '';
@@ -207,7 +200,6 @@ class Repo implements GitRepo {
   /// the section gets it at its end. Line endings and the final newline are
   /// kept. A rule already anywhere in the file, or earlier in [patterns], is
   /// left alone; nothing new means no write. See [IgnoreRules.appendToSection].
-  @override
   Future<List<IgnoreAppend>> appendIgnoreLines(String absolutePath, List<String> patterns) async {
     final file = File(absolutePath);
     final existing = await readTextFile(absolutePath);
@@ -225,7 +217,6 @@ class Repo implements GitRepo {
   }
 
   /// One read, one write; see [IgnoreRules.replaceLine].
-  @override
   Future<bool> replaceIgnoreLine(String absolutePath, int number, String expected, String? replacement) async {
     final text = IgnoreRules.replaceLine(await readTextFile(absolutePath), number, expected, replacement);
     if (text == null) return false;
@@ -234,7 +225,6 @@ class Repo implements GitRepo {
   }
 
   /// Insert one line, keeping line endings and the final newline; see [IgnoreRules.insertLine].
-  @override
   Future<void> insertIgnoreLine(String absolutePath, int number, String text) async {
     final next = IgnoreRules.insertLine(await readTextFile(absolutePath), number, text);
     if (next == null) throw GitException('nvimos: no line $number in $absolutePath');
@@ -244,7 +234,6 @@ class Repo implements GitRepo {
   }
 
   /// Create an ignore file that is not there yet: just the `# Purrage` section.
-  @override
   Future<void> createIgnoreFile(String absolutePath) async {
     final file = File(absolutePath);
     if (await file.exists()) return;
@@ -255,5 +244,4 @@ class Repo implements GitRepo {
   /// Write [text] to [file], getting past the Windows Hidden attribute (see
   /// [HiddenWrite]).
   Future<void> writeTextFile(File file, String text) => hidden.write(file, text);
-
 }
