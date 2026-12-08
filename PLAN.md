@@ -1464,7 +1464,9 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
       does not keep them; other untracked files stay and are not listed
       - if one appears while the question is open, the discard does not run and an error names it
       - when they cannot be listed (a relay without `git.checkout_overwrites`), the modal says so
-      - not in the Fast-forward modal, and not asked when no tracked file is changed
+      - ignored ones are marked "ignored": git writes over those without a word, so Stash and
+        checkout loses them too, which the modal says; one appearing meanwhile stops that as well
+      - not asked when no tracked file is changed
     - Cancel is the default button: Enter and Space (and Esc) leave everything as it is
     - Stash and checkout: stashes the changes (`nvimos: before switching to <branch>`), then switches;
       when the switch fails the stash is put back
@@ -1472,6 +1474,16 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
     - unsaved buffers in Neovim always refuse the checkout
     - no changes in the way: the branch is checked out at once, without the modal
   - the backend does the work (`git.checkout(branch, how)`, `how` = `stash` or `force`)
+- Fast-forward (the bar of Changes and Pull request, for a branch behind its upstream)
+  - a branch that is not checked out just moves: no file is touched, nothing is asked
+  - the checked-out branch with uncommitted changes: the modal of a switch ("Stash and
+    fast-forward", "Fast-forward and discard"), listing the untracked files the upstream has too
+  - with none, but ignored files here that the upstream has: "Fast-forward <branch>?" names them
+    - Cancel (default; Enter, Space, Esc): the branch stays where it was
+    - Fast-forward and overwrite (red): their content here is lost
+    - an untracked file that is not ignored needs no question: git itself refuses
+  - a file that appears while a question is open stops it, and an error names it
+  - a relay that cannot list them: asked every time, saying it could not check
 - each file row of CHANGES has an "add" button at its right end (tooltip "Stage current file"), each
   file row of STAGED a checked box ("Unstage current file"): a click moves the file to the other
   list at once

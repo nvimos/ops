@@ -6,7 +6,8 @@ import 'package:nvimos_poc/backend/backend.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/state/add_ignore.dart';
-import 'package:nvimos_poc/state/changes.dart';
+import 'package:nvimos_poc/backend/repo_backend.dart' show CheckoutHow;
+import 'package:nvimos_poc/state/overwrites.dart';
 import 'package:nvimos_poc/state/session.dart';
 
 import 'session_test.dart' show until;
@@ -135,15 +136,17 @@ void main() {
 
   test('the checkout question knows the untracked files a discard overwrites or removes', () async {
     final temp = await _overwriting();
-    final st = ChangesState((await _open(temp)).$2);
-    addTearDown(st.dispose);
+    final session = (await _open(temp)).$2;
 
-    final shown = (await st.checkoutOverwrites('refs/heads/other'))!;
-    expect(shown.toList()..sort(), _lost);
+    final shown = await overwritesOf(session, 'refs/heads/other');
+    expect(shown.all!.toList()..sort(), _lost);
+    expect(shown.ignored, ['build/out.log'], reason: 'the others are untracked: git itself refuses to take them');
 
     // a file that appears while the question is open stops the discard
-    expect(await st.unshownOverwrites('refs/heads/other', shown), isNull);
-    expect(await st.unshownOverwrites('refs/heads/other', shown.sublist(1)), contains(shown.first));
+    Future<String?> after(Overwrites seen, CheckoutHow? how) => unshownOverwrites(session, 'refs/heads/other', seen, how);
+    expect(await after(shown, CheckoutHow.force), isNull);
+    expect(await after(Overwrites(shown.all!.sublist(1)), CheckoutHow.force), contains(shown.all!.first));
+    expect(await after(Overwrites(shown.all), CheckoutHow.stash), contains('build/out.log'));
   });
 
   test('the Neovim backend answers both like the local one; an older relay never says "nothing"', () async {

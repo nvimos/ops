@@ -104,21 +104,23 @@ class PrState extends ChangeNotifier {
 
   /// Move [branch] to its upstream. The bar goes at once; a failure or a cancel brings it back.
   /// Returns the error text, or null. [how] is for uncommitted changes when [branch] is checked
-  /// out; without it, [ask] is shown the files in the way (if any) and answers how (null: cancel,
-  /// nothing moves). Neither: the backend refuses with a message.
-  Future<String?> fastForward(String branch, {CheckoutHow? how, Future<CheckoutHow?> Function(List<StatusFile> files)? ask}) async {
+  /// out; without it, for the checked-out branch [ask] is shown the changed files (maybe none) and
+  /// answers how (null: cancel, nothing moves). Neither: the backend refuses with a message.
+  Future<String?> fastForward(
+    String branch, {
+    CheckoutHow? how,
+    Future<({CheckoutHow? how})?> Function(List<StatusFile> files)? ask,
+  }) async {
     _forwarding.add(branch);
     notifyListeners();
-    if (how == null && ask != null) {
-      final files = await fastForwardBlockers(branch);
-      if (files.isNotEmpty) {
-        how = await ask(files);
-        if (how == null) {
-          _forwarding.remove(branch);
-          notifyListeners();
-          return null;
-        }
+    if (how == null && ask != null && session.repo?.head == branch) {
+      final answer = await ask(await fastForwardBlockers(branch));
+      if (answer == null) {
+        _forwarding.remove(branch);
+        notifyListeners();
+        return null;
       }
+      how = answer.how;
     }
     final err = await session.run((b) => b.fastForward(branch, how: how));
     _forwarding.remove(branch);
