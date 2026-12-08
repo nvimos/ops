@@ -23,7 +23,7 @@ concurrency_flag = $(if $(test_concurrency),--concurrency=$(test_concurrency))
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build all dev single releasepromote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build all dev single releasepromote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline planning-churn show-files
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -104,8 +104,10 @@ test-fast: ## all tests, stop at the first failure
 analyze: ## static analysis
 	$(flutter) analyze $(analyze_flags)
 
-# --- ops-maintainability / CLAUDE27.md ------------------------------------------
-# Proof is these targets, not computer-use or a one-off live click. "Done" for the
+##@ focused
+
+# Narrow packs of the suite for one concern, headless like make test.
+# ops-maintainability / CLAUDE27.md: proof is these targets, not computer-use or a one-off live click. "Done" for the
 # maintain splits means `make verify-maintain` green; "used like a user" means
 # `make test-widgets` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
 
@@ -160,6 +162,10 @@ test-maintain: ## maintainability pack (focus, UI extracts, backends; remove aft
 verify-maintain: analyze_flags := --no-fatal-infos
 verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove after release26)
 
+##@ window
+
+# These open a real app window and may take the keyboard: not while you are typing elsewhere.
+
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
 # (or exe=). Takes the keyboard for a few minutes. case=dirs-gi to run one file, case=verify-* the
 # verify checks (report: out/verify/report.md).
@@ -169,6 +175,15 @@ case ?=
 interactive_timeout ?= 20
 test-interactive: ## real-window cases and verify checks (make dev first)
 	pwsh -NoProfile -File tool/interactive/run.ps1 $(if $(exe),-Exe '$(exe)',) $(if $(case),-Case '$(case)',) -CaseTimeoutSeconds $(interactive_timeout)
+
+# The release workflow's PDF check: PDF on (PDFium builds, slow), the sample's pages drawn in the
+# Windows app (a window opens), PDF off again, also on a failure.
+pdf-check: ## PDF build draws the sample's pages
+	pwsh -NoProfile -File tool/pdf_check.ps1 -Flutter "$(flutter)"
+
+##@ visual
+
+# Evidence for a person to look at: PNGs of the app, few or no assertions.
 
 # Widget-test visual pass (Phase 1 of `working WIP continue.md`): real Shell over a throwaway
 # local repo, real keys and clicks, a check after each step and a PNG in out/visual with shots.md.
@@ -181,11 +196,6 @@ test-widgets: ## visual pass as widget tests (keys/clicks + PNGs in out/visual)
 modes ?=
 shots-live: ## built-app window PNGs (modes= to walk some)
 	pwsh -NoProfile -File tool/shots_live.ps1 $(if $(modes),-Modes '$(modes)',)
-
-# The release workflow's PDF check: PDF on (PDFium builds, slow), the sample's pages drawn in the
-# Windows app (a window opens), PDF off again, also on a failure.
-pdf-check: ## PDF build draws the sample's pages
-	pwsh -NoProfile -File tool/pdf_check.ps1 -Flutter "$(flutter)"
 
 ##@ timing
 
@@ -238,62 +248,9 @@ planning-churn: ## churn checkboxes in a temp planning copy (dir=, seconds=)
 snappy-baseline: ## new snappy-app baseline
 	$(flutter_root)/bin/dart.bat run tool/snappy_baseline.dart
 
-from ?= ../nvimos-meta
-
-# test/fixtures/tasks_snappy.json from a planning repo (from=<path>, default ../nvimos-meta), read only.
-snapshot: ## refresh the snappy snapshot (from=)
-	$(flutter_root)/bin/dart.bat run tool/snappy_fixture.dart '$(from)'
-
-# test/fixtures/files_snappy.json from any repository's file list (from=<path>, e.g. a home folder).
-# One-off capture (TASK-253): do not re-run to "refresh" in ordinary work; rebuild only on purpose.
-# Rules: %APPDATA%/nvimos/files-fixture.rules (private; never commit).
-snapshot-files: ## rebuild the one-off file-list fixture under the local rules file (from=; rare)
-	$(flutter_root)/bin/dart.bat run tool/files_fixture.dart '$(from)'
-
-##@ mac
-
-# The Mac runner (tool/mac.ps1, tool/mac/*.sh): ~/tools for Flutter and Neovim, ~/$(mac_dir) for the
-# bare ops.git (origin: GitHub over HTTPS; the remote m1 here), its worktree ops and the relay.
-mac_host ?= m1
-mac_dir  ?= ts
-dirty    ?=
-mac_args = -MacHost '$(mac_host)' -Dir '$(mac_dir)'
-
-# Idempotent: a second run prints nothing. Also adds the remote m1 here.
-mac-bootstrap: ## set up the Mac runner from nothing (mac_host=m1)
-	pwsh -NoProfile -File tool/mac.ps1 -What bootstrap $(mac_args)
-
-ollama_user ?=
-
-# tool/mac/ollama.sh: Ollama as a boot service (as ollama_user=, default: the account it runs as
-# now), the models, their context variants, the names cli and code, OpenCode on them. Idempotent.
-mac-ollama: ## local models and OpenCode on the Mac (ollama_user=)
-	pwsh -NoProfile -File tool/mac.ps1 -What ollama $(mac_args) $(if $(ollama_user),-OllamaUser '$(ollama_user)',)
-
-# tool/mac/ngrok.sh: an ngrok TCP endpoint to the Mac's sshd as a boot service (com.ngrok.ssh).
-# First run: set $env:NGROK_AUTHTOKEN. Idempotent; prints the ssh command for the current address.
-mac-ngrok: ## ssh into the Mac from anywhere through ngrok (NGROK_AUTHTOKEN once)
-	pwsh -NoProfile -File tool/mac.ps1 -What ngrok $(mac_args)
-
-mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
-	pwsh -NoProfile -File tool/mac.ps1 -What ngrok-url $(mac_args)
-
-# A run pushes HEAD to m1 (refs/heads/mac-run/<branch>) and ../nvimos-relay to the Mac's relay clone,
-# then tests there in the branch's own place (main: ~/ts/ops; other branches: ~/ts/wt/<branch>), so
-# runs from several worktrees here go side by side. Output printed and saved in out/mac.
-files ?=
-# relay=<path>: a relay checkout other than ../nvimos-relay (a relay worktree of the same work).
-relay ?=
-mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' $(if $(test_concurrency),-Concurrency $(test_concurrency))$(if $(relay),-Relay '$(relay)',)
-
-mac-test: ## tests on the Mac, the whole suite or files="test/a_test.dart ..." (dirty=1: uncommitted too)
-	pwsh -NoProfile -File tool/mac.ps1 -What test $(mac_run) -Files '$(files)'
-
-mac-snappy: ## snappy checks on the Mac (dirty=1: uncommitted too)
-	pwsh -NoProfile -File tool/mac.ps1 -What snappy $(mac_run)
-
-mac-prune: ## remove the Mac's places and mac-run refs of branches deleted here
-	pwsh -NoProfile -File tool/mac.ps1 -What prune $(mac_args)
+# The snapshot- and mac- targets; `make help` lists their sections here.
+include mk/snapshot.mk
+include mk/mac.mk
 
 ##@ other
 
@@ -312,6 +269,6 @@ icon: ## redraw the app icons
 	pwsh -NoProfile -File tool/icon.ps1 -Svg assets/icon/ops-dev.svg -Out windows/runner/resources/app_icon_dev.ico
 
 help: ## this list
-	@Select-String -Path Makefile -Pattern '^##@ (.*)', '^([a-z-]+):.*## (.*)' | ForEach-Object { $$g = $$_.Matches[0].Groups; if ($$_.Line.StartsWith('##@')) { ''; $$g[1].Value } else { '  {0,-16} {1}' -f $$g[1].Value, $$g[2].Value } }
+	@Get-Content Makefile | ForEach-Object { if ($$_ -match '^include (\S+)') { Get-Content $$Matches[1] } else { $$_ } } | Select-String -Pattern '^##@ (.*)', '^([a-z-]+):.*## (.*)' | ForEach-Object { $$g = $$_.Matches[0].Groups; if ($$_.Line.StartsWith('##@')) { ''; $$g[1].Value } else { '  {0,-16} {1}' -f $$g[1].Value, $$g[2].Value } }
 
 
