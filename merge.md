@@ -241,8 +241,9 @@ Add a widget test for the enabled and disabled `_CheckLine` tooltip and tap targ
 
 ### PR-safe-pick
 
-Check that the relay accepts the new `lines` payload; if not, version-gate it. Add a zdiff3 case
-and a conflict file with no final newline. Keep the binary-conflict case on the list.
+Check that the relay accepts the new `lines` payload; if not, version-gate it. The branch now has
+tests for a missing final newline and a missing end marker, and a comment at the Nvim backend’s
+`discardHunk`. Keep the binary-conflict case on the list; the relay dependency is still external.
 
 ### PR-safe-holes
 

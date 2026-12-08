@@ -16,13 +16,13 @@ where the work is right now.
 
 ## What I am doing now
 
-1. Finishing the remaining branch-tip improvements.
+1. Rehearsing phase 2 (safety) with only the relevant tip commits cherry-picked onto the rehearsal
+   branch.
 2. Keeping the merge rehearsal green as the improved tips land.
 3. Preparing a draft PR for `PR-history-map` so other people can review the two History features
    and `merge.md`.
 
-`PR-safe-pick` is the only improvement still running. The other four have reported and are
-committed locally.
+The five started improvements have all reported and are committed locally.
 
 ## Done
 
@@ -47,6 +47,7 @@ committed locally.
 | `PR-connect-cancel` | `5c047d3` | `_abort` cleared before completion and on failure; success-after-cancel and cancel+timeout tests. |
 | `PR-safe-writes` | `64d217e` | `oneAtATime` keys normalized; temp suffix named and shared with the watcher; four new tests. |
 | `PR-git-standin` | `e3f9007` | CI step runs `NVIMOS_GIT_TAPES=verify` on Windows against real git. Caveat: the tapes were recorded with Git for Windows 2.46.2; a newer git 2.56.1 produced different answers, so the CI step needs a pinned git or re-recorded tapes. |
+| `PR-safe-pick` | `da3df7c` | Tests for a missing final newline and a missing end marker; comment the relay dependency of the `lines` payload. |
 
 ### Merge rehearsal
 
@@ -64,8 +65,8 @@ tests passed after phase 1; 84 History/shell tests passed after `PR-history-map`
 
 ## In progress
 
-- `PR-safe-pick`: add edge-case tests for no final newline, zdiff3 base sections, and a missing
-  end marker; add a visible note about the relay dependency of the new `lines` payload.
+- Phase 2 rehearsal: cherry-pick only the safety tips onto the rehearsal branch instead of merging
+  the whole stacks.
 
 ## Planned
 
@@ -110,8 +111,10 @@ tests passed after phase 1; 84 History/shell tests passed after `PR-history-map`
 
 - GitTape’s saved answers are git-version-sensitive. The CI verify step is only useful if CI runs
   the same Git for Windows as the recordings, or if the tapes are re-recorded for the runner’s git.
-- The phase 2 and later rehearsals have not been done yet; only phase 1 and `PR-history-map` are
-  proven clean.
+- The phase 2 and later rehearsals are in progress; only phase 1 and `PR-history-map` are proven
+  clean so far.
+- `test/local_merge_test.dart` can exceed the repo’s 11 s per-test limit on this machine (~20 s on
+  one untouched case). Run it with a raised timeout before treating a timeout as a regression.
 - The review branch and the improved tips are local; nobody outside this machine can see them yet.
 
 ## Blocker
