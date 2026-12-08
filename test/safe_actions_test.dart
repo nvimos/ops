@@ -92,4 +92,25 @@ void main() {
     expect(await st.discard(st.discardTarget(path: 'a.txt')!), isNull);
     expect(File('${temp.path}/a.txt').readAsStringSync(), 'one\n');
   });
+
+  test('a binary file rewritten while the question is open is not discarded', () async {
+    final temp = await TempRepo.make();
+    final file = File('${temp.path}/a.bin')..writeAsBytesSync([0, 1, 2]);
+    await temp.git(['add', 'a.bin']);
+    await temp.git(['commit', '-q', '-m', 'a']);
+    file.writeAsBytesSync([0, 1, 2, 3]);
+    final backend = await LocalBackend.open(temp.path);
+    addTearDown(backend.close);
+    final session = Session()..backend = backend;
+    final st = ChangesState(session);
+    addTearDown(st.dispose);
+    await until(() => st.unstaged.length == 1);
+
+    final target = st.discardTarget(path: 'a.bin')!;
+    await Future<void>.delayed(const Duration(milliseconds: 500)); // the diff before is read
+    file.writeAsBytesSync([0, 9, 9, 9, 9]);
+
+    expect(await st.discard(target), contains('Not discarded'));
+    expect(file.readAsBytesSync(), [0, 9, 9, 9, 9]);
+  });
 }
