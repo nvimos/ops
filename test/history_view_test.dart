@@ -16,6 +16,7 @@ import 'package:nvimos_poc/ui/history/commit_detail.dart';
 import 'package:nvimos_poc/ui/history/graph_headings.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
 import 'package:nvimos_poc/ui/history/history_header.dart';
+import 'package:nvimos_poc/ui/history/unmerged_map.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -142,7 +143,14 @@ void main() {
   late FakeHistoryBackend backend;
   var repoN = 0;
 
-  Future<HistoryViewState> mount(WidgetTester t, {FakeHistoryBackend? with_, String? root, double width = 1400}) async {
+  Future<HistoryViewState> mount(
+    WidgetTester t, {
+    FakeHistoryBackend? with_,
+    String? root,
+    double width = 1400,
+    ValueChanged<String>? onPutInBase,
+    ValueChanged<String>? onPutInHead,
+  }) async {
     backend = with_ ?? FakeHistoryBackend();
     session = Session(prefs: Prefs.load())..backend = backend;
     final r = root ?? '/repo${repoN++}';
@@ -159,7 +167,7 @@ void main() {
       MaterialApp(
         key: UniqueKey(), // a second mount in one test starts over, as a restart does
         theme: buildTheme(),
-        home: Scaffold(body: HistoryView(state: state)),
+        home: Scaffold(body: HistoryView(state: state, onPutInBase: onPutInBase, onPutInHead: onPutInHead)),
       ),
     );
     final view = t.state<HistoryViewState>(find.byType(HistoryView));
@@ -294,6 +302,61 @@ void main() {
     await key(t, LogicalKeyboardKey.keyK);
     expect(backend.asked, ['b2', 'b1']);
     expect(identical(state.graph, before), isTrue);
+  });
+
+  group('a commit\'s right-click menu:', () {
+    testWidgets('the timeline offers base and head; base selects the row, stays and says so', (t) async {
+      final bases = <String>[], heads = <String>[];
+      final view = await mount(t, onPutInBase: bases.add, onPutInHead: heads.add);
+      await t.tap(find.text('main two'), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      expect(find.text('Put in base'), findsOneWidget);
+      expect(find.text('Put in head'), findsOneWidget);
+      await t.tap(find.text('Put in base'));
+      await t.pumpAndSettle();
+      expect(bases, ['m2']);
+      expect(heads, isEmpty);
+      expect(state.selection.value, 3); // the row that was right-clicked
+      expect(find.byType(GraphList), findsOneWidget); // still in History
+      expect(find.text('Base set to m2. Right-click a commit for head.'), findsOneWidget);
+      expect(view.focus.hasPrimaryFocus, isTrue);
+    });
+
+    testWidgets('the grouped view offers the same menu; head gets the full sha', (t) async {
+      final bases = <String>[], heads = <String>[];
+      await mount(t, onPutInBase: bases.add, onPutInHead: heads.add);
+      await key(t, LogicalKeyboardKey.keyC);
+      expect(find.byType(GroupedList), findsOneWidget);
+      await t.tap(
+        find.descendant(of: find.byType(GroupedList), matching: find.text('b two')),
+        buttons: kSecondaryButton,
+      );
+      await t.pumpAndSettle();
+      expect(find.text('Put in base'), findsOneWidget);
+      expect(find.text('Put in head'), findsOneWidget);
+      await t.tap(find.text('Put in head'));
+      await t.pumpAndSettle();
+      expect(bases, isEmpty);
+      expect(heads, ['b2']);
+    });
+
+    testWidgets('head in the timeline gets the full sha', (t) async {
+      final heads = <String>[];
+      await mount(t, onPutInBase: (_) {}, onPutInHead: heads.add);
+      await t.tap(find.text('main two'), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text('Put in head'));
+      await t.pumpAndSettle();
+      expect(heads, ['m2']);
+    });
+
+    testWidgets('without both callbacks a right click shows no menu', (t) async {
+      await mount(t, onPutInBase: (_) {});
+      await t.tap(find.text('main two'), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      expect(find.text('Put in base'), findsNothing);
+      expect(find.text('Put in head'), findsNothing);
+    });
   });
 
   group('range', () {
@@ -1224,6 +1287,67 @@ void main() {
     state.selectSha('b2');
     await key(t, LogicalKeyboardKey.keyF);
     await expectTooltipsInSemantics(t);
+  });
+
+  group('the unmerged map:', () {
+    testWidgets('u swaps the graph and the detail for the map of the current branch', (t) async {
+      await mount(t);
+      expect(find.byType(GraphList), findsOneWidget);
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      expect(state.overview, isTrue);
+      expect(find.text('Unmerged off main'), findsOneWidget);
+      expect(find.byType(UnmergedMapView), findsOneWidget);
+      expect(find.text('3 branches · 2 stacked'), findsOneWidget);
+      // the normal list, its filter bar and the commit detail are gone
+      expect(find.byType(GraphList), findsNothing);
+      expect(find.byType(HistoryFilterBar), findsNothing);
+      expect(find.byType(CommitDetail), findsNothing);
+      // the map points at PR-a and PR-b, in the stack
+      expect(state.unmerged!.branches.map((b) => b.name), ['main', 'PR-a', 'PR-b']);
+    });
+
+    testWidgets('Esc or u returns to the graph; the list keys do not move the hidden graph', (t) async {
+      await mount(t);
+      state.select(0);
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      final selected = state.selection.value;
+      await key(t, LogicalKeyboardKey.keyJ);
+      expect(state.selection.value, selected); // the hidden list did not move
+      await key(t, LogicalKeyboardKey.escape);
+      expect(state.overview, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+      expect(find.text('Unmerged off main'), findsNothing);
+
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      expect(state.overview, isTrue);
+      await key(t, LogicalKeyboardKey.keyU);
+      expect(state.overview, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('the header button opens and closes it', (t) async {
+      await mount(t);
+      await t.tap(find.byTooltip('Unmerged branches off the current branch (u)'));
+      await t.pump();
+      await t.pump();
+      expect(state.overview, isTrue);
+      expect(find.text('Unmerged off main'), findsOneWidget);
+      await expectTooltipsInSemantics(t);
+      await t.tap(find.byTooltip('Back to the history (u)'));
+      await t.pump();
+      expect(state.overview, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {
+      await mount(t, with_: FakeHistoryBackend(branches: const [{'name': 'main', 'sha': 'm2'}]));
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      expect(find.text('No unmerged branches off main.'), findsOneWidget);
+    });
   });
 
   testWidgets(

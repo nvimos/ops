@@ -1,12 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kBackMouseButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/backend/models.dart';
+import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/state/prefs.dart';
+import 'package:nvimos_poc/state/pr.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/debug_bar.dart' show debugBarVisible;
+import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail, RailState;
+import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
 import 'package:nvimos_poc/ui/theme.dart';
+
+import 'support/temp_dirs.dart';
 
 Widget shell(Session s) =>
     SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: const Shell()));
@@ -139,5 +149,97 @@ void main() {
     debugBarVisible.value = false;
     await t.pump(const Duration(milliseconds: 1)); // flush the debug bar's zero-delay refresh
   });
+
+  testWidgets('History\'s commit menu pre-fills Pull request; head records the way back', (t) async {
+    Prefs.baseOverride = keepForCleanup(Directory.systemTemp.createTempSync('nvimos_shell_')).path;
+    addTearDown(() => Prefs.baseOverride = null);
+    final s = Session(prefs: Prefs.load())
+      ..backend = _HistoryBackend()
+      ..repo = RepoInfo({'cwd': '/repo', 'root': '/repo', 'head': 'main'})
+      ..conn = Conn.connected;
+    addTearDown(s.dispose);
+    await t.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await t.pumpWidget(shell(s));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    rail(t).onSelect(Mode.history);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    PrState pr() => t.widget<PrView>(find.byType(PrView, skipOffstage: false)).state!;
+
+    final view = t.widget<HistoryView>(find.byType(HistoryView, skipOffstage: false));
+    view.onPutInBase!('m0');
+    await t.pump();
+    expect(rail(t).mode, Mode.history, reason: 'base stays in History');
+    expect(pr().base, 'm0');
+
+    view.onPutInHead!('m0');
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(rail(t).mode, Mode.pullRequest);
+    expect(pr().head, 'm0');
+
+    await t.tapAt(const Offset(700, 850), buttons: kBackMouseButton);
+    for (var i = 0; i < 5; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(rail(t).mode, Mode.history, reason: 'the back button returns to History');
+  });
+}
+
+/// Just enough of a repo for History's graph and the Pull request view's refresh.
+class _HistoryBackend implements RepoBackend {
+  @override
+  Future<Branches> branches() async => Branches({
+    'current': 'main',
+    'branches': [
+      {'name': 'main', 'sha': 'm0'},
+    ],
+  });
+
+  @override
+  Future<List<GraphCommit>> graph({int limit = 500, int skip = 0, String since = '', String path = '', List<String> revs = const []}) async => [
+    GraphCommit({'sha': 'm0', 'parents': const [], 'author': 'Mira', 'date': 1764300000, 'subject': 'root', 'refs': ['main']}),
+  ];
+
+  @override
+  Future<List<Commit>> log(String base, String head) async => [];
+
+  @override
+  Future<PrDiff> diff(String base, String head) async => PrDiff({'base': base, 'head': head, 'files': []});
+
+  @override
+  Future<Set<String>> merged(String base) async => {};
+
+  @override
+  Future<List<String>> mergePreflight(String base, String head) async => [];
+
+  @override
+  Future<Status> status() async => Status({'branch': 'main', 'files': []});
+
+  @override
+  Future<List<FileEntry>> listFiles(List<String> dirs) async => [];
+
+  @override
+  Future<List<FileText>> readFiles(List<String> paths) async => [];
+
+  @override
+  Stream<PlanningChange> get planningChanges => const Stream.empty();
+
+  @override
+  Stream<NvimEvent> get events => const Stream.empty();
+
+  @override
+  Future<void> get done async {}
+
+  @override
+  Future<void> close() async {}
+
+  @override
+  dynamic noSuchMethod(Invocation i) => Future<Never>.error(UnimplementedError('${i.memberName}'));
 }
 

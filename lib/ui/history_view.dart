@@ -12,6 +12,7 @@ import 'history/graph_list.dart';
 import 'history/history_header.dart';
 import 'history/history_split.dart';
 import 'history/ref_filter.dart';
+import 'history/unmerged_map.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
 import 'page_step.dart';
@@ -20,16 +21,26 @@ import 'theme.dart';
 import 'view_bar.dart';
 import 'widgets.dart';
 
+/// What a commit's right-click menu offers.
+enum _CommitMenu { base, head }
+
 /// The History mode: the graph of the local branches on the left (or grouped by stack), the
 /// selected commit's detail and the diff of one of its files on the right, one side at a time when
 /// the mode is too narrow ([HistorySplit]). Keys: j / k move, Right / Left go list → files → diff
 /// and back (Right shows a hidden detail), `t` widens the range, `c` groups by stack, `f`
-/// shows only this stack, `/` and `p` filter, `m` switches a merge's diff, `y` copies the hash.
+/// shows only this stack, `/` and `p` filter, `m` switches a merge's diff, `y` copies the hash, `u`
+/// opens the unmerged map.
 class HistoryView extends StatefulWidget {
-  const HistoryView({super.key, required this.state, this.onRail});
+  const HistoryView({super.key, required this.state, this.onRail, this.onPutInBase, this.onPutInHead});
 
   final HistoryState state;
   final VoidCallback? onRail;
+
+  /// Put a commit of the graph in the Pull request view's base; null: no menu.
+  final ValueChanged<String>? onPutInBase;
+
+  /// Put a commit of the graph in the Pull request view's head; null: no menu.
+  final ValueChanged<String>? onPutInHead;
 
   @override
   State<HistoryView> createState() => HistoryViewState();
@@ -54,6 +65,7 @@ class HistoryViewState extends State<HistoryView> {
     'f': st.toggleStack,
     'b': _openRefs,
     'm': st.toggleCombined,
+    'u': st.toggleOverview,
     '/': () => _focusField(queryFocus),
     'p': () => _focusField(pathFocus),
   });
@@ -148,6 +160,43 @@ class HistoryViewState extends State<HistoryView> {
     focus.requestFocus();
   }
 
+  /// A commit's right-click menu: put it in the Pull request view's base or head. The row is
+  /// selected first, as a click would; Esc or a click elsewhere just closes the menu.
+  Future<void> _commitMenu(int row, Offset at) async {
+    final (base, head) = (widget.onPutInBase, widget.onPutInHead);
+    if (base == null || head == null) return;
+    st.select(row);
+    final commit = st.shown!.rows[row].commit;
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<_CommitMenu>(
+      context: context,
+      position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
+      items: const [
+        PopupMenuItem(value: _CommitMenu.base, height: 32, child: Text('Put in base')),
+        PopupMenuItem(value: _CommitMenu.head, height: 32, child: Text('Put in head')),
+      ],
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case _CommitMenu.base:
+        base(commit.sha);
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text('Base set to ${commit.short}. Right-click a commit for head.'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+      case _CommitMenu.head:
+        head(commit.sha); // the mode switch gives the keyboard to Pull request
+        return;
+      case null:
+        break;
+    }
+    focus.requestFocus();
+  }
+
   void _tapFile(int i) {
     st.openFile(i);
     focus.requestFocus();
@@ -185,6 +234,18 @@ class HistoryViewState extends State<HistoryView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
+    // The map has no list to move: Esc or u closes it, and the list's other keys are ignored.
+    if (st.overview) {
+      if (e.logicalKey == LogicalKeyboardKey.escape) {
+        st.toggleOverview();
+        return KeyEventResult.handled;
+      }
+      if (e.character == 'u' || e.logicalKey == LogicalKeyboardKey.keyU) {
+        _keys.pressLogical(LogicalKeyboardKey.keyU);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     if (e.logicalKey == LogicalKeyboardKey.escape && st.hasFilter) {
       _clearFilters();
       return KeyEventResult.handled;
@@ -217,7 +278,13 @@ class HistoryViewState extends State<HistoryView> {
           listenable: _prefs,
           builder: (context, _) => ViewBar(layout: _prefs.layout, mergeOpen: false, onLayout: _onLayout),
         ),
-        Expanded(child: HistorySplit(state: st, graph: _graphPane(), detail: _detailPane())),
+        Expanded(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: st.overviewChanged,
+            builder: (context, overview, _) =>
+                overview ? _overviewPane() : HistorySplit(state: st, graph: _graphPane(), detail: _detailPane()),
+          ),
+        ),
       ],
     ),
   );
@@ -246,37 +313,73 @@ class HistoryViewState extends State<HistoryView> {
     ),
   );
 
+  /// The map fills the pane, with its own header; the graph and the detail are not built.
+  Widget _overviewPane() => ListenableBuilder(
+    listenable: st,
+    builder: (context, _) => Column(
+      children: [
+        PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
+        Expanded(child: UnmergedMapView(state: st)),
+      ],
+    ),
+  );
+
   String _title() {
+    if (st.overview) {
+      final root = st.unmerged?.root;
+      return root == null ? 'Unmerged branches' : 'Unmerged off $root';
+    }
     final g = st.shown;
     if (g == null) return 'History';
     final n = g.rows.length;
     return 'History · $n${st.more && !st.hasFilter ? '+' : ''} commit${n == 1 ? '' : 's'}';
   }
 
-  List<Widget> _headerActions() => [
-    if (st.autoFetch.note != null) FetchNote(fetch: st.autoFetch),
-    Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
-    const SizedBox(width: 6),
-    ColumnsButton(columns: st.columns, onClose: focus.requestFocus),
-    const SizedBox(width: 2),
-    RefFilterButton(state: st, onOpen: _openRefs),
-    const SizedBox(width: 2),
-    ToggleAction(
-      icon: Icons.account_tree_outlined,
-      on: st.grouped,
-      tooltip: st.grouped ? 'Show the timeline (c)' : 'Group by stack (c)',
-      onPressed: st.toggleGrouped,
-    ),
-    const SizedBox(width: 2),
-    DetailToggle(state: st),
-    const SizedBox(width: 2),
-    Semantics(
-      container: true,
-      child: st.loading || st.paging
-          ? const Padding(padding: EdgeInsets.all(4), child: Spinner())
-          : IconAction(icon: Icons.refresh, tooltip: 'Reload the history (r)', onPressed: st.refresh),
-    ),
-  ];
+  List<Widget> _headerActions() {
+    if (st.overview) {
+      return [
+        if (st.unmergedLoading) const Padding(padding: EdgeInsets.all(4), child: Spinner()),
+        IconAction(
+          icon: Icons.refresh,
+          tooltip: 'Reload the unmerged map',
+          onPressed: () => st.loadUnmerged(force: true),
+        ),
+        const SizedBox(width: 2),
+        ToggleAction(icon: Icons.hub, on: true, tooltip: 'Back to the history (u)', onPressed: st.toggleOverview),
+      ];
+    }
+    return [
+      if (st.autoFetch.note != null) FetchNote(fetch: st.autoFetch),
+      Flexible(child: RangeSplitButton(range: st.range, onStep: st.stepRange, onPick: st.setRange)),
+      const SizedBox(width: 6),
+      ColumnsButton(columns: st.columns, onClose: focus.requestFocus),
+      const SizedBox(width: 2),
+      RefFilterButton(state: st, onOpen: _openRefs),
+      const SizedBox(width: 2),
+      ToggleAction(
+        icon: Icons.account_tree_outlined,
+        on: st.grouped,
+        tooltip: st.grouped ? 'Show the timeline (c)' : 'Group by stack (c)',
+        onPressed: st.toggleGrouped,
+      ),
+      const SizedBox(width: 2),
+      DetailToggle(state: st),
+      const SizedBox(width: 2),
+      ToggleAction(
+        icon: Icons.hub_outlined,
+        on: false,
+        tooltip: 'Unmerged branches off the current branch (u)',
+        onPressed: st.toggleOverview,
+      ),
+      const SizedBox(width: 2),
+      Semantics(
+        container: true,
+        child: st.loading || st.paging
+            ? const Padding(padding: EdgeInsets.all(4), child: Spinner())
+            : IconAction(icon: Icons.refresh, tooltip: 'Reload the history (r)', onPressed: st.refresh),
+      ),
+    ];
+  }
 
   Widget _graphBody() {
     final g = st.shown;
@@ -292,6 +395,7 @@ class HistoryViewState extends State<HistoryView> {
   }
 
   Widget _list(HistoryGraph g) {
+    final menu = widget.onPutInBase != null && widget.onPutInHead != null ? _commitMenu : null;
     if (st.grouped) {
       return GroupedList(
         graph: g,
@@ -301,6 +405,7 @@ class HistoryViewState extends State<HistoryView> {
         onTap: _tap,
         onFold: st.toggleFold,
         scroll: _listScroll,
+        onContextMenu: menu,
       );
     }
     return GraphList(
@@ -310,6 +415,7 @@ class HistoryViewState extends State<HistoryView> {
       onTap: _tap,
       scroll: _listScroll,
       onEnd: st.loadMore,
+      onContextMenu: menu,
     );
   }
 

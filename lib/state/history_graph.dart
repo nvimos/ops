@@ -158,7 +158,7 @@ List<GraphCommit> topoMerge(List<GraphCommit> a, List<GraphCommit> b) {
 /// stack parent of each local branch and the stacks. Immutable; a new load makes a new one, and
 /// [only] a laid-out subset of it (a filter) that keeps the segments.
 class HistoryGraph {
-  HistoryGraph._(this.rows, this.segments, this.defaultBranch, this.owners, this.loaded, this.stacks, this.complete, this.remotes)
+  HistoryGraph._(this.rows, this.segments, this.defaultBranch, this.owners, this.loaded, this.stacks, this.complete, this.remotes, this.reach)
     : bySha = {for (final (i, r) in rows.indexed) r.commit.sha: i};
 
   /// [commits] newest first in topological order (as `git log --topo-order` gives them);
@@ -278,7 +278,7 @@ class HistoryGraph {
     final loaded = {for (final c in commits) c.sha: c};
     final stacks = _stacks(segments, defaultBranch, loaded);
     final rows = _lanes(commits, owners, loaded, complete: complete, remotes: remotes);
-    return HistoryGraph._(rows, segments, defaultBranch, owners, loaded, stacks, complete, remotes);
+    return HistoryGraph._(rows, segments, defaultBranch, owners, loaded, stacks, complete, remotes, reach);
   }
 
   /// The stacks: each live branch off the default branch (or off nothing loaded) with the branches
@@ -395,6 +395,10 @@ class HistoryGraph {
   /// The remote names the rows' labels are told apart by.
   final Set<String> remotes;
 
+  /// What each local branch tip reaches among the loaded commits, by branch name; a branch whose
+  /// tip was not loaded is missing. Used to tell whether a branch is merged into another.
+  final Map<String, Set<String>> reach;
+
   /// The row of each shown commit.
   final Map<String, int> bySha;
 
@@ -414,9 +418,9 @@ class HistoryGraph {
         owners.putIfAbsent(c.sha, () => other.index);
         loaded.putIfAbsent(c.sha, () => c);
       }
-      return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), copy, defaultBranch, owners, loaded, stacks, complete, remotes);
+      return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), copy, defaultBranch, owners, loaded, stacks, complete, remotes, reach);
     }
-    return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), segs, defaultBranch, owners, loaded, stacks, complete, remotes);
+    return HistoryGraph._(_lanes(keep, owners, loaded, complete: complete, remotes: remotes), segs, defaultBranch, owners, loaded, stacks, complete, remotes, reach);
   }
 
   Segment segmentOf(GraphRow r) => r.segment < 0 ? Segment(-1, 'unnamed') : segments[r.segment];
