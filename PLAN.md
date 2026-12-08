@@ -1212,8 +1212,16 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
           - `%TEMP%\nvimos-ops\merge.<repo>.<branch>` (`<branch>` is head, `/` becomes `-`; the
             system's temp folder when `TEMP` is unset), one per head branch
           - made detached at base's commit with the merge in progress (`merge --no-commit --no-ff`);
-            one left from before, or its record after the folder was deleted by hand, is removed and
-            pruned first, so Merge makes it anew
+            the record of a folder deleted by hand is pruned first, so Merge makes it anew
+          - a merge that waits there (in progress, or committed and not yet in base) is never thrown
+            away unasked: Merge shows "A merge of <head> is already waiting" with the folder and the
+            resolved and unresolved files
+            - Cancel (default): nothing changes
+            - Start over (red): deletes the folder and starts anew; if more was resolved while the
+              question was open, it asks again
+            - Go on with it: opens it in the conflict view as it was left; offered only when it was
+              made from the commits base and head have now
+            - a relay without `merge.waiting` cannot tell, so Ops asks before every conflicted merge
           - a note names the files and the worktree, says base and the folder are as before, and has
             "open" (the first file in nvim-qt) and "throw away" (abort)
           - removed after the merge is committed, and by abort; a refused finish keeps it

@@ -59,6 +59,9 @@ class ViewBackend implements RepoBackend {
   }
 
   @override
+  Future<MergeWaiting?> mergeWaiting(String base, String head) async => null;
+
+  @override
   Future<MergeStart> mergeStart(String base, String head) async =>
       MergeStart({'path': '/webshop-merge', 'files': conflicting});
 

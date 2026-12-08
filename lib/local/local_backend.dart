@@ -9,6 +9,7 @@ import 'git_repo.dart';
 import 'ignored_paths.dart';
 import 'jobs.dart';
 import 'local_ignore.dart';
+import 'local_merges.dart';
 import 'local_planning.dart';
 import 'local_status.dart';
 import 'merge_beside.dart';
@@ -20,7 +21,7 @@ import 'system.dart';
 
 /// The repository without an editor: git, files, jobs and tracking through the
 /// local seams. Read-only for now; staging and commits arrive in TASK-163.
-class LocalBackend implements RepoBackend {
+class LocalBackend with LocalMergeCalls implements RepoBackend {
   LocalBackend._(this.root, this.repo, this.files, this.jobs) {
     _planning = LocalPlanning(
       rootOf: () => root,
@@ -40,7 +41,8 @@ class LocalBackend implements RepoBackend {
   /// Tests set a folder of their own.
   String? mergeTemp;
 
-  LocalMerge get _merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
+  @override
+  LocalMerge get merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
   LocalStatus get _status => LocalStatus(root, repo, _git);
   LocalIgnore get _ignore => LocalIgnore(root, repo);
   late final LocalPlanning _planning;
@@ -663,21 +665,10 @@ class LocalBackend implements RepoBackend {
     }
   }
 
-  @override
-  Future<MergeOutcome> merge(String base, String head, {MergeHow how = MergeHow.refuse}) =>
-      _merges.merge(base, head, how);
-
   /// Beside the checkout; a head checked out here is rebased in place ([rebase]).
   @override
   Future<String> mergeRebase(String base, String head) async =>
-      await repo.currentBranch() == head ? rebase(base, head) : _merges.rebase(base, head);
-
-  @override
-  Future<MergeCheck> mergeCheck(String base, String head, [String? path]) => _merges.check(base, head, path);
-
-  /// No editor here, so no buffer is ever unsaved: nothing to show.
-  @override
-  Future<void> openBufferInTab(int buf) async {}
+      await repo.currentBranch() == head ? rebase(base, head) : merges.rebase(base, head);
 
   @override
   Future<String> rebase(String base, String head) async {
@@ -700,32 +691,6 @@ class LocalBackend implements RepoBackend {
     await _git(['commit', '-q', '-F', '-'], stdin: message);
     return (await _git(['rev-parse', 'HEAD'])).stdout.trim();
   }
-
-  @override
-  Future<List<String>> mergePreflight(String base, String head) => _merges.preflight(base, head);
-
-  @override
-  Future<MergeStart> mergeStart(String base, String head) => _merges.start(base, head);
-
-  @override
-  Future<List<String>> mergeUnmerged(String path) => _merges.unmerged(path);
-
-  @override
-  Future<List<ConflictHunk>> mergeHunks(String path, String file) async => _merges.hunks(path, file);
-
-  @override
-  Future<void> mergePick(String path, String file, int index, String side) async =>
-      _merges.pick(path, file, index, side);
-
-  @override
-  Future<void> mergeAdd(String path, String file) => _merges.add(path, file);
-
-  @override
-  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
-      _merges.finish(base, head, path, how);
-
-  @override
-  Future<void> mergeAbort(String path) => _merges.abort(path);
 
   // Files (Tasks mode) ------------------------------------------------------------------------
 

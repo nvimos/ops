@@ -175,6 +175,9 @@ abstract interface class RepoBackend {
   /// Merges with conflicts, finished in a worktree of their own. Indexes are 0-based here.
   Future<List<String>> mergePreflight(String base, String head);
   Future<MergeStart> mergeStart(String base, String head);
+
+  /// The merge waiting where [mergeStart] would start one, which it deletes; null when none does.
+  Future<MergeWaiting?> mergeWaiting(String base, String head);
   Future<List<String>> mergeUnmerged(String path);
   Future<List<ConflictHunk>> mergeHunks(String path, String file);
   Future<void> mergePick(String path, String file, int index, String side);

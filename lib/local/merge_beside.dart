@@ -126,6 +126,26 @@ class LocalMerge {
     return out.split('\u0000').where((e) => e.isNotEmpty).toList();
   }
 
+  /// The merge that waits in [head]'s folder, which [start] would delete; null when there is none.
+  /// A folder git cannot read throws: nothing is deleted then.
+  Future<MergeWaiting?> waiting(String base, String head) async {
+    final path = pathFor(head);
+    if (FileSystemEntity.typeSync('$path/.git') == FileSystemEntityType.notFound) return null;
+    final at = await _out(['rev-parse', 'HEAD'], cwd: path);
+    var sides = ['HEAD', 'MERGE_HEAD'];
+    if (!await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
+      // committed already (a refused finish keeps it): it waits while base lacks it
+      if (!await _ok(['rev-parse', '-q', '--verify', 'HEAD^2'], cwd: path)) return null;
+      if (await _ok(['merge-base', '--is-ancestor', at, 'refs/heads/$base'])) return null;
+      sides = ['HEAD^1', 'HEAD^2'];
+    }
+    final [ours, theirs] = _lines(await _out(['rev-parse', ...sides], cwd: path));
+    final unresolved = await unmerged(path);
+    final files = {...await preflight(ours, theirs), ...unresolved}.toList();
+    final now = _lines(await _out(['rev-parse', 'refs/heads/$base', head]));
+    return MergeWaiting(path: path, files: files, unresolved: unresolved, canGoOn: files.isNotEmpty && '$now' == '${[ours, theirs]}');
+  }
+
   // Of [paths]: the ones with uncommitted changes to tracked files.
   Future<List<String>> _dirty(List<String> paths) async {
     if (paths.isEmpty) return const [];
