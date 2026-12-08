@@ -265,6 +265,9 @@ jobs:
             echo "VERSION is empty (check job output missing); refusing to create a release"
             exit 1
           fi
+          # The notes start at the last app release: GitHub could pick a ci-data one (tool/ci_metrics.md).
+          prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName \
+            --jq '[.[].tagName | select(startswith("v"))][0] // ""')
           gh release create "$VERSION" dist/*.zip dist/*-single.exe dist/*.dmg dist/*.AppImage dist/*.tar.gz \
             --repo "$GITHUB_REPOSITORY" --title "ops $VERSION" --generate-notes \
-            --prerelease
+            ${prev:+--notes-start-tag "$prev"} --prerelease

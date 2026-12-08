@@ -42,6 +42,9 @@ try {
       '--generate-notes'
     )
     if ($Prerelease) { $releaseArgs += '--prerelease' }
+    # The notes start at the last app release: GitHub could pick a ci-data one (tool/ci_metrics.md).
+    $previous = gh release list --repo nvimos/ops --exclude-drafts --limit 100 --json tagName --jq '[.[].tagName | select(startswith("v"))][0] // ""'
+    if ($previous) { $releaseArgs += '--notes-start-tag', $previous }
     Invoke-Native 'gh' $releaseArgs
   }
 } finally {

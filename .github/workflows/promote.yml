@@ -23,6 +23,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.event.inputs.tag }}"
+          if ($tag -like 'ci-*') { Write-Error "Refusing to promote CI data: $tag"; exit 1 }
           $isPrerelease = gh release view $tag --json isPrerelease -q '.isPrerelease'
           if ($isPrerelease -ne "true") {
             Write-Error "Refusing to promote non-prerelease: $tag"

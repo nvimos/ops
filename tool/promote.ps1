@@ -4,6 +4,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 if (-not $Tag) { throw 'tag= is required (e.g. make promote tag=v2026-11-30)' }
+if ($Tag -like 'ci-*') { throw "Refusing to promote CI data: $Tag" }
 
 $isPrerelease = gh release view $Tag --repo nvimos/ops --json isPrerelease -q '.isPrerelease'
 if ($isPrerelease -ne 'true') {
