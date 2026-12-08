@@ -247,7 +247,7 @@ Check _item(List<String> lines, Check topic, int end, bool nested) {
 /// numbered steps, checks with what belongs to them, code, sub-headings. [margin] blanks are taken
 /// off every line first (the body of an item, which is [nested]); line numbers stay the file's.
 ///
-/// A line scan, not a Markdown parser: PLAN.md (Tasks mode) says why.
+/// A line scan, not a Markdown parser: plan-md/tasks.md says why.
 List<Block> blocksIn(List<String> lines, int from, int to, {int margin = 0, bool nested = false}) {
   final out = <Block>[];
   final para = <String>[];

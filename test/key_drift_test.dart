@@ -3,10 +3,11 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/ui/key_catalog.dart';
 
-/// Where Help and PLAN.md differ today, table by table: `+key` is only in Help, `-key` only in PLAN.
+/// Where Help and PLAN (plan-md/keys.md) differ today, table by table: `+key` is only in Help,
+/// `-key` only in PLAN.
 /// This is an allowlist. The match is exact, so a new difference fails and so does one that is gone.
 /// Most entries are a key filed under another table, written in prose on one side, or a WASD alias
-/// PLAN leaves out. Fix the table or PLAN.md before adding one.
+/// PLAN leaves out. Fix the table or plan-md/keys.md before adding one.
 const differences = {
   'Global': '-. -/ -Ctrl+K -Esc -gi -r',
   'Any list': '+A +D +S +W +a +d +s +w -zM -zR -zc -zo',
@@ -76,14 +77,14 @@ Map<String, Set<String>> _planKeys(String plan) {
 }
 
 void main() {
-  test('each Help group names the keys of its table in PLAN.md', () {
-    final help = _helpKeys(), plan = _planKeys(File('PLAN.md').readAsStringSync());
+  test('each Help group names the keys of its table in plan-md/keys.md', () {
+    final help = _helpKeys(), plan = _planKeys(File('plan-md/keys.md').readAsStringSync());
     final found = <String, String>{};
     for (final table in {...help.keys, ...plan.keys}) {
       final h = help[table] ?? {}, p = plan[table] ?? {};
       final delta = [for (final k in h.difference(p)) '+$k', for (final k in p.difference(h)) '-$k']..sort();
       if (delta.isNotEmpty) found[table] = delta.join(' ');
     }
-    expect(found, differences, reason: '+ only in Help (lib/ui/key_catalog.dart), - only in PLAN.md ### Keys');
+    expect(found, differences, reason: '+ only in Help (lib/ui/key_catalog.dart), - only in plan-md/keys.md');
   });
 }

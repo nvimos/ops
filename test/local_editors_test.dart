@@ -191,7 +191,7 @@ void main() {
       expect(ids(found), ['code', 'notepad']);
     });
 
-    test('known editors keep the PLAN.md order', () async {
+    test('known editors keep the detection order', () async {
       final found = await machine(
         path: {
           'code': 'C:\\bin\\code.cmd',

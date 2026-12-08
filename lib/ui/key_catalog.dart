@@ -1,5 +1,5 @@
 /// The keys the app has, by where they work: the Help mode shows these rows as they are written
-/// here, and `test/key_drift_test.dart` compares them with the Keys tables in PLAN.md.
+/// here, and `test/key_drift_test.dart` compares them with the Keys tables in plan-md/keys.md.
 const keyTable = [
   (
     'Everywhere',
