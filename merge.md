@@ -196,16 +196,26 @@ Run `make test-interactive` on a real window before merge.
 
 ## Rehearsal (2026-12-08)
 
-A throwaway worktree `C:\Users\jazzo\ws\nvimos-ops-merge-rehearsal` on branch
-`PR-merge-rehearsal` rehearses the early merge order. It is local and not pushed.
+The merge is rehearsed in local worktrees. Nothing here is pushed. Each stage cherry-picks only
+the branch’s own commits, so no stack diff is merged.
 
-- Merged cleanly, in order: `PR-proofs`, `PR-ci-paths`, `PR-connect-cancel`, `PR-alt-letters`,
-  `PR-focus-regressions`, then `PR-history-map`.
-- `flutter analyze --no-fatal-infos`: only the 3 known pre-existing infos.
-- Targeted tests after phase 1: 118 passed.
-- History and shell tests after `PR-history-map`: 84 passed.
+| Stage | Branch | What it adds | Result |
+|---|---|---|---|
+| 1 | `PR-merge-rehearsal` | `PR-proofs`, `PR-ci-paths`, `PR-connect-cancel`, `PR-alt-letters`, `PR-focus-regressions`, `PR-history-map` | Clean merges. 118 targeted tests, then 84 History/shell tests. |
+| 2 | `PR-merge-rehearsal-safety` | safety tips: actions, merge, holes, pick, writes (with their improvements) | Clean cherry-picks. 82 targeted tests. |
+| 3 | `PR-merge-rehearsal-compress` | cleanup commits, `PR-trim`, `PR-key-catalog` | Clean cherry-picks. 124 targeted tests. |
+| 4 | `PR-merge-rehearsal-test` | test-speed commits, `PR-git-standin`, CI verify step | Clean cherry-picks. 19 of 20 tests passed; the only failure is the known ssh-environment test. |
+| 5 | `PR-merge-rehearsal-harness` | `PR-interactive-reset`, its review fixes, `PR-measure`, `PR-plan-tonight` | Clean cherry-picks. 20 harness tests passed. |
 
-No conflicts yet. The remaining phases still need their own rehearsal after the improvements.
+`flutter analyze --no-fatal-infos` shows only the 3 known infos at every stage. The combined
+harness branch is the closest thing to the big-merge candidate. A full `make test` run is in
+progress on it.
+
+Known environment failures, not merge conflicts:
+
+- `remote_branches_test` “fetch runs without a prompt…” fails when the machine has no ssh setup
+  for `GIT_SSH_COMMAND`.
+- `local_merge_test` can exceed the repo’s 11 s per-test limit; use the 55–60 s timeout.
 
 ## Improvement notes
 

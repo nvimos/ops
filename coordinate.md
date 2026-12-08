@@ -7,18 +7,17 @@ where the work is right now.
 
 ## Right now
 
-- Review branch: `PR-history-map` (local, commit `640b81a`, then the docs commit on top).
+- Review branch: `PR-history-map` (local; see `git log PR-history-map`).
 - Main worktree: `C:\Users\jazzo\ws\nvimos-ops`, currently on `PR-history-map`.
-- Merge rehearsal: `C:\Users\jazzo\ws\nvimos-ops-merge-rehearsal`, branch
-  `PR-merge-rehearsal`.
+- Full rehearsal train: `C:\Users\jazzo\ws\nvimos-ops-merge-rehearsal-harness`, branch
+  `PR-merge-rehearsal-harness`.
 - The review branch is **not pushed**. The shell tool rejected `git push` with
   `Permission denied: shell`, so `PR-history-map` and the improvement commits are local only.
 
 ## What I am doing now
 
-1. Rehearsing phase 2 (safety) with only the relevant tip commits cherry-picked onto the rehearsal
-   branch.
-2. Keeping the merge rehearsal green as the improved tips land.
+1. Running the full `make test` on `PR-merge-rehearsal-harness`, the combined big-merge candidate.
+2. Keeping `merge.md` and this file current as the rehearsal results come in.
 3. Preparing a draft PR for `PR-history-map` so other people can review the two History features
    and `merge.md`.
 
@@ -51,22 +50,23 @@ The five started improvements have all reported and are committed locally.
 
 ### Merge rehearsal
 
-`PR-merge-rehearsal` already contains, in order:
+The rehearsal branches cherry-pick only the branches’ own commits, never their stack diffs.
 
-- `PR-proofs`
-- `PR-ci-paths`
-- `PR-connect-cancel`
-- `PR-alt-letters`
-- `PR-focus-regressions`
-- `PR-history-map`
+| Stage | Branch | Adds | Result |
+|---|---|---|---|
+| 1 | `PR-merge-rehearsal` | proofs, ci-paths, connect-cancel, alt-letters, focus-regressions, history-map | 118 tests, then 84 History/shell tests |
+| 2 | `PR-merge-rehearsal-safety` | actions, merge, holes, pick, writes + their improvements | 82 tests |
+| 3 | `PR-merge-rehearsal-compress` | cleanup, trim, key-catalog | 124 tests |
+| 4 | `PR-merge-rehearsal-test` | test-speed, git-standin, CI verify | 19/20; the failure is the known ssh-environment test |
+| 5 | `PR-merge-rehearsal-harness` | interactive-reset, review-fixes, measure, plan-tonight | 20 harness tests |
 
-All merged cleanly. `flutter analyze --no-fatal-infos` shows only the 3 known infos. 118 targeted
-tests passed after phase 1; 84 History/shell tests passed after `PR-history-map`.
+Every stage is clean on cherry-pick and on `flutter analyze --no-fatal-infos` except the 3 known
+infos. Stage 5 is the combined big-merge candidate.
 
 ## In progress
 
-- Phase 2 rehearsal: cherry-pick only the safety tips onto the rehearsal branch instead of merging
-  the whole stacks.
+- Full `make test` on `PR-merge-rehearsal-harness`.
+- Publish `PR-history-map` once `git push` is allowed.
 
 ## Planned
 
@@ -99,22 +99,28 @@ tests passed after phase 1; 84 History/shell tests passed after `PR-history-map`
 | Worktree | Branch | Purpose |
 |---|---|---|
 | `nvimos-ops` | `PR-history-map` | Review branch: History features, `merge.md`, this file. |
-| `nvimos-ops-merge-rehearsal` | `PR-merge-rehearsal` | Local dry run of the early merge order. |
+| `nvimos-ops-merge-rehearsal` | `PR-merge-rehearsal` | Stage 1: early merge order. |
+| `nvimos-ops-merge-rehearsal-safety` | `PR-merge-rehearsal-safety` | Stage 2: safety tips. |
+| `nvimos-ops-merge-rehearsal-compress` | `PR-merge-rehearsal-compress` | Stage 3: cleanup and key catalog. |
+| `nvimos-ops-merge-rehearsal-test` | `PR-merge-rehearsal-test` | Stage 4: test speed and GitTape. |
+| `nvimos-ops-merge-rehearsal-harness` | `PR-merge-rehearsal-harness` | Stage 5: interactive harness and docs; full big-merge candidate. |
 | `nvimos-ops-ci-paths` | `PR-ci-paths` | Improved. |
 | `nvimos-ops-connect-cancel` | `PR-connect-cancel` | Improved. |
 | `nvimos-ops-safe-writes` | `PR-safe-writes` | Improved. |
-| `nvimos-ops-git-standin` | `PR-git-standin` | Improved. |
-| `nvimos-ops-safe-pick` | `PR-safe-pick` | Improvement in progress. |
+| `nvimos-ops-git-standin` | `PR-git-standin` | Improved, with the git-version caveat. |
+| `nvimos-ops-safe-pick` | `PR-safe-pick` | Improved. |
 | other `nvimos-ops-*` | `PR-*` | Waiting for review/merge in the plan. |
 
 ## Risks
 
 - GitTape’s saved answers are git-version-sensitive. The CI verify step is only useful if CI runs
   the same Git for Windows as the recordings, or if the tapes are re-recorded for the runner’s git.
-- The phase 2 and later rehearsals are in progress; only phase 1 and `PR-history-map` are proven
-  clean so far.
+- The combined rehearsal is clean on cherry-pick and targeted tests, but the full `make test` run
+  is still in progress.
 - `test/local_merge_test.dart` can exceed the repo’s 11 s per-test limit on this machine (~20 s on
   one untouched case). Run it with a raised timeout before treating a timeout as a regression.
+- `remote_branches_test` “fetch runs without a prompt…” fails where the machine has no ssh setup
+  for `GIT_SSH_COMMAND`; that is an environment failure, not a merge conflict.
 - The review branch and the improved tips are local; nobody outside this machine can see them yet.
 
 ## Blocker
@@ -143,5 +149,5 @@ committed locally and stay on their own branches.
 
 ## Change log
 
-- 2026-12-08: `merge.md` and the review branch created; four improvements landed; rehearsal green;
-  push blocked.
+- 2026-12-08: `merge.md` and the review branch created; five improvements landed; all five rehearsal
+  stages cherry-pick cleanly; the full suite is running on the combined candidate; push blocked.
