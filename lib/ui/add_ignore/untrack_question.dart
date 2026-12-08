@@ -29,4 +29,5 @@ Future<bool> _ask(BuildContext context, List<String> files) => confirm(
   okLabel: 'Ignore and untrack',
   okTip: 'Write the ignore rule, stop tracking, and lose the staged version',
   danger: true,
+  keep: true,
 );
