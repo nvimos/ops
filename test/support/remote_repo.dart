@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'nvim.dart';
+import 'repo_template.dart';
 import 'temp_dirs.dart';
 
 /// A repository with two bare remotes, `origin` and `m1`, for the tests of remote branches.
@@ -15,22 +16,20 @@ class RemoteRepo {
 
   String get path => work.path.replaceAll(r'\', '/');
 
-  /// A fresh bare repository.
-  static Future<Directory> bare() async {
-    final d = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_remote_'));
-    await git(d, ['init', '-q', '--bare', '-b', 'main']);
-    return d;
-  }
-
+  /// A copy of one built per test file ([copiesOf]); its remote URLs name its own two bares.
   static Future<RemoteRepo> make() async {
-    final work = await makeRepo();
-    final origin = await bare();
-    final m1 = await bare();
-    await git(work, ['remote', 'add', 'origin', origin.path]);
-    await git(work, ['remote', 'add', 'm1', m1.path]);
-    await git(work, ['push', '-q', '-u', 'origin', 'main']);
-    await git(work, ['push', '-q', 'm1', 'main', 'main:mac-run/main']);
-    await git(work, ['fetch', '-q', 'm1']);
+    final copies = await copiesOf('remote', ['nvimos_repo_', 'nvimos_remote_', 'nvimos_remote_'], (d) async {
+      final [work, origin, m1] = d;
+      await fillRepo(work);
+      await git(origin, ['init', '-q', '--bare', '-b', 'main']);
+      await git(m1, ['init', '-q', '--bare', '-b', 'main']);
+      await git(work, ['remote', 'add', 'origin', origin.path]);
+      await git(work, ['remote', 'add', 'm1', m1.path]);
+      await git(work, ['push', '-q', '-u', 'origin', 'main']);
+      await git(work, ['push', '-q', 'm1', 'main', 'main:mac-run/main']);
+      await git(work, ['fetch', '-q', 'm1']);
+    });
+    final [work, origin, m1] = copies;
     return RemoteRepo._(work, origin, m1);
   }
 
