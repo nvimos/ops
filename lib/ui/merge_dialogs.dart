@@ -20,7 +20,11 @@ class MergeFlow {
     required this.run,
     required this.rebase,
     required this.again,
+    this.open,
   });
+
+  /// The open merge that [again] throws away, for Finish in the conflict view; null: there is none.
+  final MergeConflict? open;
 
   final String base, head;
   final ConflictController controller;
@@ -94,16 +98,34 @@ Future<void> _unsaved(BuildContext context, ConflictController controller, Unsav
   if (context.mounted) showActionError(context, err);
 }
 
+/// What the rebase question says about the open merge it throws away: [work] are the files holding
+/// resolutions or edits (null: cannot be told, then [conflicted] names them).
+String droppedText(List<String>? work, List<String> conflicted) => switch (work) {
+  null => '\n\nThe open merge is thrown away. Ops cannot tell what was done in it (it was started by an older '
+      'relay or version): every resolution and edit is lost. It conflicted in:\n${conflicted.join('\n')}',
+  [] => '',
+  _ => '\n\nThe open merge is thrown away, and your resolutions and edits in these files are lost:\n${work.join('\n')}',
+};
+
 Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async {
+  final open = f.open;
+  final work = open == null ? const <String>[] : await f.controller.work(open.path);
+  if (!context.mounted) return;
   final ok = await confirm(
     context,
     title: 'Rebase ${f.head} onto ${f.base}, then merge?',
     text: '${f.base} moved while the merge ran, so nothing was saved.\n'
-        'The rebase happens beside your checkout: your folder and the branch you are on stay as they are.',
+        'The rebase happens beside your checkout: your folder and the branch you are on stay as they are.'
+        '${droppedText(work, open?.files ?? const [])}',
     okLabel: 'Rebase and merge',
     okTip: 'Rebase ${f.head} onto ${f.base} beside the checkout, then merge it',
+    danger: work == null || work.isNotEmpty,
+    keep: true,
   );
   if (!ok || !context.mounted) return;
+  final changed = open == null ? null : await f.controller.unshownWork(open.path, work);
+  if (!context.mounted) return;
+  if (changed != null) return showActionError(context, 'Not rebased: $changed.');
   final err = await f.rebase();
   if (!context.mounted) return;
   if (err != null) return showActionError(context, err);

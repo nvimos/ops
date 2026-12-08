@@ -33,7 +33,10 @@ class MergeConflict {
 /// What a merge did: an error, a note for the user, and the conflict it stopped on (the conflict
 /// view is then open).
 class MergeResult {
-  const MergeResult({this.error, this.note, this.conflict, this.waiting});
+  const MergeResult({this.error, this.note, this.conflict, this.waiting, this.gone});
+
+  /// The conflicts went away under a merge that holds work: nothing was done, ask.
+  final GoneConflicts? gone;
 
   final String? error;
   final String? note;
@@ -44,6 +47,15 @@ class MergeResult {
 
   /// Base moved while the merge ran (the backends' move_base): nothing was saved, a rebase helps.
   bool get baseMoved => error?.contains(baseMovedText) ?? false;
+}
+
+/// An open [merge] whose branches now merge cleanly, and the files of it that hold [work] (null:
+/// that cannot be told).
+class GoneConflicts {
+  const GoneConflicts(this.merge, this.work);
+
+  final MergeConflict merge;
+  final List<String>? work;
 }
 
 /// The text the backends' merge error carries when base moved during the merge.
@@ -134,28 +146,80 @@ class ConflictController extends ChangeNotifier {
     return result;
   }
 
+  /// What throwing away the merge at [path] loses (RepoBackend.mergeWork); null: cannot be told.
+  Future<List<String>?> work(String path) async {
+    List<String>? files;
+    final err = await _run((x) async => files = await x.mergeWork(path));
+    return err == null ? files : null;
+  }
+
+  /// Why an answer about [shown] must not be acted on: the merge at [path] holds more by now.
+  /// Null: nothing new, or the question said it could not tell.
+  Future<String?> unshownWork(String path, List<String>? shown) async {
+    if (shown == null) return null;
+    final now = await work(path);
+    final fresh = now?.where((f) => !shown.contains(f)).toList();
+    if (fresh != null && fresh.isEmpty) return null;
+    return fresh == null ? 'the merge could not be checked again' : '${fresh.join(', ')} changed while you were asked';
+  }
+
   /// Rebase head onto base beside the checkout, for a merge whose base moved; the error text or null.
   Future<String?> rebaseBeside(String base, String head) => _run((x) => x.mergeRebase(base, head));
 
   /// Show the unsaved buffer a merge refused on in a new editor tab.
   Future<String?> openBuffer(int buf) => _run((x) => x.openBufferInTab(buf));
 
+  /// Both modes build a conflict view: one check, and one question, at a time.
+  bool _rechecking = false;
+
   /// Run again when the conflict view opens: a conflict that is gone turns the merge into a plain one
-  /// (the worktree is thrown away), and the user is told so.
+  /// (the worktree is thrown away), and the user is told so. A merge that holds work is left alone:
+  /// [MergeResult.gone] then asks for [mergeCleanly] or [keepMerge].
   Future<MergeResult> recheck() async {
     final c = current;
-    if (c == null) return const MergeResult();
-    String? clean;
+    if (c == null || _rechecking) return const MergeResult();
+    _rechecking = true;
+    var clean = false;
+    List<String>? held;
     final err = await _run((x) async {
       if ((await x.mergePreflight(c.base, c.head)).isNotEmpty) return;
-      await x.mergeAbort(c.path);
-      clean = 'The conflicts are gone: ${c.head} merges into ${c.base} without them';
+      held = await x.mergeWork(c.path);
+      clean = true;
     });
-    if (err != null || clean == null) return MergeResult(error: err);
-    current = null;
-    _prefs.setLayout(DiffLayout.unified);
-    final again = await merge(c.base, c.head);
-    return MergeResult(error: again.error, note: clean);
+    if (clean && (held == null || held!.isNotEmpty)) return MergeResult(gone: GoneConflicts(c, held));
+    final result = clean ? await _plain(c, holdsWork: false) : MergeResult(error: err);
+    _rechecking = false;
+    return result;
+  }
+
+  /// The answer "keep the merge": the folder and my edits stay.
+  void keepMerge() => _rechecking = false;
+
+  /// The answer "merge cleanly": refused when the merge holds more than the question named.
+  Future<MergeResult> mergeCleanly(GoneConflicts gone) async {
+    final changed = await unshownWork(gone.merge.path, gone.work);
+    final result = changed == null
+        ? await _plain(gone.merge, holdsWork: true)
+        : MergeResult(error: 'Not merged: $changed.');
+    _rechecking = false;
+    return result;
+  }
+
+  /// A merge that [holdsWork] is thrown away only after the plain one went through.
+  Future<MergeResult> _plain(MergeConflict c, {required bool holdsWork}) async {
+    Future<void> drop(RepoBackend x) async {
+      await x.mergeAbort(c.path);
+      current = null;
+    }
+
+    final err = await _run((x) async {
+      if (!holdsWork) await drop(x);
+      await x.merge(c.base, c.head);
+      if (holdsWork) await drop(x);
+    });
+    if (current == null) _prefs.setLayout(DiffLayout.unified);
+    notifyListeners();
+    return MergeResult(error: err, note: 'The conflicts are gone: ${c.head} merges into ${c.base} without them');
   }
 
   Future<String?> _action(Future<void> Function(RepoBackend x, MergeConflict c) action) async {

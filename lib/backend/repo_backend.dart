@@ -182,6 +182,10 @@ abstract interface class RepoBackend {
 
   /// The merge waiting where [mergeStart] would start one, which it deletes; null when none does.
   Future<MergeWaiting?> mergeWaiting(String base, String head);
+
+  /// The files of the merge at [path] that were resolved or changed since it was started: what
+  /// throwing it away loses. Null when that cannot be told (an older relay, or a merge it started).
+  Future<List<String>?> mergeWork(String path);
   Future<List<String>> mergeUnmerged(String path);
   Future<List<ConflictHunk>> mergeHunks(String path, String file);
   Future<void> mergePick(String path, String file, int index, String side);

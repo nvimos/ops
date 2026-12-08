@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../backend/models.dart';
+import '../backend/repo_backend.dart' show CheckoutHow;
 import '../state/changes.dart';
 import '../state/commit_template.dart';
 import '../state/picker_focus.dart';
@@ -159,7 +160,7 @@ class ChangesViewState extends State<ChangesView> {
   /// lists them first, and Cancel (the default) leaves everything as it is.
   Future<void> _switchBranch(String branch) async {
     if (branch == st.status?.branch) return focus.requestFocus();
-    final guard = await guardCheckout(context, st, branch, ref: 'refs/heads/$branch', report: _report);
+    final guard = await _guard(branch, ref: 'refs/heads/$branch');
     if (guard != null) _report(await st.switchBranch(branch, how: guard.how));
     if (mounted) focus.requestFocus();
   }
@@ -171,7 +172,7 @@ class ChangesViewState extends State<ChangesView> {
     final clash = choice != null && choice.track ? st.trackClash(b, name: choice.name) : null;
     if (clash != null) _report(clash);
     final target = choice == null || clash != null ? null : (choice.track ? (choice.name ?? b.name) : b.full);
-    final guard = target == null || !mounted ? null : await guardCheckout(context, st, target, ref: b.ref, report: _report);
+    final guard = target == null || !mounted ? null : await _guard(target, ref: b.ref);
     if (guard != null) _report(await st.checkoutRemote(b, choice!, how: guard.how));
     if (mounted) focus.requestFocus();
   }
@@ -179,9 +180,12 @@ class ChangesViewState extends State<ChangesView> {
   /// The bar's Fast-forward: the same guard as a switch, then the checked-out branch moves.
   Future<void> _fastForward() async {
     final offer = st.fastForwardOffer;
-    final guard = offer == null ? null : await guardCheckout(context, st, offer.branch, ref: null, report: _report);
+    final guard = offer == null ? null : await _guard(offer.branch, upstream: offer.upstream);
     if (guard != null) _report(await st.fastForward(how: guard.how));
   }
+
+  Future<({CheckoutHow? how})?> _guard(String target, {String? ref, String? upstream}) =>
+      guardCheckout(context, st.session, target, ref: ref, upstream: upstream, files: st.wipedByCheckout, report: _report);
 
   Future<void> _moveDir(String dir, bool staged) async => _report(await st.moveDir(dir, staged: staged));
 

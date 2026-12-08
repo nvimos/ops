@@ -1236,6 +1236,14 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
           - a conflicting rebase is undone and names the files
           - then the merge runs again from the start, with the same choice for my edits (from the
             conflict view the old merge worktree is thrown away first)
+          - from the conflict view the question names the files of the open merge that were resolved
+            or changed since it was started: their content is lost
+            - Cancel is the default: Enter, Space and Esc keep the merge
+            - if more changes while the question is open, nothing runs and an error names it
+            - when that cannot be told (a relay without `merge.work`, or a merge started without
+              its record), it says so and names the conflicted files
+            - the record: `merge.start` writes `ops-start` in the merge worktree's git dir, the
+              hashes of the files as the merge left them
           - strong preference, decided 2026-11-15: rebase, not a second merge, so the history of base
             reads as one straight line
           - the plain `git merge` on a clean checkout has no such guard: git merges into what base is
@@ -1249,6 +1257,15 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
             `=======` line; the error names the file and the first marker line, and the file stays
             unresolved
           - "finish" (enabled once every file is added) completes the merge; "abort" throws it away
+          - the view checks again when it opens; when the branches now merge cleanly:
+            - nothing was resolved or edited in the open merge: it is removed, the merge is made
+              plain and a note says the conflicts are gone
+            - else (or when that cannot be told) nothing is removed and "The conflicts are gone"
+              asks, naming the files
+              - Cancel (default; Enter, Space, Esc): the merge stays; asked again the next time
+                the view opens
+              - Merge cleanly (red): merges, then deletes the open merge; a refused merge keeps it,
+                and so does a file changed while the question was open
             - verify first: no unmerged path left, no conflict marker in a staged file; tests and
               analysis are optional, not a gate
             - then the commit in the merge worktree, base moves with `update-ref` guarded by the commit
@@ -1448,14 +1465,29 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
       does not keep them; other untracked files stay and are not listed
       - if one appears while the question is open, the discard does not run and an error names it
       - when they cannot be listed (a relay without `git.checkout_overwrites`), the modal says so
-      - not in the Fast-forward modal, and not asked when no tracked file is changed
+      - ignored ones are marked "ignored": git writes over those without a word, so Stash and
+        checkout loses them too, which the modal says; one appearing meanwhile stops that as well
+    - with no tracked file changed, ignored files here that the target has are still asked about
+      ("Switch to <branch>?", naming them): Cancel (default) or "Switch and overwrite" (red); a
+      relay that cannot list them is asked every time, saying it could not check
+    - this holds for every switch: a local branch, a remote one detached or tracked
     - Cancel is the default button: Enter and Space (and Esc) leave everything as it is
     - Stash and checkout: stashes the changes (`nvimos: before switching to <branch>`), then switches;
       when the switch fails the stash is put back
     - Checkout and discard (red): throws the changes away; reached only by navigating to it or clicking it
     - unsaved buffers in Neovim always refuse the checkout
-    - no changes in the way: the branch is checked out at once, without the modal
+    - nothing in the way: the branch is checked out at once, without a modal
   - the backend does the work (`git.checkout(branch, how)`, `how` = `stash` or `force`)
+- Fast-forward (the bar of Changes and Pull request, for a branch behind its upstream)
+  - a branch that is not checked out just moves: no file is touched, nothing is asked
+  - the checked-out branch with uncommitted changes: the modal of a switch ("Stash and
+    fast-forward", "Fast-forward and discard"), listing the untracked files the upstream has too
+  - with none, but ignored files here that the upstream has: "Fast-forward <branch>?" names them
+    - Cancel (default; Enter, Space, Esc): the branch stays where it was
+    - Fast-forward and overwrite (red): their content here is lost
+    - an untracked file that is not ignored needs no question: git itself refuses
+  - a file that appears while a question is open stops it, and an error names it
+  - a relay that cannot list them: asked every time, saying it could not check
 - each file row of CHANGES has an "add" button at its right end (tooltip "Stage current file"), each
   file row of STAGED a checked box ("Unstage current file"): a click moves the file to the other
   list at once

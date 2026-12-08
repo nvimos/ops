@@ -8,17 +8,19 @@ import 'widgets.dart';
 
 /// Ask what to do before switching to [branch] with [files] changed. Null: Cancel (the default
 /// button, so Enter and Space cancel; so does Esc); otherwise how to take the changes along.
-/// [fastForward]: the checked-out [branch] moves to its upstream instead, and the words say so.
+/// [upstream]: the checked-out [branch] moves to it instead, and the words say so.
 /// [overwritten]: the untracked files a discard writes over; null when they cannot be listed.
+/// [ignored]: those of them that are ignored, which a stash does not save either.
 Future<CheckoutHow?> askCheckout(
   BuildContext context, {
   required String branch,
   required List<StatusFile> files,
   List<String>? overwritten = const [],
-  bool fastForward = false,
+  List<String> ignored = const [],
+  String? upstream,
 }) => showDialog<CheckoutHow>(
   context: context,
-  builder: (_) => CheckoutDialog(branch: branch, files: files, overwritten: overwritten, fastForward: fastForward),
+  builder: (_) => CheckoutDialog(branch: branch, files: files, overwritten: overwritten, ignored: ignored, upstream: upstream),
 );
 
 /// The words of [CheckoutDialog] for a switch or a fast-forward.
@@ -28,14 +30,22 @@ typedef _Words = ({String title, String deed, String cancel, String stash, Strin
 /// uncommitted changes: lists the files, offers Cancel (focused), Stash and checkout, and Checkout
 /// and discard (red, never the default).
 class CheckoutDialog extends StatelessWidget {
-  const CheckoutDialog({super.key, required this.branch, required this.files, this.overwritten = const [], this.fastForward = false});
+  const CheckoutDialog({
+    super.key,
+    required this.branch,
+    required this.files,
+    this.overwritten = const [],
+    this.ignored = const [],
+    this.upstream,
+  });
 
   final String branch;
   final List<StatusFile> files;
   final List<String>? overwritten;
-  final bool fastForward;
+  final List<String> ignored;
+  final String? upstream;
 
-  _Words get _words => fastForward
+  _Words get _words => upstream != null
       ? (
           title: 'Fast-forward $branch?',
           deed: 'the fast-forward',
@@ -60,7 +70,14 @@ class CheckoutDialog extends StatelessWidget {
     child: AlertDialog(
       backgroundColor: C.surface,
       title: Text(_words.title, style: T.title),
-      content: _Body(files: files, deed: _words.deed, branch: branch, overwritten: overwritten),
+      content: _Body(
+        files: files,
+        deed: _words.deed,
+        stash: _words.stash,
+        from: upstream ?? branch,
+        overwritten: overwritten,
+        ignored: ignored,
+      ),
       actions: [
         SelectionContainer.disabled(
           child: Wrap(
@@ -103,18 +120,27 @@ class _DialogButton extends StatelessWidget {
 String _kind(StatusFile f) => f.index == 'A' ? 'added' : (f.worktree == 'D' || f.index == 'D' ? 'deleted' : 'modified');
 
 class _Body extends StatelessWidget {
-  const _Body({required this.files, required this.deed, required this.branch, required this.overwritten});
+  const _Body({
+    required this.files,
+    required this.deed,
+    required this.stash,
+    required this.from,
+    required this.overwritten,
+    required this.ignored,
+  });
 
   final List<StatusFile> files;
-  final String deed, branch;
+  final String deed, stash, from;
   final List<String>? overwritten;
+  final List<String> ignored;
 
   /// The line above the untracked files, or null when a discard writes over none.
   String? get _untracked => switch (overwritten) {
     null => 'Could not check which untracked files a discard would overwrite (an older relay cannot).',
     [] => null,
-    final u => '${u.length} untracked file${u.length == 1 ? '' : 's'} that $branch has too: discarding overwrites '
-        '${u.length == 1 ? 'it' : 'them'}, and a stash does not keep ${u.length == 1 ? 'it' : 'them'}:',
+    final u => '${u.length} untracked file${u.length == 1 ? '' : 's'} that $from has too: discarding overwrites '
+        '${u.length == 1 ? 'it' : 'them'}, and a stash does not keep ${u.length == 1 ? 'it' : 'them'}'
+        '${ignored.isEmpty ? '' : ' ($stash writes over the ignored ones too)'}:',
   };
 
   @override
@@ -131,7 +157,8 @@ class _Body extends StatelessWidget {
         const SizedBox(height: 10),
         _FileList(lines: [for (final f in files) _FileLine(_kind(f), f.path)]),
         if (_untracked != null) ...[const SizedBox(height: 10), Text(_untracked!, style: T.body)],
-        if (overwritten?.isNotEmpty ?? false) _FileList(lines: [for (final p in overwritten!) _FileLine('untracked', p)]),
+        if (overwritten?.isNotEmpty ?? false)
+          _FileList(lines: [for (final p in overwritten!) _FileLine('untracked', p, ignored: ignored.contains(p))]),
       ],
     ),
   );
@@ -150,9 +177,10 @@ class _FileList extends StatelessWidget {
 }
 
 class _FileLine extends StatelessWidget {
-  const _FileLine(this.kind, this.path);
+  const _FileLine(this.kind, this.path, {this.ignored = false});
 
   final String kind, path;
+  final bool ignored;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -162,6 +190,7 @@ class _FileLine extends StatelessWidget {
         StatusMark(kind),
         const SizedBox(width: 8),
         Expanded(child: Text(path, style: T.body, overflow: TextOverflow.ellipsis)),
+        if (ignored) Text('ignored', style: T.body),
       ],
     ),
   );
