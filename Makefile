@@ -23,7 +23,7 @@ concurrency_flag = $(if $(test_concurrency),--concurrency=$(test_concurrency))
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -191,6 +191,15 @@ filter ?=
 # Milliseconds per action the app recorded; which=last|totals|<n sessions back>, filter=tasks.
 timings: ## UI timings the app recorded
 	@pwsh -NoProfile -File tool/timings.ps1 -Which '$(which)' -Filter '$(filter)'
+
+show    ?=
+history ?=
+n       ?=
+
+# What tool/test.ps1 recorded of the test runs (%APPDATA%/nvimos/test-times), read only: no test
+# runs. show=files (default)|cases|failed, history=<test file>, filter=<text>, n=<rows> (10; 0 all).
+test-times: ## recorded test times (show=cases|failed, history=, filter=)
+	@$(flutter_root)/bin/dart.bat tool/test_times.dart 'show=$(show)' 'history=$(history)' 'filter=$(filter)' 'n=$(n)'
 
 # Tasks checkbox clicks in a 300-task repo with a headless Neovim.
 measure: ## time Tasks checkbox clicks
