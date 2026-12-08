@@ -351,25 +351,18 @@ void main() {
     final (_, add, repo) = await localRepo();
     await Directory('${repo.path}/build').create();
     await File('${repo.path}/build/x.bin').writeAsString('x');
-    final r = add.repo!;
+    await git(Directory('${repo.path}/build'), ['init', '-q']); // git lists a nested repository as a folder row
+    await add.store.refresh();
+    await until(() => add.visible.any((r) => r.path == 'build/'));
+    add.click(add.visible.indexWhere((r) => r.path == 'build/'));
 
-    final targets = IgnoreRules.targets(
-      repoPath: repo.path,
-      gitignoreFiles: await r.gitignoreFiles(),
-      localExclude: await r.localExcludePath(),
-      path: 'build/',
-    );
-    final inside = targets.first;
+    final choice = (await IgnoreChoice.forSelection(add))!;
+    final inside = choice.targets.first;
     expect(inside.kind, IgnoreTargetKind.folderGitignore);
     expect(inside.dir, 'build');
-    expect(inside.path, endsWith('/build/.gitignore'));
+    expect(inside.path, 'build/.gitignore');
     expect(inside.exists, isFalse, reason: 'the dialog says it will be made');
-    expect(IgnoreRules.targets(
-      repoPath: repo.path,
-      gitignoreFiles: await r.gitignoreFiles(),
-      localExclude: await r.localExcludePath(),
-      path: 'build/',
-    ).map((t) => t.kind), [
+    expect(choice.targets.map((t) => t.kind), [
       IgnoreTargetKind.folderGitignore,
       IgnoreTargetKind.projectGitignore,
       IgnoreTargetKind.localExclude,
@@ -379,8 +372,9 @@ void main() {
     expect(IgnoreRules.pattern(scope: IgnoreScope.folder, targetDir: inside.dir, path: 'build/'), '*');
     expect(IgnoreRules.pattern(scope: IgnoreScope.file, targetDir: inside.dir, path: 'build/'), '*');
 
-    await r.appendIgnoreLine(inside.path, '*');
-    expect(await File(inside.path).readAsString(), contains('*'));
+    choice.setTarget(0);
+    expect((await choice.apply()).error, isNull);
+    expect(await File('${repo.path}/${inside.path}').readAsString(), contains('*'));
   });
 
   testWidgets('the dialog shows the rules, and the scope and target keys change them', (t) async {
