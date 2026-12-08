@@ -329,6 +329,15 @@ class NvimBackend implements RepoBackend, EditorSession {
   }
 
   @override
+  Future<List<String>?> rebaseOverwrites(String base, String head) async {
+    try {
+      return asList(await _newGit('rebase_overwrites', [base, head])).map(str).toList();
+    } on RelayLacks {
+      return null;
+    }
+  }
+
+  @override
   Future<List<String>?> mergeWork(String path) async {
     try {
       final r = await _newLua('nvimos.merge', 'work', [path]);

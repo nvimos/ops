@@ -148,7 +148,15 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
             2. produce the resolution as a diff, apply it to head, and reset base to the state it had
                before the merge started, so main is untouched until a clean result is known
         - "rebase" button, 8 px right of "merge": head's commits replayed on top of base, local only
-          - enabled when both sides are picked and differ; no question first
+          - enabled when both sides are picked and differ
+          - asked first only when the rebase takes files git cannot give back: ignored files here
+            where base has a file, or any replayed commit (one added and removed again in between)
+            - the question names them; Cancel is the default; a new one while it is open stops
+              the rebase; a relay that cannot list them (`rebase_overwrites`) is said so and asked
+            - an untracked file that is not ignored, in such a place, refuses the rebase and is
+              named (base's .gitignore could cover it halfway through)
+            - "Rebase and merge" with head checked out here asks, refuses and rechecks the same
+              way, in its own question
           - with Neovim, head is checked out first when it is not the current branch; unsaved buffers
             and uncommitted changes to tracked files refuse, and head must be a local branch
           - a conflict is undone (`rebase --abort`) and the error names the files
