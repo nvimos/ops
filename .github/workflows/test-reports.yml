@@ -1,0 +1,59 @@
+# Reports on the test times and coverage test.yml keeps in R2 (tool/ci_metrics.md): fetch the runs of
+# the period and of the one before, write Markdown and CSV, send them to reports/<period>/. Without
+# the four R2 secrets every step says so and does nothing. Schedules run only on the default branch.
+#
+#   fetch timings/ ─► report ─► upload reports/<period>/
+#
+# By hand: `gh workflow run test-reports.yml -f period=monthly`; `-f now=2027-01-04` reports the last
+# whole period before that day instead of before today.
+name: test reports
+
+on:
+  schedule:
+    - cron: '23 5 * * 1' # weekly: Monday, about the week before
+    - cron: '37 5 1 * *' # monthly: the 1st
+    - cron: '47 5 2 1 *' # yearly: 2 January
+  workflow_dispatch:
+    inputs:
+      period:
+        type: choice
+        options: [weekly, monthly, yearly]
+        default: weekly
+      now:
+        description: report as of this day, yyyy-mm-dd (empty is today)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PERIOD: ${{ inputs.period || (github.event.schedule == '37 5 1 * *' && 'monthly') || (github.event.schedule == '47 5 2 1 *' && 'yearly') || 'weekly' }}
+      NOW: ${{ inputs.now }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - name: fetch the runs
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: dart tool/ci_metrics.dart fetch "folder=$RUNNER_TEMP/data" "period=$PERIOD" "now=$NOW"
+      - name: write the report
+        run: dart tool/ci_metrics.dart report "data=$RUNNER_TEMP/data" "out=$RUNNER_TEMP/out" "period=$PERIOD" "now=$NOW"
+      - name: send it to R2
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: dart tool/ci_metrics.dart upload "folder=$RUNNER_TEMP/out" strict=1

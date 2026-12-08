@@ -47,6 +47,10 @@ on:
         description: how many times the named files run (to catch a flaky test)
         type: number
         default: 1
+      coverage:
+        description: collect line coverage on Linux (to see what it costs; main always does)
+        type: boolean
+        default: false
 
 # One developer, so two runs of the same thing in parallel are never wanted: a newer run for the
 # same runner and branch cancels the one still going. The group has its own name, not the caller's
@@ -98,11 +102,35 @@ jobs:
       - run: flutter analyze --no-fatal-infos
         if: inputs.files == ''
       # One test file per thread here, not per core: the runners have few cores (the user, 2026-12-08).
-      - run: ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)"
+      - name: all tests
         shell: pwsh
         if: inputs.files == ''
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
+          # Line coverage slows a run: one system, and only main (or a run by hand that asks).
+          COVERAGE: ${{ runner.os == 'Linux' && (github.ref == 'refs/heads/main' || inputs.coverage == true) }}
+        run: |
+          $coverage = @(if ($env:COVERAGE -eq 'true') { '--coverage' })
+          ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --file-reporter "json:$env:RUNNER_TEMP/tests.json" @coverage
+          exit $LASTEXITCODE
+      # Times and coverage of the whole suite, kept in R2 (tool/ci_metrics.md). Neither step can
+      # fail the job. Recorded on every run, sent only from the ref `only=` names.
+      - name: record the run's times
+        if: always() && inputs.files == ''
+        continue-on-error: true
+        shell: pwsh
+        run: dart tool/ci_metrics.dart write "report=$env:RUNNER_TEMP/tests.json" "out=$env:RUNNER_TEMP/metrics"
+      - name: send them to R2
+        if: always() && inputs.files == ''
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: dart tool/ci_metrics.dart upload "folder=$env:RUNNER_TEMP/metrics" only=refs/heads/main
       # A run by hand that names test files: only those, `repeat` times, no analyze. For trying a
       # fix on one failing platform without waiting for the whole suite.
       - name: only the named test files
