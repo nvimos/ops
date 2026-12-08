@@ -64,10 +64,16 @@ $changedEnv = 'APPDATA', 'OPS_INTERACTIVE', 'OPS_INTERACTIVE_STATUS', 'OPS_INTER
 $savedEnv = @{}
 foreach ($name in $changedEnv) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
 
+# Sets or removes a variable. Not [Environment]::SetEnvironmentVariable($name, $null): PowerShell
+# passes that $null as '', and pwsh 7.6 keeps an empty variable, so GIT_DIR='' made every git
+# command fail ("The empty string is not a valid path").
+function Set-EnvValue([string]$name, $value) {
+  if ($null -eq $value) { Remove-Item -LiteralPath "Env:$name" -ErrorAction SilentlyContinue }
+  else { Set-Item -LiteralPath "Env:$name" -Value $value }
+}
+
 function Set-RunEnvironment {
-  foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'NVIMOS_ADDR') {
-    [Environment]::SetEnvironmentVariable($name, $null)
-  }
+  foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'NVIMOS_ADDR') { Set-EnvValue $name $null }
   $gitConfig = Join-Path $work 'gitconfig'
   Set-Content -LiteralPath $gitConfig -Value "[core]`n`tfsmonitor = false`n`tautocrlf = false"
   $env:GIT_CONFIG_GLOBAL = $gitConfig
@@ -240,7 +246,7 @@ try {
   if ($plainCases.Count) { $bad += Invoke-PlainCases $plainCases }
   if ($verifyCases.Count) { $bad += Invoke-VerifyCases $verifyCases }
 } finally {
-  foreach ($name in $changedEnv) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) }
+  foreach ($name in $changedEnv) { Set-EnvValue $name $savedEnv[$name] }
   # The app or git may hold a file for a moment after closing.
   for ($try = 1; $try -le 5 -and (Test-Path -LiteralPath $work); $try++) {
     try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Seconds 1 }
