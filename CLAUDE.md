@@ -21,6 +21,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
   audible wizard (skill `audible-wizard`): one question, `Continue` / `Stop here` (+ `Read
   again`), and a second one with concrete next steps only when there are some to offer.
 - A question the user picks "clarify" on: explain each option in plain words, then ask again.
+- Untracked notes in `doc-wip/` stay as they are, uncommitted (the user, 2026-12-08): don't ask
+  about them, don't list them as open items, don't commit or delete them.
 - Explain a decision through user scenarios (what I do, what I see, what lands in which file) when
   the user doesn't follow a question.
 
