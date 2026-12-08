@@ -116,7 +116,9 @@ class _Layout {
       if (parent != null) children.putIfAbsent(parent, () => []).add(b);
     }
     final maxDepth = map.branches.fold(0, (m, b) => math.max(m, b.depth));
-    final column = maxDepth == 0 ? 0.0 : ((viewportWidth - padX * 2) / maxDepth).clamp(90.0, 170.0);
+    // At least the width of a capped label, so the labels of a parent and its child on one row
+    // don't run into each other.
+    final column = maxDepth == 0 ? 0.0 : ((viewportWidth - padX * 2) / maxDepth).clamp(_Node.labelWidth + 8, 170.0);
 
     final ys = <String, double>{};
     var slots = 0;
@@ -151,22 +153,34 @@ class _Layout {
   }
 }
 
+/// The longest branch label under a node; a longer name is cut to this many characters, the last one
+/// an ellipsis, and the tooltip has it in full.
+const unmergedLabelMax = 16;
+
+/// [name] as the label under its node: whole up to [max] characters, else cut with `…` at the end.
+String unmergedLabel(String name, {int max = unmergedLabelMax}) =>
+    name.length <= max ? name : '${name.substring(0, max - 1)}…';
+
+/// A branch: its dot with the name under it. The dot and the label share one tooltip (the full name
+/// first), so hovering a cut label shows the whole name.
 class _Node extends StatelessWidget {
   const _Node({required this.node});
 
   final _Placed node;
 
+  /// Room for a label of [unmergedLabelMax] characters, centred under the dot.
+  static const labelWidth = 116.0;
+  static const _reach = 24.0;
+
   @override
   Widget build(BuildContext context) {
-    final b = node.branch;
-    final tip = _tooltip(b);
-    const reach = 24.0;
+    final tip = _tooltip(node.branch);
     return Positioned(
-      left: node.x - reach / 2,
-      top: node.y - reach / 2,
-      width: reach,
-      height: reach,
-      child: Center(
+      left: node.x - labelWidth / 2,
+      top: node.y - _reach / 2,
+      width: labelWidth,
+      child: Align(
+        alignment: Alignment.topCenter,
         child: Tooltip(positionDelegate: pointerTooltipPosition,
           message: tip,
           child: Semantics(
@@ -174,14 +188,12 @@ class _Node extends StatelessWidget {
             label: tip,
             child: MouseRegion(
               cursor: SystemMouseCursors.basic,
-              child: Container(
-                width: node.size,
-                height: node.size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: node.color,
-                  border: Border.all(color: C.surface, width: 1.5),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(width: _reach, height: _reach, child: Center(child: _Dot(node: node))),
+                  _NodeLabel(name: node.branch.name, current: node.branch.isRoot),
+                ],
               ),
             ),
           ),
@@ -197,6 +209,46 @@ class _Node extends StatelessWidget {
     lines.add('${dateAndTime(b.date)} · ${age(b.date)}');
     return lines.join('\n');
   }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.node});
+
+  final _Placed node;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: node.size,
+    height: node.size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      color: node.color,
+      border: Border.all(color: C.surface, width: 1.5),
+    ),
+  );
+}
+
+/// The name under a dot, cut to [unmergedLabelMax] characters; the checked-out branch's is brighter.
+class _NodeLabel extends StatelessWidget {
+  const _NodeLabel({required this.name, required this.current});
+
+  final String name;
+  final bool current;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    // the node's semantics label has the full name already
+    // and no I-beam over it should the map ever sit in a SelectionArea
+    child: SelectionContainer.disabled(
+      child: Text(
+        unmergedLabel(name),
+        style: T.small.copyWith(color: current ? C.text : C.muted),
+        maxLines: 1,
+        softWrap: false,
+        overflow: TextOverflow.clip,
+      ),
+    ),
+  );
 }
 
 class _EdgePainter extends CustomPainter {

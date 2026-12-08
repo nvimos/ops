@@ -87,6 +87,8 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
   - the shown view is lit; on the map Unified and Split are dimmed, it has no diff
+  - on the map each branch's name is under its dot, at most 16 characters (a longer one is cut,
+    the 16th an ellipsis `…`); the dot and the label share one tooltip with the full name first
 - a button in the graph's header hides or shows the detail (kept, `historyDetail`); without it the
   graph has all the room; Right in the graph shows it again and goes into it
 - a narrow mode

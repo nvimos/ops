@@ -1321,6 +1321,26 @@ void main() {
       expect(state.unmerged!.branches.map((b) => b.name), ['main', 'PR-a', 'PR-b']);
     });
 
+    testWidgets('each node has its name under it, in the same tooltip as the dot', (t) async {
+      await mount(t);
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      for (final name in ['main', 'PR-a', 'PR-b']) {
+        final label = find.descendant(of: find.byType(UnmergedMapView), matching: find.text(name));
+        expect(label, findsOneWidget, reason: name);
+        final tip = t.widget<Tooltip>(find.ancestor(of: label, matching: find.byType(Tooltip)).first);
+        expect(tip.message!.split('\n').first, name, reason: 'hovering the label shows the full name');
+      }
+      await expectTooltipsInSemantics(t);
+    });
+
+    test('a label is cut to 16 characters with an ellipsis at the end', () {
+      expect(unmergedLabel('PR-a'), 'PR-a');
+      expect(unmergedLabel('PR-sixteen-chars'), 'PR-sixteen-chars'); // exactly 16: whole
+      expect(unmergedLabel('PR-seventeen-char'), 'PR-seventeen-ch…');
+      expect(unmergedLabel('PR-seventeen-char').length, 16);
+    });
+
     testWidgets('Esc or u returns to the graph; the list keys do not move the hidden graph', (t) async {
       await mount(t);
       state.select(0);
