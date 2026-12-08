@@ -168,7 +168,7 @@ verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
 # (or exe=). Takes the keyboard for a few minutes. case=dirs-gi to run one file, case=verify-* the
-# verify checks (report: out/verify/report.md).
+# verify checks (results/verify/report.md and result-<commit>.json, tracked by git).
 # Per-case timeout default 20s (dirs-gi ~10s, escape-alt-bracket ~3s after startup).
 exe ?=
 case ?=

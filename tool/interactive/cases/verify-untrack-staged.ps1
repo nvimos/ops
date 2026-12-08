@@ -3,6 +3,7 @@
 
 $CaseInfo = @{
   task       = 'TASK-291'
+  proposal   = 'ops-ask-before-losing-work'
   box        = 'ops-ask-before-losing-work, case 7: stage, change again, ignore and untrack'
   did        = 'Add and Ignore on a file with a staged version that differs from commit and disk: Shift+I, Enter, Esc; Shift+I again, Tab to the button, Enter'
   expected   = 'the question names the file; Enter and Esc change nothing; confirming writes the rule, untracks, and leaves the file on disk'

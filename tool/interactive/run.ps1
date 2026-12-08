@@ -2,7 +2,8 @@
 # make test-interactive → this script. Not part of make test.
 #
 # Plain cases share one window over one throwaway repository. A verify case (cases/verify-*.ps1)
-# gets its own window, repository and APPDATA, and a line in out/verify/report.md.
+# gets its own window, repository and APPDATA, and a line in results/verify/report.md
+# (tracked by git) and results/verify/result-<commit>.json.
 #
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
@@ -53,6 +54,19 @@ if ($Case) {
 }
 $plainCases = @($caseFiles | Where-Object { $_.BaseName -notlike 'verify-*' })
 $verifyCases = @($caseFiles | Where-Object { $_.BaseName -like 'verify-*' })
+
+# Column widths of the result lines: the longest case name, task and proposal of this run. Task and
+# proposal are read from the files' CaseInfo text, before any case is loaded.
+function Get-CaseField([System.IO.FileInfo]$file, [string]$key) {
+  $m = Select-String -LiteralPath $file.FullName -Pattern "^\s*$key\s*=\s*'([^']*)'" | Select-Object -First 1
+  if ($m) { return $m.Matches[0].Groups[1].Value } else { return '-' }
+}
+function Get-MaxLength([string[]]$values) { return (@($values + '-') | Measure-Object -Property Length -Maximum).Maximum }
+$global:CaseWidths = @{
+  name     = Get-MaxLength @($caseFiles | ForEach-Object { $_.BaseName })
+  task     = Get-MaxLength @($caseFiles | ForEach-Object { Get-CaseField $_ 'task' })
+  proposal = Get-MaxLength @($caseFiles | ForEach-Object { Get-CaseField $_ 'proposal' })
+}
 
 $work = Join-Path $env:TEMP ('nvimos-interactive-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
 New-Item -ItemType Directory -Force -Path $work | Out-Null
@@ -213,7 +227,8 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
 # The report is written after every case, so a run stopped halfway still says what it did.
 # Returns the number of checks that are not verified.
 function Invoke-VerifyCases([object[]]$files) {
-  $out = Join-Path $root 'out\verify'
+  # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept.
+  $out = Join-Path $root 'results\verify'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
   Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -eq 'report.md' -or $_.Name -like 'verify-*.png' } |
     Remove-Item -Force
@@ -228,15 +243,26 @@ function Invoke-VerifyCases([object[]]$files) {
   )
   if ($stale) { $header += "WARNING, stale build: $stale" }
 
+  # results/verify/result-<commit>[-dirty].json: the same results for a program; one file per checkout
+  # state, so runs on different commits sit side by side.
+  $commit = & git -C $root rev-parse --short HEAD 2>$null
+  if (& git -C $root status --porcelain --untracked-files=no 2>$null) { $commit += '-dirty' }
+  $json = Join-Path $out "result-$commit.json"
+  $run = [ordered]@{
+    started = (Get-Date).ToString('s'); commit = $commit; checkout = "$head"; exe = $Exe; stale = "$stale"
+  }
+
   $results = [System.Collections.Generic.List[object]]::new()
   Set-Content -LiteralPath $report -Value (Format-Report @() $header $files.Count) -NoNewline
   foreach ($file in $files) {
     $r = Invoke-VerifyCase $file
     $results.Add($r)
     Set-Content -LiteralPath $report -Value (Format-Report $results.ToArray() $header $files.Count) -NoNewline
-    Write-Host ("{0,13} {1,6}ms {2} {3}" -f $r.verdict, $r.ms, $r.name, $r.problem)
+    Set-Content -LiteralPath $json -Value (Format-ResultJson $results.ToArray() $run $files.Count) -NoNewline
+    Write-Host (Format-CaseLine $r.verdict $r.ms $r.info.task $r.info.proposal $r.name $r.problem)
   }
-  Write-Host "report $report"
+  Write-Host (Format-CaseLine 'report' -1 '' '' '-' $report)
+  Write-Host (Format-CaseLine 'result' -1 '' '' '-' $json)
   return @($results | Where-Object { $_.verdict -ne 'verified' }).Count
 }
 

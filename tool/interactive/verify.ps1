@@ -106,18 +106,20 @@ function Format-Report([object[]]$results, [string[]]$header, [int]$planned) {
   if (@($results).Count -lt $planned) { $lines.Add("- NOT FINISHED: $(@($results).Count) of $planned checks have run") }
   $lines.Add('- a box is ticked by hand, after reading this; the run ticks nothing')
   $lines.Add('')
-  $lines.Add('| verdict       | task     | checks | box |')
-  $lines.Add('|---------------|----------|--------|-----|')
+  $lines.Add('| verdict       | task     | proposal | checks | box |')
+  $lines.Add('|---------------|----------|----------|--------|-----|')
   foreach ($r in $results) {
     $held = @($r.records | Where-Object { $_.held }).Count
-    $lines.Add(('| {0,-13} | {1,-8} | {2,6} | {3} |' -f $r.verdict, $r.info.task, "$held/$(@($r.info.checks).Count)",
-        (Format-Cell $r.info.box)))
+    $proposal = if ($r.info.proposal) { $r.info.proposal } else { '-' }
+    $lines.Add(('| {0,-13} | {1,-8} | {2} | {3,6} | {4} |' -f $r.verdict, $r.info.task, $proposal,
+        "$held/$(@($r.info.checks).Count)", (Format-Cell $r.info.box)))
   }
   foreach ($r in $results) {
     $lines.Add('')
     $lines.Add("## $($r.name): $($r.verdict)")
     $lines.Add('')
     $lines.Add("- task and box: $($r.info.task), `"$($r.info.box)`"")
+    if ($r.info.proposal) { $lines.Add("- proposal: $($r.info.proposal)") }
     $lines.Add("- done: $($r.info.did)")
     $lines.Add("- expected: $($r.info.expected)")
     $lines.Add('- happened:')
@@ -133,6 +135,27 @@ function Format-Report([object[]]$results, [string[]]$header, [int]$planned) {
     foreach ($s in $r.shots) { $lines.Add("- screenshot: ![$s]($s)") }
   }
   return ($lines -join "`n") + "`n"
+}
+
+# The results as JSON, for a program: the run, then one object per case with its checks. Written
+# after every case like the report; finished is false while cases are still to come.
+function Format-ResultJson([object[]]$results, [System.Collections.IDictionary]$run, [int]$planned) {
+  $cases = @(foreach ($r in $results) {
+      [ordered]@{
+        case     = $r.name
+        task     = "$($r.info.task)"
+        proposal = "$($r.info.proposal)"
+        verdict  = ($r.verdict -replace '\s+', '-')
+        ms       = $r.ms
+        declared = @($r.info.checks)
+        checks   = @($r.records | ForEach-Object {
+            [ordered]@{ id = $_.id; held = $_.held; expected = $_.expected; happened = $_.happened } })
+        problem  = "$($r.problem)"
+        shots    = @($r.shots)
+      }
+    })
+  $doc = [ordered]@{ run = $run; finished = (@($results).Count -ge $planned); cases = $cases }
+  return ($doc | ConvertTo-Json -Depth 6) + "`n"
 }
 
 # The build ----------------------------------------------------------------------------------------

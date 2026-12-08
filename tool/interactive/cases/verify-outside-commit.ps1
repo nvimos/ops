@@ -3,6 +3,7 @@
 
 $CaseInfo = @{
   task       = 'TASK-186'
+  proposal   = 'purrage-local-git-backend'
   box        = 'manual: `git commit` in a terminal shows up in Changes'
   did        = 'opened Changes with a.txt staged, then ran git commit from the runner; no key or click after that'
   expected   = 'a.txt leaves the status Changes shows within 15 s'

@@ -27,8 +27,16 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 ## Verify checks
 
 `cases/verify-*.ps1` work through `## Verify` boxes (TASK-298). Each has its own window, throwaway
-repository, `APPDATA` and git global config, and writes a line to `out/verify/report.md` with
-screenshots beside it. The run ticks no box: the user reads the report and does that.
+repository, `APPDATA` and git global config, and writes a line to `results/verify/report.md` with
+screenshots beside it, and the same results for a program in `results/verify/result-<commit>.json`
+(`-dirty` when the checkout has uncommitted changes). `results/` is tracked by git, unlike `out/`.
+The run ticks no box: the user reads the report and does that.
+
+On the console each case is one line that splits on whitespace into six fields: verdict, time,
+task, proposal, case, and the rest of the line as the detail (`-` for a missing field).
+
+A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
+`ops-interactive-own-session` (nvimos-meta).
 
 | case                        | task     | box                                          | keep    |
 |-----------------------------|----------|----------------------------------------------|---------|

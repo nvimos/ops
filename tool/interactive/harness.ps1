@@ -81,8 +81,7 @@ function Send-Text([string]$text) {
 
 function Activate-App([System.Diagnostics.Process]$app) {
   $hwnd = $app.MainWindowHandle
-  if ($hwnd -eq [IntPtr]::Zero) { throw 'no MainWindowHandle' }
-  [void][OpsInteractive]::ShowWindow($hwnd, 9)
+  if ($hwnd -eq [IntPtr]::Zero) { throw 'no MainWindowHandle' }  [void][OpsInteractive]::ShowWindow($hwnd, 9)
   [void][OpsInteractive]::SetForegroundWindow($hwnd)
   try {
     [Microsoft.VisualBasic.Interaction]::AppActivate($app.Id) | Out-Null
@@ -179,14 +178,34 @@ function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
   Assert-CaseTimeLeft
 }
 
+# One result line, the same layout for plain and verify cases, made to be split on whitespace into
+# six fields (PowerShell: -split '\s+', 6): verdict, time, task, proposal, case, detail.
+# - verdict, time, task, proposal and case are one token each: spaces in a verdict become -, a
+#   missing time, task or proposal is -
+# - the detail is the rest of the line (free text, newlines folded), absent when there is none
+# - columns are padded to the longest value of the run ($global:CaseWidths, set by run.ps1) so the
+#   lines also read as a table; the time is right-aligned, its ms in one column
+function Format-CaseLine([string]$verdict, [int]$ms, [string]$task, [string]$proposal, [string]$name,
+    [string]$detail = '') {
+  $w = $global:CaseWidths
+  $time = if ($ms -ge 0) { "${ms}ms" } else { '-' }
+  $cells = @(
+    # Left-aligned, unlike the time: a line starts with its first token, no leading blank field.
+    ($verdict -replace '\s+', '-').PadRight(13)
+    $time.PadLeft(8)
+    (Get-Token $task).PadRight([int]$w.task)
+    (Get-Token $proposal).PadRight([int]$w.proposal)
+    $name.PadRight([int]$w.name)
+    ($detail -replace '\s*\r?\n\s*', ' ')
+  )
+  return ($cells -join ' ').TrimEnd()
+}
+
+function Get-Token([string]$text) { if ($text) { return ($text -replace '\s+', '-') } else { return '-' } }
+
 function Write-CaseResult([string]$name, [bool]$ok, [int]$ms = -1, [string]$detail = '') {
-  $mark = if ($ok) { 'pass' } else { 'FAIL' }
-  $time = if ($ms -ge 0) { '{0,5}ms' -f $ms } else { '     ' }
-  if ($detail) {
-    Write-Host ("{0,-6} {1} {2} — {3}" -f $mark, $time, $name, $detail)
-  } else {
-    Write-Host ("{0,-6} {1} {2}" -f $mark, $time, $name)
-  }
+  $verdict = if ($ok) { 'passed' } else { 'failed' }
+  Write-Host (Format-CaseLine $verdict $ms '' '' $name $detail)
 }
 
 # Status file written by lib/ui/interactive_probe.dart when OPS_INTERACTIVE=1.

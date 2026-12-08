@@ -3,6 +3,7 @@
 
 $CaseInfo = @{
   task       = 'TASK-290'
+  proposal   = 'ops-ask-before-losing-work'
   box        = 'ops-ask-before-losing-work, case 4: switch with changes and an untracked file the target has'
   did        = 'Changes, Shift+C, typed the branch name, Enter; then Enter on the question as it opened'
   expected   = 'a question listing a.txt and notes.txt with Cancel as the default button; Enter leaves branch, both files and the stash list as they were'
