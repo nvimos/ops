@@ -1,6 +1,6 @@
 /// Editor detection and launching: which editor opens `{file}`, and how.
 ///
-/// The order is the one in `PLAN.md`: the saved choice, `nvim-qt`, a resolvable
+/// The order (`plan-md/settings.md`, EDITOR): the saved choice, `nvim-qt`, a resolvable
 /// `git var GIT_EDITOR`, `VISUAL`, `EDITOR`, known editors on `PATH`, then
 /// Notepad. Nothing here throws for a missing editor; only [Editors.open] fails,
 /// with an [EditorException] the UI can show.
@@ -71,7 +71,7 @@ typedef Exists = Future<bool> Function(String path);
 /// Reads `git var GIT_EDITOR`, or null when git has no answer.
 typedef GitEditorReader = Future<String?> Function();
 
-/// The editors looked up on `PATH`, in the order `PLAN.md` lists them.
+/// The editors looked up on `PATH`, in detection order.
 class KnownEditor {
   const KnownEditor(this.id, this.label, this.exe, {this.capabilities = const {}});
 
