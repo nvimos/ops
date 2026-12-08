@@ -134,6 +134,23 @@ class ConflictController extends ChangeNotifier {
     return result;
   }
 
+  /// What throwing away the merge at [path] loses (RepoBackend.mergeWork); null: cannot be told.
+  Future<List<String>?> work(String path) async {
+    List<String>? files;
+    final err = await _run((x) async => files = await x.mergeWork(path));
+    return err == null ? files : null;
+  }
+
+  /// Why an answer about [shown] must not be acted on: the merge at [path] holds more by now.
+  /// Null: nothing new, or the question said it could not tell.
+  Future<String?> unshownWork(String path, List<String>? shown) async {
+    if (shown == null) return null;
+    final now = await work(path);
+    final fresh = now?.where((f) => !shown.contains(f)).toList();
+    if (fresh != null && fresh.isEmpty) return null;
+    return fresh == null ? 'the merge could not be checked again' : '${fresh.join(', ')} changed while you were asked';
+  }
+
   /// Rebase head onto base beside the checkout, for a merge whose base moved; the error text or null.
   Future<String?> rebaseBeside(String base, String head) => _run((x) => x.mergeRebase(base, head));
 

@@ -82,6 +82,7 @@ Future<void> finishMerge(BuildContext context, ConflictController controller, Me
       await controller.abort();
       return controller.merge(c.base, c.head, how: how);
     },
+    open: c,
   ),
 );
 

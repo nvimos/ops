@@ -165,12 +165,16 @@ void main() {
     final path = (await remote.mergeStart('main', 'feature')).path;
     final there = (await remote.mergeWaiting('main', 'feature'))!;
     expect([there.path, there.unresolved, there.resolved, there.canGoOn], [path, ['a.txt'], <String>[], true]);
+    expect(await remote.mergeWork(path), isEmpty);
     File('$path/a.txt').writeAsStringSync('resolved\n');
     await remote.mergeAdd(path, 'a.txt');
     expect((await remote.mergeWaiting('main', 'feature'))!.resolved, ['a.txt']);
+    expect(await remote.mergeWork(path), ['a.txt']);
     await remote.mergeAbort(path);
 
-    await remote.rpc.lua("require('nvimos.merge').waiting = nil; require('nvimos.git').checkout_overwrites = nil");
+    await remote.rpc.lua("local m = require('nvimos.merge'); m.waiting, m.work = nil, nil; "
+        "require('nvimos.git').checkout_overwrites = nil");
+    expect(await remote.mergeWork(path), isNull);
     expect((await remote.mergeWaiting('main', 'feature'))!.unknown, isTrue);
     expect(await remote.checkoutOverwrites('refs/heads/other'), isNull);
   });

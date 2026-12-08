@@ -26,6 +26,9 @@ mixin LocalMergeCalls implements RepoBackend {
   Future<MergeWaiting?> mergeWaiting(String base, String head) => merges.waiting(base, head);
 
   @override
+  Future<List<String>?> mergeWork(String path) => merges.work(path);
+
+  @override
   Future<List<String>> mergeUnmerged(String path) => merges.unmerged(path);
 
   @override

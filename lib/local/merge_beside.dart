@@ -36,8 +36,8 @@ class LocalMerge {
   /// The start of the base section of merge.conflictStyle diff3 and zdiff3.
   static bool _isBase(String bare) => bare == '|||||||' || bare.startsWith('||||||| ');
 
-  Future<ProcessOutput> _run(List<String> args, {String? cwd, Set<int> ok = const {0}}) async {
-    final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root);
+  Future<ProcessOutput> _run(List<String> args, {String? cwd, String? stdin, Set<int> ok = const {0}}) async {
+    final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root, stdin: stdin);
     if (!ok.contains(r.exitCode)) {
       final text = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
       throw GitException('nvimos: git ${args.first}: $text', detail: 'command: git ${args.join(' ')}\ncwd: ${cwd ?? root}');
@@ -374,10 +374,50 @@ class LocalMerge {
       await _removeWorktree(path);
       throw GitException('nvimos: git merge: ${r.stderr.trim().isEmpty ? r.stdout.trim() : r.stderr.trim()}');
     }
+    await _record(path, files);
     return MergeStart({'path': path, 'files': files});
   }
 
   Future<List<String>> unmerged(String path) async => _lines(await _out(['diff', '--name-only', '--diff-filter=U'], cwd: path));
+
+  // What [start] left in the merge worktree, one line per path: `C` for a conflicted one (`-` else),
+  // the hash of its bytes (`-`: no file) and the path. In the worktree's git dir, so it goes with it.
+  Future<File> _recordFile(String path) async => File('${await _out(['rev-parse', '--absolute-git-dir'], cwd: path)}/ops-start');
+
+  Future<Map<String, String>> _hashes(String path, Iterable<String> files) async {
+    final there = [for (final f in files) if (FileSystemEntity.isFileSync('$path/$f')) f];
+    final sums = there.isEmpty
+        ? const <String>[]
+        : _lines((await _run(['hash-object', '--no-filters', '--stdin-paths'], cwd: path, stdin: '${there.join('\n')}\n')).stdout);
+    return {for (final f in files) f: '-', for (final (i, f) in there.indexed) f: sums[i].trim()};
+  }
+
+  Future<void> _record(String path, List<String> conflicted) async {
+    final changed = (await _run(['diff', '--name-only', '--no-renames', '-z', 'HEAD'], cwd: path)).stdout;
+    final sums = await _hashes(path, {..._names(changed), ...conflicted});
+    final text = [for (final e in sums.entries) '${conflicted.contains(e.key) ? 'C' : '-'} ${e.value} ${e.key}\n'];
+    (await _recordFile(path)).writeAsStringSync(text.join());
+  }
+
+  /// See [RepoBackend.mergeWork].
+  Future<List<String>?> work(String path) async {
+    final record = await _recordFile(path);
+    if (!record.existsSync()) return null;
+    final was = <String, (bool, String)>{};
+    for (final line in _lines(record.readAsStringSync())) {
+      final [mark, sum, ...name] = line.split(' ');
+      was[name.join(' ')] = (mark == 'C', sum);
+    }
+    final status = (await _run(['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all'], cwd: path)).stdout;
+    final sums = await _hashes(path, {...was.keys, for (final e in _names(status)) e.substring(3)});
+    final unresolved = await unmerged(path);
+    bool holds(String f) {
+      final w = was[f];
+      return w == null || sums[f] != w.$2 || (w.$1 && !unresolved.contains(f));
+    }
+
+    return sums.keys.where(holds).toList()..sort();
+  }
 
   List<String> _read(String path, String file) => File('$path/$file').readAsLinesSync();
 

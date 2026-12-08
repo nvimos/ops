@@ -329,6 +329,16 @@ class NvimBackend implements RepoBackend, EditorSession {
   }
 
   @override
+  Future<List<String>?> mergeWork(String path) async {
+    try {
+      final r = await _newLua('nvimos.merge', 'work', [path]);
+      return r == null ? null : asList(r).map(str).toList();
+    } on RelayLacks {
+      return null;
+    }
+  }
+
+  @override
   Future<List<String>> mergeUnmerged(String path) async =>
       asList(await _lua('nvimos.merge', 'unmerged', [path])).map(str).toList();
   @override

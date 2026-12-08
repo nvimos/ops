@@ -1235,6 +1235,14 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
           - a conflicting rebase is undone and names the files
           - then the merge runs again from the start, with the same choice for my edits (from the
             conflict view the old merge worktree is thrown away first)
+          - from the conflict view the question names the files of the open merge that were resolved
+            or changed since it was started: their content is lost
+            - Cancel is the default: Enter, Space and Esc keep the merge
+            - if more changes while the question is open, nothing runs and an error names it
+            - when that cannot be told (a relay without `merge.work`, or a merge started without
+              its record), it says so and names the conflicted files
+            - the record: `merge.start` writes `ops-start` in the merge worktree's git dir, the
+              hashes of the files as the merge left them
           - strong preference, decided 2026-11-15: rebase, not a second merge, so the history of base
             reads as one straight line
           - the plain `git merge` on a clean checkout has no such guard: git merges into what base is

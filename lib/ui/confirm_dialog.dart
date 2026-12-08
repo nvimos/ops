@@ -14,9 +14,13 @@ class ConfirmDialog extends StatelessWidget {
     required this.okLabel,
     this.okTip,
     this.danger = false,
+    this.keep = false,
   });
 
   final String title, text, okLabel;
+
+  /// Cancel has the keys: Enter and Space change nothing.
+  final bool keep;
 
   /// What the action button's tooltip says; the label when null.
   final String? okTip;
@@ -38,7 +42,7 @@ class ConfirmDialog extends StatelessWidget {
             children: [
               Tip(
                 'Close, nothing happens (Esc)',
-                child: SmallButton('Cancel', onPressed: () => Navigator.pop(context, false)),
+                child: SmallButton('Cancel', autofocus: keep, onPressed: () => Navigator.pop(context, false)),
               ),
               const SizedBox(width: 8),
               Tip(
@@ -66,10 +70,11 @@ Future<bool> confirm(
   required String okLabel,
   String? okTip,
   bool danger = false,
+  bool keep = false,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
-    builder: (_) => ConfirmDialog(title: title, text: text, okLabel: okLabel, okTip: okTip, danger: danger),
+    builder: (_) => ConfirmDialog(title: title, text: text, okLabel: okLabel, okTip: okTip, danger: danger, keep: keep),
   );
   return ok == true;
 }
