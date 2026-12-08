@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../backend/repo_backend.dart';
 import 'merge_conflict.dart';
 import '../backend/models.dart';
+import '../local/local_backend.dart';
 import '../timing/ui_timing.dart';
 import 'list_pair.dart';
 import 'action_queue.dart';

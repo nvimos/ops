@@ -117,7 +117,9 @@ mixin _ChangesActions on _ChangesPanes {
   DiscardTarget? discardTarget({String? path, Hunk? hunk}) {
     final of = path ?? selected, backend = session.backend;
     if (of == null || backend == null || isConflicted(of)) return null;
-    return DiscardTarget(backend, of, untracked: unstaged.any((f) => f.path == of && f.untracked), hunk: hunk);
+    final root = backend is LocalBackend ? backend.root : session.repo?.root;
+    final untracked = unstaged.any((f) => f.path == of && f.untracked);
+    return DiscardTarget(backend, of, untracked: untracked, hunk: hunk, root: root);
   }
 
   Future<String?> discard(DiscardTarget t) => act(t.hunk == null ? 'discard' : 'discardHunk', t.discard);
