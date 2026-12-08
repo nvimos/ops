@@ -14,7 +14,7 @@ typedef OnDiffLine = void Function(int line, bool isOld);
 
 /// A diff of one file, unified or side-by-side: hunk headers, old/new line numbers, colored lines.
 /// Clicking a line calls [onLine]; [hunkActions] adds buttons to a hunk header (stage, discard,
-/// ...); [headerActions] go to the right of the file name; [side] shows to the right of the diff.
+/// ...); [headerActions] go to the right of the file name.
 class DiffView extends StatelessWidget {
   const DiffView({
     super.key,
@@ -22,7 +22,6 @@ class DiffView extends StatelessWidget {
     this.onLine,
     this.hunkActions,
     this.headerActions = const [],
-    this.side,
     this.sideBySide = false,
     this.wrap = true,
     this.hunkHeaders = true,
@@ -51,7 +50,6 @@ class DiffView extends StatelessWidget {
 
   /// Long lines wrap; off: they stay on one line (unified: scroll sideways; side-by-side: clipped).
   final bool wrap;
-  final Widget? side;
 
   /// The current hunk (]c / [c): scrolled into view and highlighted; -1 for none.
   final int hunk;
@@ -63,7 +61,7 @@ class DiffView extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PaneHeader(title: _FileTitle(file), trailing: headerActions),
-        Expanded(child: side == null ? body : _WithSide(body: body, side: side!)),
+        Expanded(child: body),
       ],
     );
   }
@@ -245,22 +243,6 @@ class _Sideways extends StatelessWidget {
         ),
       ),
     ),
-  );
-}
-
-class _WithSide extends StatelessWidget {
-  const _WithSide({required this.body, required this.side});
-
-  final Widget body, side;
-
-  @override
-  Widget build(BuildContext context) => Row(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Expanded(child: body),
-      const VerticalDivider(width: 1),
-      SizedBox(width: 320, child: side),
-    ],
   );
 }
 

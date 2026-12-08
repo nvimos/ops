@@ -10,16 +10,14 @@ import 'pointer_tooltip.dart';
 /// branch), so slow calls can be told apart and traced to their cause. Opened from the debug bar's
 /// network monitor. A snapshot: Refresh reads the numbers again. Session data only, never stored.
 class NetworkDialog extends StatefulWidget {
-  const NetworkDialog({super.key, this.stats});
-
-  final RpcStats? stats;
+  const NetworkDialog({super.key});
 
   @override
   State<NetworkDialog> createState() => _NetworkDialogState();
 }
 
 class _NetworkDialogState extends State<NetworkDialog> {
-  RpcStats get _stats => widget.stats ?? RpcStats.instance;
+  RpcStats get _stats => RpcStats.instance;
 
   @override
   Widget build(BuildContext context) {

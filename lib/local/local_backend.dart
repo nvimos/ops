@@ -52,18 +52,14 @@ class LocalBackend implements RepoBackend {
   bool _closed = false;
 
   /// Open the repository at [path].
-  ///
-  /// A [jobs] instance supplied by the caller keeps its own `onEvent`; only a
-  /// jobs instance created here feeds [events].
   static Future<LocalBackend> open(
     String path, {
     ProcessRunner? runner,
-    LocalJobs? jobs,
   }) async {
     final repo = await Repo.open(path, runner: runner ?? const SystemProcessRunner());
     final root = canonicalPath(repo.path);
     LocalBackend? backend;
-    final localJobs = jobs ?? LocalJobs(root, onEvent: (job) => backend?._onJob(job));
+    final localJobs = LocalJobs(root, onEvent: (job) => backend?._onJob(job));
     backend = LocalBackend._(root, repo, LocalFiles(root), localJobs);
     repo.git.onHooks = backend._onHooks;
     return backend;

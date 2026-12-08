@@ -330,11 +330,10 @@ class TabLabel extends StatelessWidget {
 
 /// A requirement as a card with an Added / Modified / Removed pill, its text and scenarios.
 class RequirementCard extends StatelessWidget {
-  const RequirementCard({super.key, this.delta, this.requirement, this.footer});
+  const RequirementCard({super.key, this.delta, this.requirement});
 
   final Delta? delta;
   final Requirement? requirement;
-  final Widget? footer;
 
   @override
   Widget build(BuildContext context) {
@@ -353,7 +352,6 @@ class RequirementCard extends StatelessWidget {
           _CardTitle(name: r.name, op: delta?.op, capability: delta?.capability),
           if (r.text.isNotEmpty) _RequirementText(r.text, removed: removed),
           for (final s in r.scenarios) ScenarioBox(s),
-          if (footer != null) ...[const SizedBox(height: 8), footer!],
         ],
       ),
     );

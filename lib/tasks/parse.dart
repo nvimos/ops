@@ -226,9 +226,8 @@ String nextMilestoneId(Iterable<Milestone> files) {
 }
 
 /// A new milestone file as Backlog.md writes it: its path and lines.
-(String, List<String>) newMilestoneFile(String id, String title, {DateTime? due, String description = ''}) {
+(String, List<String>) newMilestoneFile(String id, String title, {DateTime? due}) {
   final escaped = title.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
-  final text = description.trim().isEmpty ? 'Milestone: $title' : description.trim();
   return (
     'backlog/milestones/${milestoneFilename(id, title)}',
     [
@@ -240,7 +239,7 @@ String nextMilestoneId(Iterable<Milestone> files) {
       '',
       '## Description',
       '',
-      ...text.split('\n'),
+      ...'Milestone: $title'.split('\n'),
     ],
   );
 }

@@ -281,9 +281,7 @@ TableRow _row(String item, {VoidCallback? onTap}) {
 /// The health of the conversation with Neovim: requests sent and per second, how many wait for an
 /// answer (the queue), how long answers take. Red when requests pile up or one waits long.
 class NetworkMonitor extends StatefulWidget {
-  const NetworkMonitor({super.key, this.stats});
-
-  final RpcStats? stats;
+  const NetworkMonitor({super.key});
 
   /// More requests than this waiting at once, or one waiting longer than [slowWait], is a problem.
   static const queueWarn = 5;
@@ -295,7 +293,7 @@ class NetworkMonitor extends StatefulWidget {
 
 class _NetworkMonitorState extends State<NetworkMonitor> {
   Timer? _timer;
-  RpcStats get _stats => widget.stats ?? RpcStats.instance;
+  RpcStats get _stats => RpcStats.instance;
 
   @override
   void initState() {

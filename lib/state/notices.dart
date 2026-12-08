@@ -25,9 +25,7 @@ class Notice {
 /// Deliberately not a SnackBar: a failure has to stay readable while the user looks at the row it
 /// concerns, not vanish wherever the pointer happens to be.
 class Notices extends ChangeNotifier {
-  Notices({this.lifetime = const Duration(seconds: 6)});
-
-  final Duration lifetime;
+  static const lifetime = Duration(seconds: 6);
 
   Notice? _current;
   Timer? _timer;

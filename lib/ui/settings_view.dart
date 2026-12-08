@@ -600,9 +600,9 @@ class _TabHeading extends StatelessWidget {
 
 /// [text] as a plain `Text`, or with the words of the search marked as in Help (a word of the query that
 /// starts a word of the text marks that start).
-Widget _marked(String text, TextStyle style, List<String> query, {TextOverflow? overflow}) {
-  if (query.isEmpty) return Text(text, style: style, overflow: overflow);
-  return Text.rich(TextSpan(children: markedSpans(text, query)), style: style, overflow: overflow);
+Widget _marked(String text, TextStyle style, List<String> query) {
+  if (query.isEmpty) return Text(text, style: style);
+  return Text.rich(TextSpan(children: markedSpans(text, query)), style: style);
 }
 
 /// The spans of [text] with the start of every word that starts with a word of [query] marked.

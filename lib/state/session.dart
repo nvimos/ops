@@ -33,7 +33,7 @@ class Session extends ChangeNotifier {
   // ignore: prefer_initializing_formals
   /// [prefs]: where view choices are kept; the app passes the state file's (`Prefs.load()`), tests
   /// keep them in memory.
-  Session({this._host = '127.0.0.1', this._port = 6666, Prefs? prefs, PointerSize? pointerSize})
+  Session({this._port = 6666, Prefs? prefs, PointerSize? pointerSize})
       : _prefs = prefs ?? Prefs.memory(),
         pointerSize = pointerSize ?? PointerSize() {
     this.pointerSize.overrideLogicalPx = _prefs.number(Settings.tooltipDistanceKey);
@@ -50,7 +50,7 @@ class Session extends ChangeNotifier {
   /// System pointer size for tooltip placement; started by the app on Windows.
   final PointerSize pointerSize;
 
-  String _host;
+  String _host = '127.0.0.1';
   int _port;
   Conn conn = Conn.disconnected;
   String? error;
@@ -109,15 +109,15 @@ class Session extends ChangeNotifier {
   bool get fetchRemotes => _prefs.scopedFlag(Settings.fetchRemotesKey, repo: repo?.root, fallback: true);
 
   /// The checkout to [branch] is done: [switchingTo] clears once [repo] says [branch] is the head,
-  /// which comes with the next repository refresh, or after [wait] at the latest.
-  void switchDone(String branch, {Duration wait = const Duration(seconds: 15)}) {
+  /// which comes with the next repository refresh, or after 15 s at the latest.
+  void switchDone(String branch) {
     if (switchingTo.value != branch) return;
     if (repo?.head == branch) {
       switchingTo.value = null;
       return;
     }
     late final void Function() check;
-    final timer = Timer(wait, () {
+    final timer = Timer(const Duration(seconds: 15), () {
       if (_disposed) return;
       removeListener(check);
       if (switchingTo.value == branch) switchingTo.value = null;

@@ -11,14 +11,11 @@ import 'system.dart';
 /// A repository on disk: its working tree, index and ignore files. Git is started through
 /// [GitCommand], which decodes the output as UTF-8, so non-ASCII paths survive.
 class Repo {
-  Repo._(this.path, {required this.git, required this.env})
-      : hidden = HiddenWrite(runner: git.runner, isWindows: env.isWindows);
+  Repo._(this.path, {required this.git})
+      : hidden = HiddenWrite(runner: git.runner, isWindows: Platform.isWindows);
 
   /// How this repository starts git.
   final GitCommand git;
-
-  /// The environment `open()` read: its `isWindows` drives the Hidden/System repair of dot files.
-  final Env env;
 
   /// The Hidden/System repair for dot files.
   final HiddenWrite hidden;
@@ -36,7 +33,6 @@ class Repo {
     String path, {
     ProcessRunner runner = const SystemProcessRunner(),
     GitCommand? git,
-    Env? env,
   }) async {
     final command = git ?? GitCommand(runner);
     try {
@@ -44,7 +40,7 @@ class Repo {
       final found = await command.run(const ['rev-parse', '--show-toplevel'], cwd: folder);
       if (!found.ok) throw GitException(found.stderr.trim());
       final root = await Directory(found.stdout.trim()).resolveSymbolicLinks();
-      return Repo._(root, git: command, env: env ?? Env.system());
+      return Repo._(root, git: command);
     } on ProcessException catch (error) {
       throw GitException('git could not be started: ${error.message}');
     } catch (error) {
