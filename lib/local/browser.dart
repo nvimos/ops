@@ -37,7 +37,6 @@ class ScanReport {
     required this.stopped,
     this.appDataTrees = 0,
     this.skipReasons = const {},
-    this.skips = const [],
   });
 
   final String directory;
@@ -55,9 +54,6 @@ class ScanReport {
 
   /// How many folders each rule skipped, by the rule's reason.
   final Map<String, int> skipReasons;
-
-  /// Every skipped folder with its reason, in walk order; empty unless [RepoBrowser.collectSkips].
-  final List<(String path, String reason)> skips;
 
   String get summary =>
       'scanned $directory  ${_ms(elapsed)}  depth $depth  '
@@ -155,9 +151,12 @@ class RepoBrowser extends ChangeNotifier {
   /// What "no limit" counts as inside the walk.
   static const _noLimit = 1 << 40;
 
-  /// Keep every skipped folder with its reason for the [ScanReport] (the command line's
-  /// `--skips`); off, only the counts per reason are kept.
-  bool collectSkips = false;
+  /// Told of every skipped folder and its reason the moment the walk skips it (the command line's
+  /// `--skips` prints them as they come); the [ScanReport] keeps only the counts per reason.
+  void Function(String path, String reason)? onSkip;
+
+  /// Told of every repository the moment the walk finds it (the command line prints it at once).
+  void Function(String path)? onFound;
 
   String get directory => _directory;
   String _directory;
@@ -165,6 +164,9 @@ class RepoBrowser extends ChangeNotifier {
   set directory(String value) => _directory = _clean(value, windows: isWindows);
 
   List<String> repos = const [];
+
+  /// The repositories of the last finished scan in the order the walk found them ([repos] is sorted).
+  List<String> foundInOrder = const [];
   bool scanning = false;
   String? error;
 
@@ -337,7 +339,6 @@ class RepoBrowser extends ChangeNotifier {
     var visited = 0;
     var skipped = 0;
     final reasons = <String, int>{};
-    final skipList = <(String, String)>[];
     var appDataTrees = 0;
     var stopped = false;
     final limit = maxFolders <= 0 ? _noLimit : maxFolders;
@@ -346,11 +347,12 @@ class RepoBrowser extends ChangeNotifier {
     void skip(String path, String reason) {
       skipped++;
       reasons[reason] = (reasons[reason] ?? 0) + 1;
-      if (collectSkips) skipList.add((path, reason));
+      onSkip?.call(path, reason);
     }
 
     void hit(String path) {
       found.add(path);
+      onFound?.call(path);
       // Show what is found while the walk goes on: the first hit at once,
       // then at most every [publishEvery].
       if (sincePublish == null || sincePublish!.elapsed >= publishEvery) {
@@ -444,6 +446,7 @@ class RepoBrowser extends ChangeNotifier {
 
     clock.stop();
     if (cancelled()) return;
+    foundInOrder = [...found];
     found.sort(_byColumns);
     repos = found;
     if (stopped) {
@@ -466,7 +469,6 @@ class RepoBrowser extends ChangeNotifier {
       stopped: stopped,
       appDataTrees: appDataTrees,
       skipReasons: reasons,
-      skips: skipList,
     ));
   }
 

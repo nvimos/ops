@@ -6,7 +6,11 @@ project(runner LANGUAGES CXX)
 # work.
 #
 # Any new source files that you add to the application should be added here.
-add_executable(${BINARY_NAME} WIN32
+#
+# No WIN32 here: the exe is a console-subsystem program, so a shell waits for it and gets its exit
+# code and output (`ops.exe --crawl`). The manifest's consoleAllocationPolicy=detached keeps a
+# console window from opening when it starts from Explorer. The entry point stays wWinMain.
+add_executable(${BINARY_NAME}
   "flutter_window.cpp"
   "main.cpp"
   "utils.cpp"
@@ -34,6 +38,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+target_link_options(${BINARY_NAME} PRIVATE "/ENTRY:wWinMainCRTStartup")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.
