@@ -69,7 +69,7 @@ void main() {
       final rows = await repo.status();
       // The deletion is staged, and the file is back to being untracked.
       expect(rows.map((r) => r.section), [Section.staged, Section.untracked]);
-      expect(rows.first.kind, RowKind.deleted);
+      expect(rows.first.code, startsWith('D'));
       expect(await File('${temp.path}/keep.txt').exists(), isTrue);
     });
 
@@ -187,7 +187,7 @@ void main() {
 
       final after = await repo.status();
       expect(
-        after.where((row) => row.section == Section.staged && row.kind != RowKind.deleted),
+        after.where((row) => row.section == Section.staged && !row.code.startsWith('D')),
         isEmpty,
       );
       expect(await Directory(inner.path).exists(), isTrue);
