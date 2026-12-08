@@ -46,7 +46,7 @@ committed locally.
 | `PR-ci-paths` | `27289cc` | `canonicalPath` honours the injected platform rules; drive-root test runs on every platform again. |
 | `PR-connect-cancel` | `5c047d3` | `_abort` cleared before completion and on failure; success-after-cancel and cancel+timeout tests. |
 | `PR-safe-writes` | `64d217e` | `oneAtATime` keys normalized; temp suffix named and shared with the watcher; four new tests. |
-| `PR-git-standin` | `e3f9007` | CI step runs `NVIMOS_GIT_TAPES=verify` on Windows against real git. |
+| `PR-git-standin` | `e3f9007` | CI step runs `NVIMOS_GIT_TAPES=verify` on Windows against real git. Caveat: the tapes were recorded with Git for Windows 2.46.2; a newer git 2.56.1 produced different answers, so the CI step needs a pinned git or re-recorded tapes. |
 
 ### Merge rehearsal
 
@@ -105,6 +105,14 @@ tests passed after phase 1; 84 History/shell tests passed after `PR-history-map`
 | `nvimos-ops-git-standin` | `PR-git-standin` | Improved. |
 | `nvimos-ops-safe-pick` | `PR-safe-pick` | Improvement in progress. |
 | other `nvimos-ops-*` | `PR-*` | Waiting for review/merge in the plan. |
+
+## Risks
+
+- GitTape’s saved answers are git-version-sensitive. The CI verify step is only useful if CI runs
+  the same Git for Windows as the recordings, or if the tapes are re-recorded for the runner’s git.
+- The phase 2 and later rehearsals have not been done yet; only phase 1 and `PR-history-map` are
+  proven clean.
+- The review branch and the improved tips are local; nobody outside this machine can see them yet.
 
 ## Blocker
 

@@ -219,7 +219,9 @@ merge commits from any branch promoted to `main`.
 ### PR-git-standin
 
 Run `NVIMOS_GIT_TAPES=verify` in CI on one platform. Keep the tape limited to app logic; real git
-behaviour stays on real git. Add a short note on git-version sensitivity.
+behaviour stays on real git. The saved answers are git-version-sensitive: they were recorded with
+Git for Windows 2.46.2, and a newer 2.56.1 produced different answers. Pin the CI git or re-record
+the tapes before relying on this step.
 
 ### PR-test-speed
 
