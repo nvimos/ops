@@ -194,6 +194,8 @@ class FakeNvim {
   Future<void> get attachAsked => _attachAsked.future;
 
   void _accept(Socket s) {
+    // an answer to a client that cancelled fails on `done` (Broken pipe on Linux), unheard otherwise
+    s.done.then<void>((_) {}, onError: (Object _) {});
     _open.add(s);
     final d = MsgDecoder();
     _decoders[s] = d;
