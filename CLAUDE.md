@@ -171,6 +171,9 @@ second grader, one-way doors, corrections become checks): read it before buildin
   expanded; 2026-11-19). The diff views of Pull request and Changes are the view bar
   (`lib/ui/view_bar.dart`) above all their panes: Unified, Split (side by side), Merge. Merge is
   dimmed unless a merge with conflicts is open; the button stays so the bar doesn't change shape.
+  A mode with sub views puts their buttons first in the bar, apart from the diff's
+  (`ViewBar.views`, `ViewButton`; History: Graph and Unmerged, 2026-12-09); on a sub view without
+  a diff, Unified and Split are dimmed (`diffShown: false`).
 - Path rows of the ported Purrage modes (Add and Ignore, Repos) follow Purrage's `PLAN.md`: two
   columns, the folder right-aligned in muted monospace with its trailing slash (`PathFolder`,
   `Expanded(flex: 2)`), the base name left-aligned (`PathName`, `Expanded(flex: 3)`), so the names
@@ -415,6 +418,10 @@ second grader, one-way doors, corrections become checks): read it before buildin
   no merge. Its `pub get` touches `pubspec.lock`, `windows/flutter/generated_plugin*` and adds
   `.flutter_tool_state`: never commit those from a worktree. After the merge, remove it with
   `git worktree remove --force` (only that noise is lost) and `git branch -d` the PR branch.
+  - first `git status` in the worktree: any other change is work on no branch, which neither
+    `git branch --no-merged` nor History's Unmerged map sees (TASK-299). Keep that worktree and
+    ask; `--force` would delete it (`PR-crawl-rules` was merged with seven files of work
+    uncommitted, 2026-12-09)
   Two forks that touch the same file (a test one deletes, another edits) give a modify/delete
   conflict at the merge: carry the edits into the surviving file.
 - Tags: lightweight, `v<yyyy-mm-dd>`, with `-HHMM` when asked for a timestamp
@@ -527,6 +534,10 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
   - the address is temporary (new on every restart of the service): `make mac-ngrok-url`, or
     `ngrok-url` on the Mac, prints the `ssh -p <port> <user>@<host>` command
   - a TCP endpoint on ngrok's free plan needs a payment method on the account
+- targets in an included `mk/*.mk` list their section with their own `help-<name>` target
+  (`help-mac`, `help-snapshot`), not `help`: a second `help` target overrides the Makefile's.
+  `make help` shows only each file's `help-<name>` line, under `other`; `help_format` in the
+  Makefile is the list format all of them use (2026-12-09)
 - `make timings` shows the UI timings (`which=totals` or `<n>` sessions back, `filter=tasks`);
   `make measure` prints the timings of Tasks clicks in a 300-task repo
 - snappy checks (OpenSpec change `ops-snappy-ui-checks`), two levels on the same snapshot
