@@ -56,6 +56,8 @@ Future<Directory> _temp(String prefix) async => keepForCleanup(await Directory.s
 
 void _copyTree(Directory from, Directory to) {
   for (final e in from.listSync(followLinks: false)) {
+    // a lock belongs to a git still at work (background maintenance) and may be gone before the copy
+    if (e.path.endsWith('.lock')) continue;
     final target = '${to.path}${e.path.substring(from.path.length)}';
     if (e is Directory) {
       _copyTree(e, Directory(target)..createSync());
