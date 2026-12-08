@@ -9,14 +9,16 @@ import 'widgets.dart';
 /// Ask what to do before switching to [branch] with [files] changed. Null: Cancel (the default
 /// button, so Enter and Space cancel; so does Esc); otherwise how to take the changes along.
 /// [fastForward]: the checked-out [branch] moves to its upstream instead, and the words say so.
+/// [overwritten]: the untracked files a discard writes over; null when they cannot be listed.
 Future<CheckoutHow?> askCheckout(
   BuildContext context, {
   required String branch,
   required List<StatusFile> files,
+  List<String>? overwritten = const [],
   bool fastForward = false,
 }) => showDialog<CheckoutHow>(
   context: context,
-  builder: (_) => CheckoutDialog(branch: branch, files: files, fastForward: fastForward),
+  builder: (_) => CheckoutDialog(branch: branch, files: files, overwritten: overwritten, fastForward: fastForward),
 );
 
 /// The words of [CheckoutDialog] for a switch or a fast-forward.
@@ -26,10 +28,11 @@ typedef _Words = ({String title, String deed, String cancel, String stash, Strin
 /// uncommitted changes: lists the files, offers Cancel (focused), Stash and checkout, and Checkout
 /// and discard (red, never the default).
 class CheckoutDialog extends StatelessWidget {
-  const CheckoutDialog({super.key, required this.branch, required this.files, this.fastForward = false});
+  const CheckoutDialog({super.key, required this.branch, required this.files, this.overwritten = const [], this.fastForward = false});
 
   final String branch;
   final List<StatusFile> files;
+  final List<String>? overwritten;
   final bool fastForward;
 
   _Words get _words => fastForward
@@ -57,7 +60,7 @@ class CheckoutDialog extends StatelessWidget {
     child: AlertDialog(
       backgroundColor: C.surface,
       title: Text(_words.title, style: T.title),
-      content: _Body(files: files, deed: _words.deed),
+      content: _Body(files: files, deed: _words.deed, branch: branch, overwritten: overwritten),
       actions: [
         SelectionContainer.disabled(
           child: Wrap(
@@ -97,11 +100,22 @@ class _DialogButton extends StatelessWidget {
   Widget build(BuildContext context) => Tip(tip, child: child);
 }
 
+String _kind(StatusFile f) => f.index == 'A' ? 'added' : (f.worktree == 'D' || f.index == 'D' ? 'deleted' : 'modified');
+
 class _Body extends StatelessWidget {
-  const _Body({required this.files, required this.deed});
+  const _Body({required this.files, required this.deed, required this.branch, required this.overwritten});
 
   final List<StatusFile> files;
-  final String deed;
+  final String deed, branch;
+  final List<String>? overwritten;
+
+  /// The line above the untracked files, or null when a discard writes over none.
+  String? get _untracked => switch (overwritten) {
+    null => 'Could not check which untracked files a discard would overwrite (an older relay cannot).',
+    [] => null,
+    final u => '${u.length} untracked file${u.length == 1 ? '' : 's'} that $branch has too: discarding overwrites '
+        '${u.length == 1 ? 'it' : 'them'}, and a stash does not keep ${u.length == 1 ? 'it' : 'them'}:',
+  };
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -115,32 +129,40 @@ class _Body extends StatelessWidget {
           style: T.body,
         ),
         const SizedBox(height: 10),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 240),
-          child: ListView(shrinkWrap: true, children: [for (final f in files) _FileLine(f)]),
-        ),
+        _FileList(lines: [for (final f in files) _FileLine(_kind(f), f.path)]),
+        if (_untracked != null) ...[const SizedBox(height: 10), Text(_untracked!, style: T.body)],
+        if (overwritten?.isNotEmpty ?? false) _FileList(lines: [for (final p in overwritten!) _FileLine('untracked', p)]),
       ],
     ),
   );
 }
 
-class _FileLine extends StatelessWidget {
-  const _FileLine(this.file);
+class _FileList extends StatelessWidget {
+  const _FileList({required this.lines});
 
-  final StatusFile file;
+  final List<Widget> lines;
 
   @override
-  Widget build(BuildContext context) {
-    final kind = file.index == 'A' ? 'added' : (file.worktree == 'D' || file.index == 'D' ? 'deleted' : 'modified');
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          StatusMark(kind),
-          const SizedBox(width: 8),
-          Expanded(child: Text(file.path, style: T.body, overflow: TextOverflow.ellipsis)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: const BoxConstraints(maxHeight: 160),
+    child: ListView(shrinkWrap: true, children: lines),
+  );
+}
+
+class _FileLine extends StatelessWidget {
+  const _FileLine(this.kind, this.path);
+
+  final String kind, path;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 2),
+    child: Row(
+      children: [
+        StatusMark(kind),
+        const SizedBox(width: 8),
+        Expanded(child: Text(path, style: T.body, overflow: TextOverflow.ellipsis)),
+      ],
+    ),
+  );
 }

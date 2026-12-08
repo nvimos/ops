@@ -2,13 +2,16 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nvimos_poc/backend/backend.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/state/add_ignore.dart';
+import 'package:nvimos_poc/state/changes.dart';
 import 'package:nvimos_poc/state/session.dart';
 
 import 'session_test.dart' show until;
 import 'support/local_temp_repo.dart';
+import 'support/nvim.dart';
 import 'support/temp_dirs.dart';
 
 Future<void> _commit(TempRepo temp, Map<String, String> files) async {
@@ -36,6 +39,24 @@ Future<TempRepo> _conflicting() async {
   await _commit(temp, {'a.txt': 'ours\n', 'b.txt': 'ours\n'});
   return temp;
 }
+
+/// `other` has files that are mine and untracked on main, in every way a forced checkout takes them.
+Future<TempRepo> _overwriting() async {
+  final temp = await TempRepo.make();
+  await _commit(temp, {'a.txt': 'a\n'});
+  await temp.git(['checkout', '-q', '-b', 'other']);
+  await _commit(temp, {'notes.txt': 'theirs\n', 'build/out.log': 'theirs\n', 'readme.md': 'theirs\n', 'folder': 'theirs\n'});
+  await temp.git(['checkout', '-q', 'main']);
+  await temp.write('a.txt', 'changed\n');
+  await temp.write('notes.txt', 'mine\n');
+  await temp.write('build/out.log', 'mine, and ignored\n');
+  await temp.write(Platform.isWindows ? 'ReadMe.MD' : 'readme.md', 'mine\n');
+  await temp.write('folder/kept.txt', 'mine\n');
+  await temp.write('unrelated.txt', 'mine\n');
+  return temp;
+}
+
+final _lost = ['build/out.log', 'folder/kept.txt', 'notes.txt', Platform.isWindows ? 'ReadMe.MD' : 'readme.md']..sort();
 
 void main() {
   test('Merge again after a restart keeps the resolved conflicts until told to start over', () async {
@@ -110,5 +131,47 @@ void main() {
     expect((await state.ignoreAndUntrackSelected(rules, await state.untrackTarget())).error, isNull);
     expect((await temp.git(['ls-files', 'a.txt', 'new.txt', 'plain.txt'])).stdout, '');
     expect(File('${temp.path}/a.txt').readAsStringSync(), 'on disk, later\n');
+  });
+
+  test('the checkout question knows the untracked files a discard overwrites or removes', () async {
+    final temp = await _overwriting();
+    final st = ChangesState((await _open(temp)).$2);
+    addTearDown(st.dispose);
+
+    final shown = (await st.checkoutOverwrites('refs/heads/other'))!;
+    expect(shown.toList()..sort(), _lost);
+
+    // a file that appears while the question is open stops the discard
+    expect(await st.unshownOverwrites('refs/heads/other', shown), isNull);
+    expect(await st.unshownOverwrites('refs/heads/other', shown.sublist(1)), contains(shown.first));
+  });
+
+  test('the Neovim backend answers both like the local one; an older relay never says "nothing"', () async {
+    final temp = await _overwriting();
+    await temp.git(['checkout', '-q', '--', 'a.txt']);
+    final nvim = await TestNvim.start(cwd: temp.dir);
+    final remote = await NvimBackend.connect('127.0.0.1', nvim.port);
+    addTearDown(remote.close);
+    final mergeTemp = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_merge_')).path;
+    await remote.rpc.lua('vim.env.TEMP = ...', [mergeTemp]);
+
+    expect((await remote.checkoutOverwrites('refs/heads/other'))!.toList()..sort(), _lost);
+
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await _commit(temp, {'a.txt': 'theirs\n'});
+    await temp.git(['checkout', '-q', 'main']);
+    await _commit(temp, {'a.txt': 'ours\n'});
+    expect(await remote.mergeWaiting('main', 'feature'), isNull);
+    final path = (await remote.mergeStart('main', 'feature')).path;
+    final there = (await remote.mergeWaiting('main', 'feature'))!;
+    expect([there.path, there.unresolved, there.resolved, there.canGoOn], [path, ['a.txt'], <String>[], true]);
+    File('$path/a.txt').writeAsStringSync('resolved\n');
+    await remote.mergeAdd(path, 'a.txt');
+    expect((await remote.mergeWaiting('main', 'feature'))!.resolved, ['a.txt']);
+    await remote.mergeAbort(path);
+
+    await remote.rpc.lua("require('nvimos.merge').waiting = nil; require('nvimos.git').checkout_overwrites = nil");
+    expect((await remote.mergeWaiting('main', 'feature'))!.unknown, isTrue);
+    expect(await remote.checkoutOverwrites('refs/heads/other'), isNull);
   });
 }

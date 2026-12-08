@@ -1441,7 +1441,13 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - it only takes a listed local branch (no sha or tag); Enter or a click on a branch checks it out,
     typing alone never does (no pick after a pause, unlike the pickers)
   - uncommitted changes to tracked files would be overwritten: a modal lists those files first, before
-    anything happens (untracked files stay and are not listed)
+    anything happens
+    - below them, the untracked files (ignored ones too, also those differing only in case on
+      Windows) that the target has: Checkout and discard writes over or removes them, and a stash
+      does not keep them; other untracked files stay and are not listed
+      - if one appears while the question is open, the discard does not run and an error names it
+      - when they cannot be listed (a relay without `git.checkout_overwrites`), the modal says so
+      - not in the Fast-forward modal, and not asked when no tracked file is changed
     - Cancel is the default button: Enter and Space (and Esc) leave everything as it is
     - Stash and checkout: stashes the changes (`nvimos: before switching to <branch>`), then switches;
       when the switch fails the stash is put back

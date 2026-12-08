@@ -146,6 +146,10 @@ abstract interface class RepoBackend {
   /// Switch branches. With changes in the way, [how] says what to do with them (see [CheckoutHow]).
   Future<void> checkout(String branch, {CheckoutHow? how});
 
+  /// The untracked files, ignored ones too, that a forced checkout of [ref] would write over or
+  /// remove; null when the backend cannot tell (an older relay).
+  Future<List<String>?> checkoutOverwrites(String ref);
+
   /// Make the local branch [name] at [remoteRef] (`origin/fix-login`), tracking it, and switch to
   /// it (`git switch --track`); [how] as in [checkout]. Throws on a relay without it
   /// ([RelayLacks]); the caller says so.

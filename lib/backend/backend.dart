@@ -318,6 +318,16 @@ class NvimBackend implements RepoBackend, EditorSession {
     }
   }
 
+  /// Null on a relay without it: the dialog says it cannot list them.
+  @override
+  Future<List<String>?> checkoutOverwrites(String ref) async {
+    try {
+      return asList(await _newGit('checkout_overwrites', [ref])).map(str).toList();
+    } on RelayLacks {
+      return null;
+    }
+  }
+
   @override
   Future<List<String>> mergeUnmerged(String path) async =>
       asList(await _lua('nvimos.merge', 'unmerged', [path])).map(str).toList();

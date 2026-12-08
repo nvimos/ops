@@ -399,6 +399,8 @@ class _Gate implements RepoBackend {
   @override
   Future<MergeWaiting?> mergeWaiting(String base, String head) => inner.mergeWaiting(base, head);
   @override
+  Future<List<String>?> checkoutOverwrites(String ref) => inner.checkoutOverwrites(ref);
+  @override
   Future<List<String>> mergeUnmerged(String path) => inner.mergeUnmerged(path);
   @override
   Future<List<ConflictHunk>> mergeHunks(String path, String file) => inner.mergeHunks(path, file);

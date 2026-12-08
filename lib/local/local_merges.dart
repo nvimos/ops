@@ -43,4 +43,7 @@ mixin LocalMergeCalls implements RepoBackend {
 
   @override
   Future<void> mergeAbort(String path) => merges.abort(path);
+
+  @override
+  Future<List<String>?> checkoutOverwrites(String ref) => merges.checkoutOverwrites(ref);
 }
