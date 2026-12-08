@@ -63,6 +63,11 @@ Future<void> main(List<String> args) async {
     exit(2);
   }
   if (crawl != null) {
+    // The reader of the output went away (`| head`, a closed pipe): stop at once and quietly, as a
+    // command-line tool does. The error comes through `done`, not from the write.
+    for (final sink in [stdout, stderr]) {
+      sink.done.then<void>((_) {}, onError: (Object _) => exit(0));
+    }
     final code = await runCrawl(crawl, stdout, stderr, saved: savedCrawlSettings());
     try {
       await stdout.flush();

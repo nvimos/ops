@@ -55,7 +55,14 @@ void main() {
 
   group('report', () {
     FakeLister tree() => FakeLister(dirs: {
-      'C:/fake': [dir('C:/fake/app'), dir('C:/fake/node_modules'), dir('C:/fake/plain'), dir('C:/fake/pub-cache')],
+      'C:/fake': [
+        dir('C:/fake/zz'),
+        dir('C:/fake/app'),
+        dir('C:/fake/node_modules'),
+        dir('C:/fake/plain'),
+        dir('C:/fake/pub-cache'),
+      ],
+      'C:/fake/zz': [dir('C:/fake/zz/.git')],
       'C:/fake/app': [dir('C:/fake/app/.git'), dir('C:/fake/app/lib')],
       'C:/fake/plain': [dir('C:/fake/plain/deeper')],
       'C:/fake/plain/deeper': [],
@@ -67,23 +74,31 @@ void main() {
       return (code, out.toString(), err.toString());
     }
 
-    test('matches, skips per reason, the slowest and widest, and the summary', () async {
+    test('the repos as found, then skips per reason, the slowest and widest, and the summary', () async {
       final (code, out, err) = await run(const CrawlArgs(folder: 'C:/fake', depth: 3));
       expect(code, 0);
       expect(err, isEmpty);
       final lines = out.trimRight().split('\n');
-      expect(lines.first, 'match C:/fake/app');
-      expect(lines, contains(' skip      2 packages'), reason: 'node_modules and pub-cache');
+      expect(lines.sublist(0, 2), ['  git C:/fake/zz', '  git C:/fake/app'],
+          reason: 'printed as the walk finds them, in that order, not sorted');
+      expect(lines[2], 'skip-packages      2', reason: 'node_modules and pub-cache, counted in the report at the end');
+      expect(lines.where((l) => l.startsWith('  git')), hasLength(2), reason: 'the report does not list the repos again');
       expect(lines.where((l) => l.startsWith(' slow')), isNotEmpty);
       expect(lines.where((l) => l.startsWith(' wide')), isNotEmpty);
-      expect(lines.last, matches(RegExp(r'^ done .* ms  depth 3  \d+ folders  1 repos  2 skipped$')));
+      expect(lines.last, matches(RegExp(r'^ done .* ms  depth 3  \d+ folders  2 repos  2 skipped$')));
       expect(out, isNot(contains(' drop ')), reason: 'every skip is listed only with --skips');
     });
 
     test('--skips lists every skipped folder with its reason', () async {
       final (_, out, _) = await run(const CrawlArgs(folder: 'C:/fake', depth: 3, listSkips: true));
-      expect(out, contains(' drop packages  C:/fake/node_modules\n'));
-      expect(out, contains(' drop packages  C:/fake/pub-cache\n'));
+      expect(out, contains('skip-packages C:/fake/node_modules\n'));
+      expect(out, contains('skip-packages C:/fake/pub-cache\n'));
+      expect(out.indexOf('  git C:/fake/zz'), greaterThan(out.lastIndexOf('skip-packages C:/fake/')),
+          reason: 'with --skips the repos wait for the end, after the skips');
+      expect(skipTag('checksum names'), 'skip-checksums');
+      expect(skipTag('dead-end group'), 'skip-dead-end');
+      expect(skipTag('editor settings'), 'skip-editor');
+      expect(skipTag('cache'), 'skip-cache');
     });
 
     test('a depth or limit not given is the one saved in Settings, else the default', () async {
