@@ -1,0 +1,40 @@
+{
+ "facts": {},
+ "calls": {
+  "config -z --get-regexp ^remote\\..+\\.url$": [
+   {
+    "exit": 0,
+    "out": "remote.origin.url\n{origin}\u0000remote.m1.url\n{m1}\u0000",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(subject)%1e refs/remotes": [
+   {
+    "exit": 0,
+    "out": "refs/remotes/m1/mac-run/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/m1/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/ahead\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/behind\u001f74752a437caaa395f9eaa1b4b8250c71cc42941e\u001f1796733257\u001fon origin\u001e\nrefs/remotes/origin/both\u001fe41a632cef32c3f4b5bb24718b88ac2405f7d36e\u001f1796733258\u001fon origin\u001e\nrefs/remotes/origin/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/same\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\n",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track)%1e refs/heads": [
+   {
+    "exit": 0,
+    "out": "ahead\u001forigin/ahead\u001f[ahead 1]\u001e\nbehind\u001forigin/behind\u001f[behind 1]\u001e\nboth\u001forigin/both\u001f[ahead 1, behind 1]\u001e\ngone\u001forigin/gone\u001f[gone]\u001e\nmain\u001forigin/main\u001f\u001e\nsame\u001forigin/same\u001f\u001e\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --git-common-dir": [
+   {
+    "exit": 0,
+    "out": ".git\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --show-toplevel": [
+   {
+    "exit": 0,
+    "out": "{work/}\n",
+    "err": ""
+   }
+  ]
+ }
+}

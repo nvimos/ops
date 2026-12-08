@@ -1,0 +1,83 @@
+{
+ "facts": {},
+ "calls": {
+  "config --list --show-scope --show-origin --includes -z": [
+   {
+    "exit": 0,
+    "out": "local\u0000file:.git/config\u0000core.repositoryformatversion\n0\u0000local\u0000file:.git/config\u0000core.filemode\nfalse\u0000local\u0000file:.git/config\u0000core.bare\nfalse\u0000local\u0000file:.git/config\u0000core.logallrefupdates\ntrue\u0000local\u0000file:.git/config\u0000core.ignorecase\ntrue\u0000local\u0000file:.git/config\u0000user.name\nTesties Cohones\u0000local\u0000file:.git/config\u0000user.email\ntesties@example.com\u0000local\u0000file:.git/config\u0000core.fsmonitor\nfalse\u0000local\u0000file:.git/config\u0000core.autocrlf\nfalse\u0000local\u0000file:.git/config\u0000remote.origin.url\n{origin}\u0000local\u0000file:.git/config\u0000remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\u0000local\u0000file:.git/config\u0000remote.m1.url\n{m1}-not-there\u0000local\u0000file:.git/config\u0000remote.m1.fetch\n+refs/heads/*:refs/remotes/m1/*\u0000local\u0000file:.git/config\u0000branch.main.remote\norigin\u0000local\u0000file:.git/config\u0000branch.main.merge\nrefs/heads/main\u0000command\u0000command line:\u0000core.fsmonitor\nfalse\u0000command\u0000command line:\u0000core.pager\ncat\u0000command\u0000command line:\u0000core.editor\nfalse\u0000command\u0000command line:\u0000sequence.editor\nfalse\u0000command\u0000command line:\u0000core.hookspath\n{hooks}\u0000",
+    "err": ""
+   },
+   {
+    "exit": 0,
+    "out": "local\u0000file:.git/config\u0000core.repositoryformatversion\n0\u0000local\u0000file:.git/config\u0000core.filemode\nfalse\u0000local\u0000file:.git/config\u0000core.bare\nfalse\u0000local\u0000file:.git/config\u0000core.logallrefupdates\ntrue\u0000local\u0000file:.git/config\u0000core.ignorecase\ntrue\u0000local\u0000file:.git/config\u0000user.name\nTesties Cohones\u0000local\u0000file:.git/config\u0000user.email\ntesties@example.com\u0000local\u0000file:.git/config\u0000core.fsmonitor\nfalse\u0000local\u0000file:.git/config\u0000core.autocrlf\nfalse\u0000local\u0000file:.git/config\u0000remote.origin.url\n{origin}\u0000local\u0000file:.git/config\u0000remote.origin.fetch\n+refs/heads/*:refs/remotes/origin/*\u0000local\u0000file:.git/config\u0000remote.m1.url\n{m1}-not-there\u0000local\u0000file:.git/config\u0000remote.m1.fetch\n+refs/heads/*:refs/remotes/m1/*\u0000local\u0000file:.git/config\u0000branch.main.remote\norigin\u0000local\u0000file:.git/config\u0000branch.main.merge\nrefs/heads/main\u0000command\u0000command line:\u0000core.fsmonitor\nfalse\u0000command\u0000command line:\u0000core.pager\ncat\u0000command\u0000command line:\u0000core.editor\nfalse\u0000command\u0000command line:\u0000sequence.editor\nfalse\u0000command\u0000command line:\u0000core.hookspath\n{hooks}\u0000",
+    "err": ""
+   }
+  ],
+  "config -z --get-regexp ^remote\\..+\\.url$": [
+   {
+    "exit": 0,
+    "out": "remote.origin.url\n{origin}\u0000remote.m1.url\n{m1}-not-there\u0000",
+    "err": ""
+   },
+   {
+    "exit": 0,
+    "out": "remote.origin.url\n{origin}\u0000remote.m1.url\n{m1}-not-there\u0000",
+    "err": ""
+   }
+  ],
+  "fetch --prune m1": [
+   {
+    "exit": 128,
+    "out": "",
+    "err": "fatal: '{m1}-not-there' does not appear to be a git repository\nfatal: Could not read from remote repository.\n\nPlease make sure you have the correct access rights\nand the repository exists.\n"
+   }
+  ],
+  "fetch --prune origin": [
+   {
+    "exit": 0,
+    "out": "",
+    "err": "From {origin}\n * [new branch]      fresh      -> origin/fresh\n"
+   }
+  ],
+  "for-each-ref --format=%(refname) %(objectname) refs/remotes": [
+   {
+    "exit": 0,
+    "out": "refs/remotes/m1/mac-run/main d980557c0124e7c72c69adba39a775f213063ed3\nrefs/remotes/m1/main d980557c0124e7c72c69adba39a775f213063ed3\nrefs/remotes/origin/main d980557c0124e7c72c69adba39a775f213063ed3\n",
+    "err": ""
+   },
+   {
+    "exit": 0,
+    "out": "refs/remotes/m1/mac-run/main d980557c0124e7c72c69adba39a775f213063ed3\nrefs/remotes/m1/main d980557c0124e7c72c69adba39a775f213063ed3\nrefs/remotes/origin/fresh 393e88075909af8c3c2d0d69cc0dea3d83f1c49e\nrefs/remotes/origin/main d980557c0124e7c72c69adba39a775f213063ed3\n",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(subject)%1e refs/remotes": [
+   {
+    "exit": 0,
+    "out": "refs/remotes/m1/mac-run/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/m1/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/fresh\u001f393e88075909af8c3c2d0d69cc0dea3d83f1c49e\u001f1796733271\u001fpeer on fresh\u001e\nrefs/remotes/origin/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\n",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track)%1e refs/heads": [
+   {
+    "exit": 0,
+    "out": "main\u001forigin/main\u001f\u001e\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --git-common-dir": [
+   {
+    "exit": 0,
+    "out": ".git\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --show-toplevel": [
+   {
+    "exit": 0,
+    "out": "{work/}\n",
+    "err": ""
+   }
+  ]
+ }
+}
