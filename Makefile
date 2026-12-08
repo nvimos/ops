@@ -23,7 +23,7 @@ concurrency_flag = $(if $(test_concurrency),--concurrency=$(test_concurrency))
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build all dev single releasepromote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -78,6 +78,9 @@ single: ## one-file exe, all options, installed to ~/.local/bin
 # nvimos/ops. Promote it to Latest with `make promote tag=v…` or the Promote workflow after a try-out.
 release: ## GitHub prerelease: zip + one-file exe, all options
 	pwsh -NoProfile -File tool/release_steps.ps1 -Mode release -Version '$(version)' -Flutter '$(flutter)' -Prerelease
+
+# single first: it turns every option on and back off, so dev then builds with PDF off as usual.
+all: single dev ## both builds: single, then dev
 
 # tag=vYYYY-MM-DD (required). Refuses a tag that is not a prerelease; marks it Latest.
 promote: ## turn a prerelease into Latest (tag=v…)

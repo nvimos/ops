@@ -456,9 +456,10 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     PDF doesn't need testing all the time
     - every build and test has PDF off: `dev`, `live`, `run`, `test`, `snappy`, `snappy-app`, the
       test workflows; Markdown, HTML and AsciiDoc keep their default (on)
-    - the build targets are only `dev`, `single` (also installs to `~/.local/bin`) and `release`
-      (2026-11-28: `dist`, `all` and `bin-local` were dropped; `build` is a hidden Release-folder
-      build with whatever is configured now, not a step of `single` or `release`)
+    - the build targets are only `dev`, `single` (also installs to `~/.local/bin`), `release`, and
+      `all` (`single` then `dev`; the user asked, 2026-12-08)
+      (2026-11-28: `dist`, an older `all` and `bin-local` were dropped; `build` is a hidden
+      Release-folder build with whatever is configured now, not a step of `single` or `release`)
     - the exceptions have every option on (PDF, Markdown, HTML, AsciiDoc): `make single`, `make release`
       (`tool/release_steps.ps1`) and the release workflow (`.github/workflows/release.yml`, a
       configure step before its `flutter build`)
