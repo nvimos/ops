@@ -63,6 +63,7 @@ New files:
 - `lib/state/history_unmerged.dart`
 - `lib/ui/history/unmerged_map.dart`
 - `test/history_unmerged_test.dart`
+- `coordinate.md` (live status for the merge review)
 
 Also untracked in the checkout, not part of this feature:
 
@@ -100,6 +101,7 @@ Review links for the clean branches:
 
 | Branch | Own work | Stack / base | Decision |
 |---|---|---|---|
+| `PR-history-map` | History commit-to-PR picks and the Unmerged map; this file | clean, `main` | Review now, then merge after phase 1. |
 | `PR-night` | integration of almost everything, plus cleanup and test speed; 62 commits, 125 files | `main` | Do not merge as one PR. Use as the integration branch, or split. |
 | `PR-git-standin` | GitTape pilot: seven remote-branch cases replay saved git answers | `PR-night` + 1 | Improve and merge after the test-speed work. |
 | `PR-test-speed` | waits instead of sleeps, real git, repository templates, core-count concurrency | `PR-night` stack | Merge with the test infrastructure batch. |
@@ -145,6 +147,11 @@ Merge these clean branches first, one small PR each or one reviewed batch:
 Why first: tiny diffs, direct correctness and proof improvements, no dependency on the safety
 stack.
 
+### Phase 1.5: History review branch
+
+After review, merge `PR-history-map` (the commit pick menu and the Unmerged map). It auto-merges
+cleanly after phase 1, as rehearsed below. Land it before the larger History or shell changes.
+
 ### Phase 2: safety
 
 Merge in this order, using their own commits rather than the stack diffs:
@@ -186,6 +193,19 @@ Run `make test-interactive` on a real window before merge.
 1. Fold `PR-measure` and `PR-plan-tonight` into the surviving docs.
 2. Trim `CLAUDE.md` and `PLAN.md` as described in the compression notes.
 3. Delete the temporary `test-maintain` / `verify-maintain` after release26.
+
+## Rehearsal (2026-12-08)
+
+A throwaway worktree `C:\Users\jazzo\ws\nvimos-ops-merge-rehearsal` on branch
+`PR-merge-rehearsal` rehearses the early merge order. It is local and not pushed.
+
+- Merged cleanly, in order: `PR-proofs`, `PR-ci-paths`, `PR-connect-cancel`, `PR-alt-letters`,
+  `PR-focus-regressions`, then `PR-history-map`.
+- `flutter analyze --no-fatal-infos`: only the 3 known pre-existing infos.
+- Targeted tests after phase 1: 118 passed.
+- History and shell tests after `PR-history-map`: 84 passed.
+
+No conflicts yet. The remaining phases still need their own rehearsal after the improvements.
 
 ## Improvement notes
 
