@@ -81,6 +81,12 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - the width is kept for all repositories (`historyDetailWidth`), saved at the end of a drag
   - a drag rebuilds neither side (`history.resizeDetail` times it, once per frame;
     `test/history_resize_timing_test.dart` prints it for a long graph and a large diff)
+- the view bar above the panes starts with History's two views, apart from the diff's Unified and
+  Split (2026-12-09)
+  - **Graph**: the graph with the detail and diff
+  - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
+    or Esc goes back)
+  - the shown view is lit; on the map Unified and Split are dimmed, it has no diff
 - a button in the graph's header hides or shows the detail (kept, `historyDetail`); without it the
   graph has all the room; Right in the graph shows it again and goes into it
 - a narrow mode

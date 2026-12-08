@@ -274,10 +274,7 @@ class HistoryViewState extends State<HistoryView> {
     onKeyEvent: _onKey,
     child: Column(
       children: [
-        ListenableBuilder(
-          listenable: _prefs,
-          builder: (context, _) => ViewBar(layout: _prefs.layout, mergeOpen: false, onLayout: _onLayout),
-        ),
+        ListenableBuilder(listenable: _barInputs, builder: (context, _) => _viewBar()),
         Expanded(
           child: ValueListenableBuilder<bool>(
             valueListenable: st.overviewChanged,
@@ -288,6 +285,44 @@ class HistoryViewState extends State<HistoryView> {
       ],
     ),
   );
+
+  late final Listenable _barInputs = Listenable.merge([_prefs, st.overviewChanged]);
+
+  /// The sub views first (the graph, the unmerged map; `u` switches), then the diff's layouts,
+  /// dimmed on the map, which has no diff.
+  Widget _viewBar() => ViewBar(
+    layout: _prefs.layout,
+    mergeOpen: false,
+    onLayout: _onLayout,
+    diffShown: !st.overview,
+    views: [
+      ViewButton(
+        icon: Icons.commit,
+        label: 'Graph',
+        tip: 'The commits as a graph, with the detail and diff (u, Esc from the map)',
+        selected: !st.overview,
+        onTap: _showGraph,
+      ),
+      ViewButton(
+        icon: Icons.hub_outlined,
+        label: 'Unmerged',
+        tip: 'Unmerged branches off the current branch (u)',
+        selected: st.overview,
+        onTap: _showUnmerged,
+      ),
+    ],
+  );
+
+  /// A click on a view keeps the keys in the mode, so `u` and Esc work right after it.
+  void _showGraph() {
+    if (st.overview) st.toggleOverview();
+    focus.requestFocus();
+  }
+
+  void _showUnmerged() {
+    if (!st.overview) st.toggleOverview();
+    focus.requestFocus();
+  }
 
   Widget _graphPane() => ListenableBuilder(
     listenable: st,
@@ -344,8 +379,6 @@ class HistoryViewState extends State<HistoryView> {
           tooltip: 'Reload the unmerged map',
           onPressed: () => st.loadUnmerged(force: true),
         ),
-        const SizedBox(width: 2),
-        ToggleAction(icon: Icons.hub, on: true, tooltip: 'Back to the history (u)', onPressed: st.toggleOverview),
       ];
     }
     return [
@@ -364,13 +397,6 @@ class HistoryViewState extends State<HistoryView> {
       ),
       const SizedBox(width: 2),
       DetailToggle(state: st),
-      const SizedBox(width: 2),
-      ToggleAction(
-        icon: Icons.hub_outlined,
-        on: false,
-        tooltip: 'Unmerged branches off the current branch (u)',
-        onPressed: st.toggleOverview,
-      ),
       const SizedBox(width: 2),
       Semantics(
         container: true,

@@ -7,6 +7,10 @@ import 'pointer_tooltip.dart';
 /// The bar above the panes of Pull request and Changes: one button for each way to show the diff,
 /// Unified, Split (side by side) and Merge. Z steps through them; v toggles Unified and Split. Merge
 /// is for a merge with conflicts: without one its button is dimmed and does nothing.
+///
+/// A mode with sub views (History: the graph and the unmerged map) puts their buttons in [views],
+/// in front of the diff buttons and apart from them; [diffShown] false dims Unified and Split while
+/// the shown sub view has no diff.
 class ViewBar extends StatelessWidget {
   const ViewBar({
     super.key,
@@ -15,9 +19,15 @@ class ViewBar extends StatelessWidget {
     required this.onLayout,
     this.showTags = false,
     this.onTags,
+    this.views = const [],
+    this.diffShown = true,
   });
 
   final DiffLayout layout;
+
+  /// The mode's sub view buttons ([ViewButton]s), first in the bar.
+  final List<Widget> views;
+  final bool diffShown;
 
   /// Pull request only: whether its pickers list tags, and the Tags button's tap; null: no button.
   final bool showTags;
@@ -37,28 +47,31 @@ class ViewBar extends StatelessWidget {
     ),
     child: Row(
       children: [
+        ..._views(),
         Flexible(
-          child: _ViewButton(
+          child: ViewButton(
             icon: Icons.subject,
             label: 'Unified',
             tip: 'Unified diff (v toggles with Split, Z steps through the views)',
             selected: layout == DiffLayout.unified,
+            enabled: diffShown,
             onTap: () => onLayout(DiffLayout.unified),
           ),
         ),
         const SizedBox(width: 4),
         Flexible(
-          child: _ViewButton(
+          child: ViewButton(
             icon: Icons.compare,
             label: 'Split',
             tip: 'Side by side: old and new next to each other (v, Z)',
             selected: layout == DiffLayout.sideBySide,
+            enabled: diffShown,
             onTap: () => onLayout(DiffLayout.sideBySide),
           ),
         ),
         const SizedBox(width: 4),
         Flexible(
-          child: _ViewButton(
+          child: ViewButton(
             icon: Icons.call_merge,
             label: 'Merge',
             tip: mergeOpen || layout == DiffLayout.conflict
@@ -74,13 +87,23 @@ class ViewBar extends StatelessWidget {
     ),
   );
 
+  /// The sub views, each beside the next, then a divider before the diff buttons.
+  List<Widget> _views() => [
+    for (final v in views) ...[Flexible(child: v), const SizedBox(width: 4)],
+    if (views.isNotEmpty) ...const [
+      SizedBox(width: 4),
+      SizedBox(height: 18, child: VerticalDivider(width: 1)),
+      SizedBox(width: 8),
+    ],
+  ];
+
   /// Apart from the views: it is a switch of its own, not a fourth way to show the diff.
   List<Widget> _tagsToggle(VoidCallback onTap) => [
     const SizedBox(width: 8),
     const SizedBox(height: 18, child: VerticalDivider(width: 1)),
     const SizedBox(width: 8),
     Flexible(
-      child: _ViewButton(
+      child: ViewButton(
         icon: Icons.sell_outlined,
         label: 'Tags',
         tip: showTags ? 'Leave the tags out of the base and head lists' : 'List the tags in the base and head pickers too',
@@ -91,8 +114,10 @@ class ViewBar extends StatelessWidget {
   ];
 }
 
-class _ViewButton extends StatelessWidget {
-  const _ViewButton({
+/// One view in the bar: icon and label, lit while [selected], the label part of the tap target.
+class ViewButton extends StatelessWidget {
+  const ViewButton({
+    super.key,
     required this.icon,
     required this.label,
     required this.tip,
@@ -109,7 +134,13 @@ class _ViewButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = !enabled ? C.faint : (selected ? C.text : C.muted);
-    return Tooltip(positionDelegate: pointerTooltipPosition, 
+    // Its own semantics node: a dimmed button has no tap, and its tooltip would merge with the
+    // next one's, leaving a bubble without a parent.
+    return Semantics(container: true, child: _tooltip(color));
+  }
+
+  Widget _tooltip(Color color) {
+    return Tooltip(positionDelegate: pointerTooltipPosition,
       message: tip,
       child: InkWell(
         borderRadius: BorderRadius.circular(4),

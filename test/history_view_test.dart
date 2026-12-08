@@ -16,6 +16,7 @@ import 'package:nvimos_poc/ui/history/commit_detail.dart';
 import 'package:nvimos_poc/ui/history/graph_headings.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
 import 'package:nvimos_poc/ui/history/history_header.dart';
+import 'package:nvimos_poc/ui/history/history_split.dart';
 import 'package:nvimos_poc/ui/history/unmerged_map.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
@@ -747,7 +748,8 @@ void main() {
       expect(detailWidth(t), 287);
       expect(find.byType(GraphList), findsNothing); // offstage
       await expectTooltipsInSemantics(t);
-      await t.tap(find.text('Graph'));
+      // The detail's own Graph button, not the view bar's.
+      await t.tap(find.descendant(of: find.byType(HistorySplit), matching: find.text('Graph')));
       await t.pump();
       expect(detail, findsNothing);
       expect(find.byType(GraphList).hitTestable(), findsOneWidget);
@@ -1340,15 +1342,19 @@ void main() {
       expect(find.byType(GraphList), findsOneWidget);
     });
 
-    testWidgets('the header button opens and closes it', (t) async {
+    testWidgets('the view bar switches between Graph and Unmerged', (t) async {
       await mount(t);
-      await t.tap(find.byTooltip('Unmerged branches off the current branch (u)'));
+      // The label is part of the button: a click on the word switches.
+      await t.tap(find.text('Unmerged'));
       await t.pump();
       await t.pump();
       expect(state.overview, isTrue);
       expect(find.text('Unmerged off main'), findsOneWidget);
       await expectTooltipsInSemantics(t);
-      await t.tap(find.byTooltip('Back to the history (u)'));
+      await t.tap(find.text('Unmerged')); // already shown: stays
+      await t.pump();
+      expect(state.overview, isTrue);
+      await t.tap(find.text('Graph'));
       await t.pump();
       expect(state.overview, isFalse);
       expect(find.byType(GraphList), findsOneWidget);
