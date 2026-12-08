@@ -208,13 +208,24 @@ the branch’s own commits, so no stack diff is merged.
 | 5 | `PR-merge-rehearsal-harness` | `PR-interactive-reset`, its review fixes, `PR-measure`, `PR-plan-tonight` | Clean cherry-picks. 20 harness tests passed. |
 
 `flutter analyze --no-fatal-infos` shows only the 3 known infos at every stage. The combined
-harness branch is the closest thing to the big-merge candidate. A full `make test` run is in
-progress on it.
+harness branch is the big-merge candidate.
+
+The first full `make test` on `PR-merge-rehearsal-harness` ran 1,185 tests:
+
+- **1,182 passed.**
+- One real failure: `pointer_size_test` found the Unmerged map’s `Tooltip(` without the pointer
+  delegate on the same line. Fixed on `PR-history-map` (`0158d89`) and cherry-picked to the
+  rehearsal (`5e68117`); the test now passes.
+- `remote_branches_test` “fetch runs without a prompt…” fails when the machine has no ssh setup
+  for `GIT_SSH_COMMAND`; environment, not a merge conflict.
+- `remote_checkout_test` “the fast-forward bar…” timed out once under the full-suite load and
+  passes on its own; likely a flake, not a merge conflict.
+
+A second full `make test` is running on the fixed rehearsal branch.
 
 Known environment failures, not merge conflicts:
 
-- `remote_branches_test` “fetch runs without a prompt…” fails when the machine has no ssh setup
-  for `GIT_SSH_COMMAND`.
+- `remote_branches_test` needs a machine ssh setup for `GIT_SSH_COMMAND`.
 - `local_merge_test` can exceed the repo’s 11 s per-test limit; use the 55–60 s timeout.
 
 ## Improvement notes

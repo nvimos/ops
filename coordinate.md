@@ -16,7 +16,8 @@ where the work is right now.
 
 ## What I am doing now
 
-1. Running the full `make test` on `PR-merge-rehearsal-harness`, the combined big-merge candidate.
+1. Re-running the full `make test` on the fixed `PR-merge-rehearsal-harness`, the combined
+   big-merge candidate.
 2. Keeping `merge.md` and this file current as the rehearsal results come in.
 3. Preparing a draft PR for `PR-history-map` so other people can review the two History features
    and `merge.md`.
@@ -37,6 +38,8 @@ The five started improvements have all reported and are committed locally.
   - “Elsewhere” count for unmerged branches not under the current root.
   - Hover tooltips, loading, error and empty states.
 - `merge.md` and this file.
+- Full-suite fix: the Unmerged map’s tooltip now keeps `positionDelegate: pointerTooltipPosition`
+  on the `Tooltip(` call, so `pointer_size_test` passes. Commit `0158d89`.
 
 ### Branch-tip improvements committed locally
 
@@ -65,8 +68,11 @@ infos. Stage 5 is the combined big-merge candidate.
 
 ## In progress
 
-- Full `make test` on `PR-merge-rehearsal-harness`.
+- Second full `make test` on `PR-merge-rehearsal-harness` after the tooltip fix.
 - Publish `PR-history-map` once `git push` is allowed.
+
+The first full run: 1,185 tests, 1,182 passed. The real failure was the tooltip delegate; the
+other two were the known ssh environment case and one load-related timeout that passes alone.
 
 ## Planned
 
@@ -115,8 +121,8 @@ infos. Stage 5 is the combined big-merge candidate.
 
 - GitTape’s saved answers are git-version-sensitive. The CI verify step is only useful if CI runs
   the same Git for Windows as the recordings, or if the tapes are re-recorded for the runner’s git.
-- The combined rehearsal is clean on cherry-pick and targeted tests, but the full `make test` run
-  is still in progress.
+- The combined rehearsal is clean on cherry-pick and targeted tests. The first full run found one
+  real issue (fixed) and two environment/load failures; the second full run is in progress.
 - `test/local_merge_test.dart` can exceed the repo’s 11 s per-test limit on this machine (~20 s on
   one untouched case). Run it with a raised timeout before treating a timeout as a regression.
 - `remote_branches_test` “fetch runs without a prompt…” fails where the machine has no ssh setup
@@ -150,4 +156,5 @@ committed locally and stay on their own branches.
 ## Change log
 
 - 2026-12-08: `merge.md` and the review branch created; five improvements landed; all five rehearsal
-  stages cherry-pick cleanly; the full suite is running on the combined candidate; push blocked.
+  stages cherry-pick cleanly; the first full suite found a tooltip delegate bug, now fixed; the
+  fixed candidate is running the full suite again; push blocked.
