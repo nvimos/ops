@@ -182,7 +182,7 @@ Global
 | `/`                | filter the list (Tasks, Repos)                          |
 | `.`                | widen or narrow the detail panel (Tasks)                |
 | `r`                | Tasks: read every planning file again (the button by the project name too) |
-| `Shift`+wheel      | over a list: the cursor moves Settings' wheel step (5 rows by default) |
+| `Shift+wheel`      | over a list: the cursor moves Settings' wheel step (5 rows by default) |
 | middle click       | over a list: the wheel steps the cursor one row (like Up / Down) or scrolls |
 | back button        | the previous place: a task link, a review, a mode switch, a markdown link |
 | forward button     | redo the jump back undid (a markdown link in the preview) |
@@ -273,7 +273,7 @@ Add and Ignore
 | `p` / `v`          | the one side pane: the ignore rules / the preview of the files (the same key again hides it; the view is remembered) |
 | `T`                | Add and Ignore: all files, every tracked file too in a Tracked section (again: only the changed and untracked; remembered) |
 | `e`                | mark: highlight / un-highlight the cursor row ("use", as in a game) |
-| `Shift+Up/Down`    | extend the highlight                                    |
+| `S-Up` / `S-Down`  | extend the highlight                                    |
 | `Ctrl+A`           | highlight every row                                     |
 | `r`                | reload the list                                         |
 | `gi`, `/`          | focus the filter field                                  |

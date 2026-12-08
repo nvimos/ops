@@ -104,8 +104,8 @@ analyze: ## static analysis
 # maintain splits means `make verify-maintain` green; "used like a user" means
 # `make test-widgets` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
 
-# Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
-key-drift: ## Help keyTable vs PLAN Keys
+# Help's key catalog (lib/ui/key_catalog.dart) vs PLAN.md ### Keys, table by table.
+key-drift: ## Help keys vs PLAN Keys
 	$(flutter) test test/key_drift_test.dart
 
 # LocalBackend vs NvimBackend on high-traffic ops (status, ignore, stage/unstage, planning, staged

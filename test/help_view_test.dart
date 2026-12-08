@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/ui/help_view.dart';
+import 'package:nvimos_poc/ui/key_catalog.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/tooltip_semantics.dart';
