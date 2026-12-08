@@ -3,7 +3,11 @@
 # The fixtures the snappy checks (make snappy, make snappy-app) run on. Both read a repository and
 # write a JSON file under test/fixtures; the source repository is only read.
 
-.PHONY: snapshot snapshot-files
+.PHONY: help-snapshot snapshot snapshot-files
+
+# Not help: a second help target would override the Makefile's. `make help` shows only this line.
+help-snapshot: ## the fixtures of the snappy checks
+	@Get-Content mk/snapshot.mk | Where-Object { $$_ -notmatch '^help-' } | $(help_format)
 
 from ?= ../nvimos-meta
 

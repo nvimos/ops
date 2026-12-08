@@ -4,7 +4,11 @@
 # bare ops.git (origin: GitHub over HTTPS; the remote m1 here), its worktree ops and the relay.
 # Included by the Makefile; uses its test_timeout and test_concurrency.
 
-.PHONY: mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help-mac mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+
+# Not help: a second help target would override the Makefile's. `make help` shows only this line.
+help-mac: ## the Mac runner: tests and snappy there, bootstrap, ngrok
+	@Get-Content mk/mac.mk | Where-Object { $$_ -notmatch '^help-' } | $(help_format)
 
 mac_host ?= m1
 mac_dir  ?= ts

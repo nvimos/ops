@@ -248,11 +248,12 @@ planning-churn: ## churn checkboxes in a temp planning copy (dir=, seconds=)
 snappy-baseline: ## new snappy-app baseline
 	$(flutter_root)/bin/dart.bat run tool/snappy_baseline.dart
 
-# The snapshot- and mac- targets; `make help` lists their sections here.
+##@ other
+
+# The snapshot- and mac- targets. `make help` lists only each file's help-<name> target, here under
+# other; that target lists the file's own section.
 include mk/snapshot.mk
 include mk/mac.mk
-
-##@ other
 
 # pdf=on|off (pdfrx + PDFium, slow; default off), markdown=on|off, html=on|off, asciidoc=on|off
 # (default on); kept until changed; none given: prints them.
@@ -268,7 +269,12 @@ icon: ## redraw the app icons
 	pwsh -NoProfile -File tool/icon.ps1
 	pwsh -NoProfile -File tool/icon.ps1 -Svg assets/icon/ops-dev.svg -Out windows/runner/resources/app_icon_dev.ico
 
+# The lines piped in, as the help list: `##@` lines as headers, `target: ## text` as entries. Also
+# used by the help-<name> targets of mk/*.mk. (\# is a literal # in a make variable.)
+help_format = Select-String -Pattern '^\#\#@ (.*)', '^([a-z-]+):.*\#\# (.*)' | ForEach-Object { $$g = $$_.Matches[0].Groups; if ($$_.Line.StartsWith('\#\#@')) { ''; $$g[1].Value } else { '  {0,-16} {1}' -f $$g[1].Value, $$g[2].Value } }
+
+# An included file adds only its help-<name> line here.
 help: ## this list
-	@Get-Content Makefile | ForEach-Object { if ($$_ -match '^include (\S+)') { Get-Content $$Matches[1] } else { $$_ } } | Select-String -Pattern '^##@ (.*)', '^([a-z-]+):.*## (.*)' | ForEach-Object { $$g = $$_.Matches[0].Groups; if ($$_.Line.StartsWith('##@')) { ''; $$g[1].Value } else { '  {0,-16} {1}' -f $$g[1].Value, $$g[2].Value } }
+	@Get-Content Makefile | ForEach-Object { if ($$_ -match '^include (\S+)') { Get-Content $$Matches[1] | Where-Object { $$_ -match '^help-' } } else { $$_ } } | $(help_format)
 
 
