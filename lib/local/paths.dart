@@ -18,11 +18,15 @@ String? appDataBase([Map<String, String>? env, bool? windows, bool? macOS]) {
   return values['XDG_CONFIG_HOME'] ?? '$home/.config';
 }
 
-/// A path in the form the app stores and shows: host-canonical, with forward
-/// slashes so rows, the console and the spec read the same on both platforms.
-String canonicalPath(String path) {
-  final normalized = hostPaths.normalize(path);
-  return Platform.isWindows ? normalized.replaceAll(r'\', '/') : normalized;
+/// A path in the form the app stores and shows: canonical for the platform's
+/// rules, with forward slashes so rows, the console and the spec read the same
+/// on both platforms. [windows] picks those rules instead of the host's, for a
+/// fake or remote file system of the other kind.
+String canonicalPath(String path, {bool? windows}) {
+  final isWindows = windows ?? Platform.isWindows;
+  final paths = isWindows ? p.windows : p.posix;
+  final normalized = paths.normalize(path);
+  return isWindows ? normalized.replaceAll(r'\', '/') : normalized;
 }
 
 /// Absolute path of [relative] inside [root], in the canonical form above.

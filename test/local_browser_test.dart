@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/browser.dart';
+import 'package:nvimos_poc/local/paths.dart';
 import 'package:nvimos_poc/local/system.dart';
 
 /// A directory tree in memory: [tree] maps a directory to its subdirectories,
@@ -364,5 +365,12 @@ void main() {
     addTearDown(browser.dispose);
     await browser.scan();
     expect(fake.listed, ['D:/', 'D:/src']);
-  }, testOn: 'windows'); // a drive root keeps its slash only under the host's Windows path rules
+  });
+
+  test('canonicalPath follows the injected platform, not the host', () {
+    expect(canonicalPath('D:/', windows: true), 'D:/');
+    expect(canonicalPath('D:/', windows: false), 'D:');
+    expect(canonicalPath(r'C:\Users\me', windows: true), 'C:/Users/me');
+    expect(canonicalPath('a//b/./c', windows: false), 'a/b/c');
+  });
 }
