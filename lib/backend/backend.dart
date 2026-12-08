@@ -264,7 +264,7 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> unstageHunk(String path, Hunk h) => _git('unstage_hunk', [path, h.ref]);
   @override
-  Future<void> discardHunk(String path, Hunk h) => _git('discard_hunk', [path, h.ref]);
+  Future<void> discardHunk(String path, Hunk h) => _git('discard_hunk', [path, h.shownRef]);
   @override
   Future<void> checkout(String branch, {CheckoutHow? how}) => _git('checkout', [branch, if (how != null) how.name]);
 

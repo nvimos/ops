@@ -30,7 +30,10 @@ class LocalMerge {
 
   final GitCommand _git;
 
-  static final _marker = RegExp(r'^(<<<<<<<|=======\r?$|>>>>>>>)');
+  static final _marker = RegExp(r'^(<<<<<<<|\|{7}( |\r?$)|=======\r?$|>>>>>>>)');
+
+  /// The start of the base section of merge.conflictStyle diff3 and zdiff3.
+  static bool _isBase(String bare) => bare == '|||||||' || bare.startsWith('||||||| ');
 
   Future<ProcessOutput> _run(List<String> args, {String? cwd, Set<int> ok = const {0}}) async {
     final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root);
@@ -346,7 +349,7 @@ class LocalMerge {
 
   List<String> _read(String path, String file) => File('$path/$file').readAsLinesSync();
 
-  static String _bare(String line) => line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
+  static String _bare(String line) => line.replaceFirst(RegExp(r'\r?\n?$'), '');
 
   /// The conflict hunks of [file] in the worktree at [path], in order.
   List<ConflictHunk> hunks(String path, String file) {
@@ -357,12 +360,14 @@ class LocalMerge {
       final b = _bare(line);
       if (b.startsWith('<<<<<<<')) {
         (ours, theirs, side) = (<String>[], <String>[], 1);
+      } else if (ours != null && _isBase(b)) {
+        side = 0;
       } else if (ours != null && b == '=======') {
         side = 2;
       } else if (ours != null && b.startsWith('>>>>>>>')) {
         out.add(ConflictHunk({'ours': ours, 'theirs': theirs}));
         (ours, theirs, side) = (null, null, 0);
-      } else if (ours != null) {
+      } else if (ours != null && side != 0) {
         (side == 1 ? ours : theirs!).add(line);
       }
     }
@@ -372,15 +377,22 @@ class LocalMerge {
   /// Replace conflict hunk [index] (0-based) of [file] with one side, 'ours' or 'theirs'.
   void pick(String path, String file, int index, String side) {
     if (side != 'ours' && side != 'theirs') throw GitException('nvimos: side must be ours or theirs');
+    // each line keeps its own ending, and the file its byte order mark
+    final bytes = File('$path/$file').readAsBytesSync();
+    final bom = bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+    final text = utf8.decode(bom ? bytes.sublist(3) : bytes);
     final out = <String>[];
     var n = -1;
     List<String>? raw, ours, theirs;
     var mode = 0;
-    for (final line in _read(path, file)) {
+    for (final line in RegExp(r'[^\n]*\n|[^\n]+$').allMatches(text).map((m) => m[0]!)) {
       final b = _bare(line);
       if (b.startsWith('<<<<<<<')) {
         n++;
         (raw, ours, theirs, mode) = ([line], <String>[], <String>[], 1);
+      } else if (raw != null && _isBase(b)) {
+        raw.add(line);
+        mode = 0;
       } else if (raw != null && b == '=======') {
         raw.add(line);
         mode = 2;
@@ -390,13 +402,15 @@ class LocalMerge {
         (raw, ours, theirs, mode) = (null, null, null, 0);
       } else if (raw != null) {
         raw.add(line);
-        (mode == 1 ? ours! : theirs!).add(line);
+        if (mode != 0) (mode == 1 ? ours! : theirs!).add(line);
       } else {
         out.add(line);
       }
     }
     if (n < index) throw GitException('nvimos: $file has no conflict hunk ${index + 1}');
-    File('$path/$file').writeAsStringSync('${out.join('\n')}\n');
+    // a hunk whose end marker is missing stays as it was
+    out.addAll(raw ?? const []);
+    File('$path/$file').writeAsBytesSync([if (bom) ...const [0xEF, 0xBB, 0xBF], ...utf8.encode(out.join())]);
   }
 
   /// Mark [file] resolved, refused while it has a conflict marker at the start of a line.
