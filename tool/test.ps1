@@ -29,6 +29,21 @@ function Get-RealGitFolder {
   if (Test-Path (Join-Path $bin 'git.exe')) { $bin }
 }
 
+# Test files side by side: one per physical core (not per thread), unless the caller says a number.
+function Get-CoreCount {
+  $count = if ($IsWindows) {
+    (Get-CimInstance Win32_Processor | Measure-Object NumberOfCores -Sum).Sum
+  } elseif ($IsMacOS) {
+    sysctl -n hw.physicalcpu
+  } else {
+    @(lscpu '-p=core,socket' | Where-Object { $_ -notmatch '^#' } | Sort-Object -Unique).Count
+  }
+  [Math]::Max(1, [int]$count)
+}
+
+$TestArgs = @($TestArgs | Where-Object { $_ })
+if (-not ($TestArgs -match '^(--concurrency|-j)')) { $TestArgs += "--concurrency=$(Get-CoreCount)" }
+
 $oldPath = $env:PATH
 $gitFolder = Get-RealGitFolder
 if ($gitFolder) { $env:PATH = "$gitFolder;$env:PATH" }

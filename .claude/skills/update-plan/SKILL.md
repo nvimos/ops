@@ -23,7 +23,7 @@ describes the app as it now is and must be after the change.
 - UI behavior goes into its view's section (connect screen, mode rail, a mode).
 - A new or renamed file under `lib/` goes into the file layout list, one line saying what it does.
 - A new or changed key goes into the Keys table, and must match `keyTable` in
-  `lib/ui/help_view.dart`. Report a mismatch rather than guessing which side is right.
+  `lib/ui/key_catalog.dart`. Report a mismatch rather than guessing which side is right.
 - Replace statements the change made false (e.g. "retries forever"); do not leave the old and the
   new side by side.
 - Sections marked _not strictly normative_ describe what is: update them when the facts changed.
