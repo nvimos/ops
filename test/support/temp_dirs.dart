@@ -34,15 +34,47 @@ Duration fsMs(int milliseconds) => Duration(milliseconds: Platform.isMacOS ? mil
 /// The file name of the program [name] on this system (`nvim` is `nvim.exe` on Windows).
 String exeName(String name) => Platform.isWindows ? '$name.exe' : name;
 
-/// Delete the dirs made by this test file. A dir that is still in use (Windows locks a process's
-/// cwd) is left; the OS temp cleanup gets it.
+/// Delete the dirs made by this test file. Windows keeps a folder while it is a process's cwd: a
+/// delete then empties it and fails on the folder itself, which left empty `nvimos_repo_*` folders.
+/// The holder is a git the code under test started just before a test ended; some of those never
+/// finish by themselves while the test process lives. So a folder still held after a moment ends
+/// this process's own git children and is tried again, a few times: ending one lets the code that
+/// waited for it start the next. One held even then is left, and the OS temp cleanup gets it.
 Future<void> removeTempDirs() async {
-  for (final d in _made) {
-    try {
-      if (d.existsSync()) d.deleteSync(recursive: true);
-    } on FileSystemException {
-      // in use: leave it
-    }
-  }
+  var left = await _delete(List.of(_made), const Duration(seconds: 1));
   _made.clear();
+  final end = DateTime.now().add(const Duration(seconds: 6));
+  while (left.isNotEmpty && Platform.isWindows && DateTime.now().isBefore(end)) {
+    await _endOwnGit();
+    left = await _delete(left, const Duration(milliseconds: 500));
+  }
 }
+
+/// Delete [dirs], trying the ones in use again for [patience]; returns those still there.
+Future<List<Directory>> _delete(List<Directory> dirs, Duration patience) async {
+  final end = DateTime.now().add(patience);
+  var left = dirs;
+  while (true) {
+    left = [for (final d in left) if (!_deleted(d)) d];
+    if (left.isEmpty || DateTime.now().isAfter(end)) return left;
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+}
+
+bool _deleted(Directory d) {
+  try {
+    if (d.existsSync()) d.deleteSync(recursive: true);
+    return true;
+  } on FileSystemException {
+    return false; // in use
+  }
+}
+
+/// End the git processes this test process started, with what they started. Never another one's.
+Future<void> _endOwnGit() => Process.run('powershell', [
+  '-NoProfile',
+  '-NonInteractive',
+  '-Command',
+  'Get-CimInstance Win32_Process -Filter "ParentProcessId=$pid AND Name=\'git.exe\'" | '
+      'ForEach-Object { taskkill /T /F /PID \$_.ProcessId }',
+]);
