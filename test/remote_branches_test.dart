@@ -1,3 +1,6 @@
+// The cases that open a [GitTape] check what the app makes of git's answers and run on saved ones
+// (test/support/git_tape.dart); what git does, what happens to files and the cache of the remote part
+// run on real git.
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,13 +12,13 @@ import 'package:nvimos_poc/local/git_repo.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/local/system.dart';
 
+import 'support/git_tape.dart';
 import 'support/nvim.dart';
 import 'support/remote_repo.dart';
 
 /// Runs git for real and remembers every argument list.
 class _CountingRunner implements ProcessRunner {
   final calls = <List<String>>[];
-  final envs = <Map<String, String>>[];
 
   int count(String word) => calls.where((c) => c.contains(word)).length;
 
@@ -30,7 +33,6 @@ class _CountingRunner implements ProcessRunner {
     Duration? timeout,
   }) {
     calls.add(args);
-    envs.add(environment ?? const {});
     return const SystemProcessRunner().run(
       exe,
       args,
@@ -56,26 +58,38 @@ Future<(RemoteRepo, LocalBackend)> _open({ProcessRunner? runner}) async {
 
 Future<String> _sha(Directory d, String ref) async => (await git(d, ['rev-parse', ref])).trim();
 
+/// A backend whose git is the tape [name]; [setup] runs only against real git.
+Future<(GitTape, LocalBackend)> _taped(
+  String name, {
+  bool remotes = true,
+  Future<Map<String, String>> Function(RemoteRepo? repo)? setup,
+}) async {
+  final tape = await GitTape.open(name, remotes: remotes, setup: setup);
+  final backend = await LocalBackend.open(tape.work.replaceAll(r'\', '/'), runner: tape);
+  addTearDown(backend.close);
+  return (tape, backend);
+}
+
 void main() {
   test('lists the remotes with URLs and every branch, nested names whole, HEAD left out', () async {
-    final (repo, b) = await _open();
-    await git(repo.work, ['remote', 'set-head', 'origin', 'main']);
-    await git(repo.work, ['remote', 'set-head', 'm1', 'main']);
+    final (tape, b) = await _taped('remote_list', setup: (repo) async {
+      await git(repo!.work, ['remote', 'set-head', 'origin', 'main']);
+      await git(repo.work, ['remote', 'set-head', 'm1', 'main']);
+      return {'head': await _sha(repo.work, 'HEAD')};
+    });
     final r = await b.remoteBranches();
-    expect({for (final x in r.remotes) x.name: x.url}, {'origin': repo.origin.path, 'm1': repo.m1.path});
+    expect({for (final x in r.remotes) x.name: x.url}, {'origin': tape.origin, 'm1': tape.m1});
     expect([for (final x in r.branches) x.full]..sort(), ['m1/mac-run/main', 'm1/main', 'origin/main']);
     final nested = r.branches.singleWhere((x) => x.full == 'm1/mac-run/main');
     expect((nested.remote, nested.name, nested.ref), ('m1', 'mac-run/main', 'refs/remotes/m1/mac-run/main'));
-    expect(nested.sha, await _sha(repo.work, 'HEAD'));
+    expect(nested.sha, tape.facts['head']);
     expect(nested.subject, 'first');
     expect(r.upstream, {'main': 'origin/main'});
     expect(r.track['main']!.ahead + r.track['main']!.behind, 0);
   });
 
   test('a repository with no remote has no remote branches and fetch does nothing', () async {
-    final d = await makeRepo();
-    final b = await LocalBackend.open(d.path.replaceAll(r'\', '/'));
-    addTearDown(b.close);
+    final (_, b) = await _taped('remote_none', remotes: false);
     final r = await b.remoteBranches();
     expect([r.remotes.length, r.branches.length, r.upstream.length], [0, 0, 0]);
     final f = await b.fetch();
@@ -84,25 +98,27 @@ void main() {
   });
 
   test('every track shape: in step, ahead, behind, both, gone', () async {
-    final (repo, b) = await _open();
-    final w = repo.work;
-    for (final n in ['same', 'ahead', 'behind', 'both', 'gone']) {
-      await git(w, ['checkout', '-q', '-b', n, 'main']);
-      await git(w, ['push', '-q', '-u', 'origin', n]);
-    }
-    await git(w, ['checkout', '-q', 'ahead']);
-    await repo.commitHere('ahead one', file: 'ahead.txt');
-    await git(w, ['checkout', '-q', 'behind']);
-    await repo.commitHere('on origin', file: 'behind.txt');
-    await git(w, ['push', '-q', 'origin', 'behind']);
-    await git(w, ['reset', '-q', '--hard', 'HEAD~1']);
-    await git(w, ['checkout', '-q', 'both']);
-    await repo.commitHere('on origin', file: 'both1.txt');
-    await git(w, ['push', '-q', 'origin', 'both']);
-    await git(w, ['reset', '-q', '--hard', 'HEAD~1']);
-    await repo.commitHere('mine', file: 'both2.txt');
-    await git(w, ['push', '-q', 'origin', '--delete', 'gone']);
-    await git(w, ['checkout', '-q', 'main']);
+    final (_, b) = await _taped('remote_tracks', setup: (repo) async {
+      final w = repo!.work;
+      for (final n in ['same', 'ahead', 'behind', 'both', 'gone']) {
+        await git(w, ['checkout', '-q', '-b', n, 'main']);
+        await git(w, ['push', '-q', '-u', 'origin', n]);
+      }
+      await git(w, ['checkout', '-q', 'ahead']);
+      await repo.commitHere('ahead one', file: 'ahead.txt');
+      await git(w, ['checkout', '-q', 'behind']);
+      await repo.commitHere('on origin', file: 'behind.txt');
+      await git(w, ['push', '-q', 'origin', 'behind']);
+      await git(w, ['reset', '-q', '--hard', 'HEAD~1']);
+      await git(w, ['checkout', '-q', 'both']);
+      await repo.commitHere('on origin', file: 'both1.txt');
+      await git(w, ['push', '-q', 'origin', 'both']);
+      await git(w, ['reset', '-q', '--hard', 'HEAD~1']);
+      await repo.commitHere('mine', file: 'both2.txt');
+      await git(w, ['push', '-q', 'origin', '--delete', 'gone']);
+      await git(w, ['checkout', '-q', 'main']);
+      return {};
+    });
 
     final t = (await b.remoteBranches()).track;
     expect((t['same']!.ahead, t['same']!.behind, t['same']!.gone), (0, 0, false));
@@ -113,9 +129,10 @@ void main() {
   });
 
   test('fetch reports what moved; a second one moves nothing', () async {
-    final (repo, b) = await _open();
-    final peer = await repo.peer();
-    await repo.peerPush(peer, 'fix-login');
+    final (_, b) = await _taped('remote_moved', setup: (repo) async {
+      await repo!.peerPush(await repo.peer(), 'fix-login');
+      return {};
+    });
     expect((await b.remoteBranches()).branches.map((x) => x.full), isNot(contains('origin/fix-login')));
     final first = await b.fetch();
     expect(first.failed, isEmpty);
@@ -140,10 +157,11 @@ void main() {
   });
 
   test('one remote down is reported, the other still fetched', () async {
-    final (repo, b) = await _open();
-    final peer = await repo.peer();
-    await repo.peerPush(peer, 'fresh');
-    await git(repo.work, ['remote', 'set-url', 'm1', '${repo.m1.path}-not-there']);
+    final (_, b) = await _taped('remote_one_down', setup: (repo) async {
+      await repo!.peerPush(await repo.peer(), 'fresh');
+      await git(repo.work, ['remote', 'set-url', 'm1', '${repo.m1.path}-not-there']);
+      return {};
+    });
     final f = await b.fetch();
     expect(f.failed.keys, ['m1']);
     expect(f.failed['m1'], startsWith('unreachable'));
@@ -152,10 +170,12 @@ void main() {
   });
 
   test('fetch of every remote failing throws', () async {
-    final (repo, b) = await _open();
-    for (final r in ['origin', 'm1']) {
-      await git(repo.work, ['remote', 'set-url', r, '${repo.m1.path}-not-there']);
-    }
+    final (_, b) = await _taped('remote_all_down', setup: (repo) async {
+      for (final r in ['origin', 'm1']) {
+        await git(repo!.work, ['remote', 'set-url', r, '${repo.m1.path}-not-there']);
+      }
+      return {};
+    });
     await expectLater(b.fetch(), throwsA(isA<GitException>()));
   });
 
@@ -203,17 +223,15 @@ void main() {
   });
 
   test('fetch runs without a prompt, with ssh in batch mode and no hooks', () async {
-    final runner = _CountingRunner();
-    final (repo, b) = await _open(runner: runner);
+    final (tape, b) = await _taped('remote_fetch_env');
     await b.fetch(remote: 'origin');
-    final i = runner.calls.indexWhere((c) => c.contains('fetch') && c.contains('--prune'));
-    final call = runner.calls[i];
+    final call = tape.calls.firstWhere((c) => c.args.contains('fetch') && c.args.contains('--prune'));
     // The user's own ssh (this machine's GIT_SSH_COMMAND or core.sshCommand) is kept, in batch mode.
-    expect(runner.envs[i]['GIT_SSH_COMMAND'], endsWith(' -o BatchMode=yes -o ConnectTimeout=10'));
-    expect(runner.envs[i]['GIT_TERMINAL_PROMPT'], '0');
-    expect(call.any((a) => a.startsWith('core.hooksPath=')), true);
-    expect(call.last, 'origin');
-    expect(repo.path, isNotEmpty);
+    expect(call.environment!['GIT_SSH_COMMAND'], endsWith(' -o BatchMode=yes -o ConnectTimeout=10'));
+    expect(call.environment!['GIT_TERMINAL_PROMPT'], '0');
+    expect(call.args.any((a) => a.startsWith('core.hooksPath=')), true);
+    expect(call.args.last, 'origin');
+    expect(tape.work, isNotEmpty);
   });
 
   test('batch ssh: the environment beats core.sshCommand, which beats plain ssh', () {
