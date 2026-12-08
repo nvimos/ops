@@ -32,15 +32,15 @@ final _frame = RegExp(r'^#\d+\s+(.+?) \(package:nvimos_poc/([^:]+):(\d+):\d+\)',
 /// The frames that are plumbing: the client, the backend wrapper, the timing helpers.
 bool _plumbing(String file) => file.startsWith('rpc/') || file == 'backend/backend.dart' || file.startsWith('timing/');
 
-/// Up to [max] of the app's functions in [stack], nearest first, skipping the request plumbing.
-String callersOf(StackTrace stack, {int max = 3}) {
+/// Up to 3 of the app's functions in [stack], nearest first, skipping the request plumbing.
+String callersOf(StackTrace stack) {
   final names = <String>[];
   for (final m in _frame.allMatches('$stack')) {
     if (_plumbing(m[2]!)) continue;
     final name = m[1]!.replaceAll(RegExp(r'\.<anonymous closure>|\.<fn>|\.<\w+ closure>'), '').replaceAll('new ', '');
     if (names.isNotEmpty && names.last == name) continue;
     names.add(name);
-    if (names.length == max) break;
+    if (names.length == 3) break;
   }
   return names.isEmpty ? '(unknown)' : names.join(' ← ');
 }

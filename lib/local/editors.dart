@@ -397,11 +397,11 @@ class Editors {
 
   /// A program on `PATH`, never one of the working folder (see [findOnPath]; `where` looks there
   /// first). A `.bat`/`.cmd` runs in `cmd.exe`, which shows a console window and cannot be given
-  /// every file name, so a real `.exe` anywhere on `PATH` is preferred. [exists] replaces the disk.
-  static Which whichOnPath(Env env, {bool Function(String path) exists = programExists}) => (exe) async {
+  /// every file name, so a real `.exe` anywhere on `PATH` is preferred.
+  static Which whichOnPath(Env env) => (exe) async {
     final avoid = [Directory.current.path];
-    return findOnPath(exe, env, avoid: avoid, exists: exists) ??
-        findOnPath(exe, env, extensions: programExtensions, avoid: avoid, exists: exists);
+    return findOnPath(exe, env, avoid: avoid) ??
+        findOnPath(exe, env, extensions: programExtensions, avoid: avoid);
   };
 
   static GitEditorReader gitEditorWith(ProcessRunner runner) => () async {

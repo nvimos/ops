@@ -258,10 +258,10 @@ class _CheckRowState extends State<CheckRow> {
 /// The box for a checklist [mark]: blank open, x ticked, `.` in progress (a dot in the box), `~`
 /// partly done (a dash), `n` will not do (a cross, dimmed).
 class CheckMark extends StatelessWidget {
-  const CheckMark(this.mark, {super.key, this.size = 17});
+  const CheckMark(this.mark, {super.key});
 
   final String mark;
-  final double size;
+  static const size = 17.0;
 
   @override
   Widget build(BuildContext context) {

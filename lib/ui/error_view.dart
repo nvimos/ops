@@ -78,13 +78,12 @@ void showActionError(BuildContext context, String? err) {
   );
 }
 
-/// A short note that the app did something by itself, with Undo. It goes away after [shownFor],
+/// A short note that the app did something by itself, with Undo. It goes away after 3 s,
 /// or, when the mouse is over it then, as soon as the mouse leaves.
 void showAutoStatus(
   BuildContext context,
   String text, {
   required VoidCallback onUndo,
-  Duration shownFor = const Duration(seconds: 3),
 }) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
@@ -94,7 +93,7 @@ void showAutoStatus(
       padding: EdgeInsets.zero,
       duration: const Duration(days: 1), // the note closes itself, see HoverDismiss
       content: HoverDismiss(
-        after: shownFor,
+        after: const Duration(seconds: 3),
         onDismiss: () => shown.close(),
         child: Row(
           children: [

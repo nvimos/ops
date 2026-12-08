@@ -11,10 +11,9 @@ import 'pointer_tooltip.dart';
 /// The Log mode: action reports and repository scans, newest first. Each row
 /// opens to its full detail; the text is selectable.
 class LogView extends StatefulWidget {
-  const LogView({super.key, required this.log, this.focusNode, this.onOpenTask});
+  const LogView({super.key, required this.log, this.onOpenTask});
 
   final LogState log;
-  final FocusNode? focusNode;
 
   /// Open a task in Tasks (an entry about a task offers it).
   final void Function(String id)? onOpenTask;
@@ -47,7 +46,6 @@ class LogViewState extends State<LogView> {
   @override
   Widget build(BuildContext context) {
     return Focus(
-      focusNode: widget.focusNode,
       onKeyEvent: _onKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

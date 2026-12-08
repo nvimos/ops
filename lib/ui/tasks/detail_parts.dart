@@ -143,12 +143,11 @@ class DetailSection extends StatelessWidget {
 
 /// A clickable chip (linked record).
 class LinkChip extends StatelessWidget {
-  const LinkChip({super.key, required this.icon, required this.label, this.onTap, this.color = C.text});
+  const LinkChip({super.key, required this.icon, required this.label, this.onTap});
 
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +168,7 @@ class LinkChip extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 12, color: color),
+                style: const TextStyle(fontSize: 12, color: C.text),
                 overflow: TextOverflow.ellipsis,
               ),
             ),
