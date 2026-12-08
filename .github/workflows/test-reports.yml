@@ -1,8 +1,8 @@
-# Reports on the test times and coverage test.yml keeps in R2 (tool/ci_metrics.md): fetch the runs of
-# the period and of the one before, write Markdown and CSV, send them to reports/<period>/. Without
-# the four R2 secrets every step says so and does nothing. Schedules run only on the default branch.
+# Reports on the test times and coverage test.yml keeps as release assets (tool/ci_metrics.md): fetch
+# the runs of the period and of the one before, write Markdown and CSV, put them in the `ci-reports`
+# release. Schedules run only on the default branch.
 #
-#   fetch timings/ ─► report ─► upload reports/<period>/
+#   fetch ci-data-* ─► report ─► upload to ci-reports
 #
 # By hand: `gh workflow run test-reports.yml -f period=monthly`; `-f now=2027-01-04` reports the last
 # whole period before that day instead of before today.
@@ -29,11 +29,15 @@ permissions:
 
 jobs:
   report:
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write # the ci-reports release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
       PERIOD: ${{ inputs.period || (github.event.schedule == '37 5 1 * *' && 'monthly') || (github.event.schedule == '47 5 2 1 *' && 'yearly') || 'weekly' }}
       NOW: ${{ inputs.now }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v7
       - uses: subosito/flutter-action@v2
@@ -43,17 +47,11 @@ jobs:
           cache: true
       - name: fetch the runs
         env:
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
         run: dart tool/ci_metrics.dart fetch "folder=$RUNNER_TEMP/data" "period=$PERIOD" "now=$NOW"
       - name: write the report
         run: dart tool/ci_metrics.dart report "data=$RUNNER_TEMP/data" "out=$RUNNER_TEMP/out" "period=$PERIOD" "now=$NOW"
-      - name: send it to R2
+      - name: put it in the release
         env:
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          GH_TOKEN: ${{ github.token }}
         run: dart tool/ci_metrics.dart upload "folder=$RUNNER_TEMP/out" strict=1

@@ -52,6 +52,11 @@ on:
         type: boolean
         default: false
 
+# Read only, also when release.yml or triage.yml call this with more: the tests need nothing else.
+# Only the `keep` job asks for write, so every caller must allow `contents: write` (both do).
+permissions:
+  contents: read
+
 # One developer, so two runs of the same thing in parallel are never wanted: a newer run for the
 # same runner and branch cancels the one still going. The group has its own name, not the caller's
 # (a called workflow in its caller's group would cancel itself).
@@ -113,24 +118,21 @@ jobs:
           $coverage = @(if ($env:COVERAGE -eq 'true') { '--coverage' })
           ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --file-reporter "json:$env:RUNNER_TEMP/tests.json" @coverage
           exit $LASTEXITCODE
-      # Times and coverage of the whole suite, kept in R2 (tool/ci_metrics.md). Neither step can
-      # fail the job. Recorded on every run, sent only from the ref `only=` names.
+      # Times and coverage of the whole suite, one file a run (tool/ci_metrics.md). Neither step can
+      # fail the job. The `keep` job below puts the file where it stays.
       - name: record the run's times
         if: always() && inputs.files == ''
         continue-on-error: true
         shell: pwsh
         run: dart tool/ci_metrics.dart write "report=$env:RUNNER_TEMP/tests.json" "out=$env:RUNNER_TEMP/metrics"
-      - name: send them to R2
+      - uses: actions/upload-artifact@v7
         if: always() && inputs.files == ''
         continue-on-error: true
-        timeout-minutes: 5
-        shell: pwsh
-        env:
-          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
-        run: dart tool/ci_metrics.dart upload "folder=$env:RUNNER_TEMP/metrics" only=refs/heads/main
+        with:
+          name: ci-run-${{ github.run_attempt }}-${{ matrix.os }}
+          path: ${{ runner.temp }}/metrics/*.json
+          if-no-files-found: ignore
+          retention-days: 7
       # A run by hand that names test files: only those, `repeat` times, no analyze. For trying a
       # fix on one failing platform without waiting for the whole suite.
       - name: only the named test files
@@ -151,3 +153,32 @@ jobs:
           }
           "$failed of $times runs failed"
           if ($failed -gt 0) { exit 1 }
+
+  # Put the run files in this month's `ci-data-YYYY-MM` release (tool/ci_metrics.md). A job of its
+  # own, so only it may write to the repository, never the one that runs the tests. Only from main,
+  # which includes the calls of release.yml. It never fails the run.
+  keep:
+    needs: test
+    if: always() && inputs.files == '' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ci-run-${{ github.run_attempt }}-${{ inputs.os || '*' }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/metrics
+      - name: send them to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: dart tool/ci_metrics.dart upload "folder=$RUNNER_TEMP/metrics" only=refs/heads/main

@@ -1,13 +1,12 @@
-// CI test times and coverage kept in R2 (OpenSpec change ops-ci-test-metrics; tool/ci_metrics.md says
-// how to set it up and read the reports). dart: libraries only, so no pub get is needed.
+// CI test times and coverage kept as GitHub release assets (OpenSpec change ops-ci-test-metrics;
+// tool/ci_metrics.md says how to read and delete them). dart: libraries only, so no pub get is needed.
 //
 //   write  report=<json> out=<folder> [lcov=<file>]   one file about this run (GITHUB_* name it)
-//   upload folder=<folder> [only=<ref>] [strict=1]    <folder>/… to the bucket
-//   fetch  folder=<folder> period=<p> [now=<date>]    the runs a report needs, from the bucket
+//   upload folder=<folder> [only=<ref>] [strict=1]    the folder's files to their releases
+//   fetch  folder=<folder> period=<p> [now=<date>]    the runs a report needs, from the releases
 //   report data=<folder> out=<folder> period=<p> [now=<date>]      p: weekly, monthly, yearly
 //
-// The logs of this repository are public: nothing here prints a secret, an endpoint, a bucket name or
-// what the aws tool said.
+// upload and fetch use `gh`, which takes GH_TOKEN and GH_REPO from the environment.
 import 'dart:convert';
 import 'dart:io';
 
@@ -16,7 +15,8 @@ import 'test_times.dart';
 /// Rows of a Markdown list; the CSV files have all of them.
 const topRows = 10;
 
-const secretNames = ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_ENDPOINT', 'R2_BUCKET'];
+/// GitHub's limit of assets in one release.
+const assetLimit = 1000;
 
 // {{{ one run's file
 
@@ -43,16 +43,16 @@ Map<String, Object>? parseLcov(Iterable<String> lines, String root) {
   return {'line_percent': percent(allHit, allFound), 'lines': allFound, 'hit': allHit, 'files': files};
 }
 
-/// The file's path in the bucket and its content. A rerun has its own attempt, so it never
-/// overwrites the first try: that pair is what shows a flaky test.
-({String path, Map<String, Object?> content}) runFile(Report report, Map<String, String> env, DateTime now,
+/// The run's asset name and content. A rerun has its own attempt, so it never overwrites the first
+/// try: that pair is what shows a flaky test. The name starts with the day: it picks the release.
+({String name, Map<String, Object?> content}) runFile(Report report, Map<String, String> env, DateTime now,
     {Map<String, Object>? coverage}) {
   final at = now.toUtc();
   final system = (env['RUNNER_OS'] ?? Platform.operatingSystem).toLowerCase();
   final run = env['GITHUB_RUN_ID'] ?? '0', attempt = env['GITHUB_RUN_ATTEMPT'] ?? '1';
-  final day = at.toIso8601String().substring(0, 10).replaceAll('-', '/');
+  final day = at.toIso8601String().substring(0, 10);
   return (
-    path: 'timings/$day/$run-$attempt-$system.json',
+    name: '$day-$run-$attempt-$system.json',
     content: {
       'run_id': run,
       'attempt': int.tryParse(attempt) ?? 1,
@@ -85,73 +85,123 @@ String writeRun(Map<String, String> args, Map<String, String> env, DateTime now)
   if (report.suites.isEmpty) return 'skip-empty-report record';
   final lcov = File(args['lcov'] ?? 'coverage/lcov.info');
   final run = runFile(report, env, now, coverage: lcov.existsSync() ? parseLcov(linesOf(lcov), root) : null);
-  File('${args['out']}/${run.path}')
+  File('${args['out']}/${run.name}')
     ..createSync(recursive: true)
     ..writeAsStringSync(jsonEncode(run.content));
-  return 'recorded ${run.path}';
+  return 'recorded ${run.name}';
 }
 
 // }}}
-// {{{ the bucket
+// {{{ the releases
+//
+// Raw runs: one release a month, `ci-data-YYYY-MM`. Reports: `ci-reports`. A full one is followed by
+// `-2`, `-3`, … They are prereleases, never Latest, and their tags do not start with `v`.
 
-typedef RunAws = ProcessResult Function(List<String> args, Map<String, String> env);
+typedef Gh = ProcessResult Function(List<String> args);
 
-ProcessResult _aws(List<String> args, Map<String, String> env) => Process.runSync('aws', args, environment: env);
+ProcessResult _gh(List<String> args) => Process.runSync('gh', args, stdoutEncoding: utf8, stderrEncoding: utf8);
 
-/// Run `aws s3 …` against R2. Returns null, or what went wrong in words that are safe to log: the
-/// exit code and the service's error code, never the tool's own text (it names the endpoint).
-String? s3(List<String> command, Map<String, String> env, RunAws aws) {
-  try {
-    final result = aws([
-      's3',
-      ...command,
-      '--only-show-errors',
-      '--endpoint-url', env['R2_ENDPOINT']!,
-      '--cli-connect-timeout', '20',
-      '--cli-read-timeout', '60',
-    ], {
-      'AWS_ACCESS_KEY_ID': env['R2_ACCESS_KEY_ID']!,
-      'AWS_SECRET_ACCESS_KEY': env['R2_SECRET_ACCESS_KEY']!,
-      'AWS_DEFAULT_REGION': 'auto',
-      // newer aws tools add checksums by default that S3 look-alikes may refuse
-      'AWS_REQUEST_CHECKSUM_CALCULATION': 'when_required',
-      'AWS_RESPONSE_CHECKSUM_VALIDATION': 'when_required',
-    });
-    if (result.exitCode == 0) return null;
-    final code = RegExp(r'An error occurred \((\w+)\)').firstMatch('${result.stderr}')?.group(1);
-    return 'aws exit ${result.exitCode}${code == null ? '' : ' $code'}';
-  } catch (_) {
-    return 'aws did not start'; // the exception's text would hold the arguments
-  }
+void _pause() => sleep(const Duration(seconds: 2));
+
+/// The download addresses of a release's assets, or null when there is no such release.
+List<String>? _assets(String tag, Gh gh) {
+  final result = gh(['release', 'view', tag, '--json', 'assets', '--jq', '.assets[].url']);
+  return result.exitCode == 0 ? const LineSplitter().convert('${result.stdout}') : null;
 }
 
-bool _hasSecrets(Map<String, String> env) => secretNames.every((name) => (env[name] ?? '').isNotEmpty);
+String _releaseOf(String name) {
+  final month = RegExp(r'^(\d{4}-\d{2})-\d{2}-.*\.json$').firstMatch(name)?.group(1);
+  return month == null ? 'ci-reports' : 'ci-data-$month';
+}
 
-/// Copy `<folder>/…` into the bucket. One line either way. Without `strict=1` a failure is a warning
-/// and exit 0: the upload must never fail a build.
-({String line, int code}) upload(Map<String, String> args, Map<String, String> env, {RunAws aws = _aws}) {
-  final folder = args['folder']!, only = args['only'];
-  if (!_hasSecrets(env)) return (line: 'skip-no-secrets upload', code: 0);
+/// The first of [base], `base-2`, … with room for [adding] more assets, made if it is not there.
+/// Jobs run side by side: when another one made it first, `create` fails and the second look finds it.
+String releaseWithRoom(String base, int adding, Gh gh, {void Function() pause = _pause}) {
+  for (var n = 1; n <= 9; n++) {
+    final tag = n == 1 ? base : '$base-$n';
+    var assets = _assets(tag, gh);
+    if (assets == null) {
+      final made = gh([
+        'release', 'create', tag, '--prerelease', '--latest=false', //
+        '--title', 'CI data: $tag (not an app release)',
+        '--notes', 'Test times and coverage kept by CI, see tool/ci_metrics.md. Nothing to install.',
+      ]);
+      for (var i = 0; i < 5 && (assets = _assets(tag, gh)) == null; i++) {
+        pause();
+      }
+      if (assets == null) throw 'cannot make release $tag: ${'${made.stderr}'.trim().split('\n').first}';
+    }
+    if (assets.length + adding <= assetLimit) return tag;
+  }
+  throw 'every $base release is full';
+}
+
+/// Send each file of [folder] to its release. One line a release. Without `strict=1` a failure is a
+/// warning and exit 0: keeping the numbers must never fail a build.
+({String line, int code}) upload(Map<String, String> args, Map<String, String> env,
+    {Gh gh = _gh, void Function() pause = _pause}) {
+  final folder = Directory(args['folder']!), only = args['only'];
   if (only != null && env['GITHUB_REF'] != only) return (line: 'skip-not-$only upload', code: 0);
-  if (!Directory(folder).existsSync()) return (line: 'skip-nothing upload', code: 0);
-  final problem = s3(['cp', folder, 's3://${env['R2_BUCKET']}/', '--recursive'], env, aws);
-  if (problem == null) return (line: 'uploaded $folder', code: 0);
-  final strict = args['strict'] == '1';
-  return (line: '::${strict ? 'error' : 'warning'}::upload failed: $problem', code: strict ? 1 : 0);
+  final releases = <String, List<String>>{};
+  if (folder.existsSync()) {
+    for (final file in folder.listSync().whereType<File>()) {
+      releases.putIfAbsent(_releaseOf(file.uri.pathSegments.last), () => []).add(file.path);
+    }
+  }
+  if (releases.isEmpty) return (line: 'skip-nothing upload', code: 0);
+  try {
+    final lines = <String>[];
+    for (final MapEntry(key: base, value: files) in releases.entries) {
+      final tag = releaseWithRoom(base, files.length, gh, pause: pause);
+      final result = gh(['release', 'upload', tag, ...files, '--clobber']);
+      if (result.exitCode != 0) throw 'gh release upload $tag: ${'${result.stderr}'.trim().split('\n').first}';
+      lines.add('uploaded ${files.length} to $tag');
+    }
+    return (line: lines.join('\n'), code: 0);
+  } catch (e) {
+    final strict = args['strict'] == '1';
+    return (line: '::${strict ? 'error' : 'warning'}::upload failed: $e', code: strict ? 1 : 0);
+  }
 }
 
-/// Bring the months a report reads (its period and the one before) into `<folder>/timings`.
-({String line, int code}) fetch(Map<String, String> args, Map<String, String> env, DateTime now, {RunAws aws = _aws}) {
-  if (!_hasSecrets(env)) return (line: 'skip-no-secrets fetch', code: 0);
-  final period = periodOf(args['period']!, now);
-  var month = DateTime.utc(period.previous.year, period.previous.month);
-  var months = 0;
-  for (; month.isBefore(period.end); month = DateTime.utc(month.year, month.month + 1), months++) {
-    final prefix = 'timings/${month.toIso8601String().substring(0, 7).replaceAll('-', '/')}/';
-    final problem = s3(['sync', 's3://${env['R2_BUCKET']}/$prefix', '${args['folder']}/$prefix'], env, aws);
-    if (problem != null) return (line: '::error::fetch failed: $problem', code: 1);
+typedef Download = Future<List<int>> Function(Uri url);
+
+/// A release asset of a public repository, by its public address. Not `gh release download`: that is
+/// one API call a file, and a workflow's token has 1000 an hour, fewer than a year's runs.
+Future<List<int>> _download(Uri url) async {
+  final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
+  try {
+    final response = await (await client.getUrl(url)).close();
+    if (response.statusCode != 200) throw 'download ${response.statusCode}: $url';
+    return [await for (final chunk in response) ...chunk];
+  } finally {
+    client.close();
   }
-  return (line: 'fetched $months months', code: 0);
+}
+
+/// Bring the run files of the months a report reads (its period and the one before) into [folder].
+Future<({String line, int code})> fetch(Map<String, String> args, DateTime now,
+    {Gh gh = _gh, Download download = _download}) async {
+  final period = periodOf(args['period']!, now);
+  String month(DateTime at) => at.toIso8601String().substring(0, 7);
+  final first = month(period.previous), last = month(period.end.subtract(const Duration(days: 1)));
+  final listed = gh(['release', 'list', '--limit', '1000', '--json', 'tagName', '--jq', '.[].tagName']);
+  if (listed.exitCode != 0) return (line: '::error::fetch failed: cannot list releases', code: 1);
+  final wanted = <Uri>[];
+  for (final tag in const LineSplitter().convert('${listed.stdout}')) {
+    final m = RegExp(r'^ci-data-(\d{4}-\d{2})(-\d+)?$').firstMatch(tag)?.group(1);
+    if (m == null || m.compareTo(first) < 0 || m.compareTo(last) > 0) continue;
+    final assets = _assets(tag, gh);
+    if (assets == null) return (line: '::error::fetch failed: cannot read $tag', code: 1);
+    wanted.addAll(assets.map(Uri.parse));
+  }
+  Directory(args['folder']!).createSync(recursive: true);
+  Future<void> save(Uri url) async =>
+      File('${args['folder']}/${url.pathSegments.last}').writeAsBytesSync(await download(url));
+  for (var i = 0; i < wanted.length; i += 8) {
+    await Future.wait(wanted.skip(i).take(8).map(save));
+  }
+  return (line: 'fetched ${wanted.length} runs', code: 0);
 }
 
 // }}}
@@ -339,10 +389,10 @@ List<Object?> _stats(Series s) => [
   s.before.isEmpty ? null : median(s.before),
 ];
 
-/// Read `<data>/timings/**.json` and write `<out>/reports/<period>/<label>*`.
+/// Read `<data>/**.json` and write `<out>/<period>-<label>*`.
 String writeReport(Map<String, String> args, DateTime now) {
   final totals = Totals(periodOf(args['period']!, now));
-  final folder = Directory('${args['data']}/timings');
+  final folder = Directory(args['data']!);
   final files = !folder.existsSync()
       ? <File>[]
       : (folder.listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.json')).toList()
@@ -357,7 +407,7 @@ String writeReport(Map<String, String> args, DateTime now) {
   }
   final note = bad == 0 ? '' : ' ($bad unreadable files left out)';
   if (totals.runs.isEmpty) return 'skip-no-runs ${totals.period.kind} ${totals.period.label}$note';
-  final base = '${args['out']}/reports/${totals.period.kind}/${totals.period.label}';
+  final base = '${args['out']}/${totals.period.kind}-${totals.period.label}';
   void write(String name, String text) => File('$base$name')
     ..createSync(recursive: true)
     ..writeAsStringSync(text);
@@ -377,7 +427,7 @@ String writeReport(Map<String, String> args, DateTime now) {
 
 // }}}
 
-void main(List<String> argv) {
+Future<void> main(List<String> argv) async {
   final args = parseArgs(argv);
   final env = Platform.environment;
   try {
@@ -385,15 +435,14 @@ void main(List<String> argv) {
     final result = switch (argv.firstOrNull) {
       'write' => (line: writeRun(args, env, now), code: 0),
       'upload' => upload(args, env),
-      'fetch' => fetch(args, env, now),
+      'fetch' => await fetch(args, now),
       'report' => (line: writeReport(args, now), code: 0),
       _ => throw ArgumentError('write, upload, fetch or report'),
     };
     stdout.writeln(result.line);
     exitCode = result.code;
   } catch (e) {
-    // the type only: a message could hold a value from the environment
-    stderr.writeln('ci_metrics ${argv.firstOrNull} failed: ${e.runtimeType}');
+    stderr.writeln('ci_metrics ${argv.firstOrNull} failed: ${'$e'.split('\n').first}');
     exitCode = 1;
   }
 }

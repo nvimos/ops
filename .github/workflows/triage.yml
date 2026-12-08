@@ -267,6 +267,9 @@ jobs:
             exit 1
           fi
           note="Platforms: windows $WINDOWS, macos $MACOS, linux $LINUX. Only the ones that passed are attached."
+          # The notes start at the last app release: GitHub could pick a ci-data one (tool/ci_metrics.md).
+          prev=$(gh release list --repo "$GITHUB_REPOSITORY" --exclude-drafts --limit 100 --json tagName \
+            --jq '[.[].tagName | select(startswith("v"))][0] // ""')
           gh release create "$VERSION" dist/* \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ops $VERSION" \
-            --notes "$note" --generate-notes --prerelease
+            --notes "$note" --generate-notes ${prev:+--notes-start-tag "$prev"} --prerelease
