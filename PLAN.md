@@ -1466,13 +1466,16 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
       - when they cannot be listed (a relay without `git.checkout_overwrites`), the modal says so
       - ignored ones are marked "ignored": git writes over those without a word, so Stash and
         checkout loses them too, which the modal says; one appearing meanwhile stops that as well
-      - not asked when no tracked file is changed
+    - with no tracked file changed, ignored files here that the target has are still asked about
+      ("Switch to <branch>?", naming them): Cancel (default) or "Switch and overwrite" (red); a
+      relay that cannot list them is asked every time, saying it could not check
+    - this holds for every switch: a local branch, a remote one detached or tracked
     - Cancel is the default button: Enter and Space (and Esc) leave everything as it is
     - Stash and checkout: stashes the changes (`nvimos: before switching to <branch>`), then switches;
       when the switch fails the stash is put back
     - Checkout and discard (red): throws the changes away; reached only by navigating to it or clicking it
     - unsaved buffers in Neovim always refuse the checkout
-    - no changes in the way: the branch is checked out at once, without the modal
+    - nothing in the way: the branch is checked out at once, without a modal
   - the backend does the work (`git.checkout(branch, how)`, `how` = `stash` or `force`)
 - Fast-forward (the bar of Changes and Pull request, for a branch behind its upstream)
   - a branch that is not checked out just moves: no file is touched, nothing is asked

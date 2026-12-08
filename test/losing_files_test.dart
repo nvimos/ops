@@ -13,6 +13,7 @@ import 'package:nvimos_poc/ui/changes_view.dart';
 import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
+import 'support/local_temp_repo.dart';
 import 'support/nvim.dart';
 import 'support/pump_until.dart';
 import 'support/remote_repo.dart';
@@ -33,7 +34,7 @@ class _Behind {
     await repo.peerPush(peer, 'main', file: 'notes.txt');
     await git(repo.work, ['fetch', '-q', 'origin']);
     File('${repo.work.path}/.git/info/exclude').writeAsStringSync('*.cfg\n');
-    final behind = _Behind(repo, await _session(repo));
+    final behind = _Behind(repo, await _session(repo.path));
     behind.write('local.cfg', 'mine\n');
     return behind;
   }
@@ -44,12 +45,47 @@ class _Behind {
   Future<String> head() async => (await git(repo.work, ['rev-parse', 'HEAD'])).trim();
 }
 
-Future<Session> _session(RemoteRepo repo) async {
-  final backend = await LocalBackend.open(repo.work.path);
+Future<Session> _session(String path) async {
+  final backend = await LocalBackend.open(path);
   addTearDown(backend.close);
   return Session()
     ..backend = backend
-    ..repo = RepoInfo({'cwd': repo.path, 'root': repo.path, 'head': 'main'});
+    ..repo = RepoInfo({'cwd': path, 'root': path, 'head': 'main'});
+}
+
+/// `other` tracks local.cfg and late.cfg; on `main`, checked out and clean, local.cfg is ignored.
+class _Other {
+  _Other(this.temp, this.session);
+
+  final TempRepo temp;
+  final Session session;
+
+  static Future<_Other> make() async {
+    final temp = await TempRepo.make();
+    await temp.write('a.txt', 'a\n');
+    await temp.git(['add', 'a.txt']);
+    await temp.git(['commit', '-q', '-m', 'a']);
+    await temp.git(['checkout', '-q', '-b', 'other']);
+    await temp.write('local.cfg', 'theirs\n');
+    await temp.write('late.cfg', 'theirs\n');
+    await temp.git(['add', 'local.cfg', 'late.cfg']);
+    await temp.git(['commit', '-q', '-m', 'other']);
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('.git/info/exclude', '*.cfg\n');
+    await temp.write('local.cfg', 'mine\n');
+    return _Other(temp, await _session(temp.path));
+  }
+
+  File file(String name) => File('${temp.path}/$name');
+  void write(String name, String text) => file(name).writeAsStringSync(text);
+  String read(String name) => file(name).readAsStringSync();
+  Future<String> branch() async => ((await temp.git(['branch', '--show-current'])).stdout as String).trim();
+
+  /// A pick in the branch switcher of the Changes view.
+  Future<void> pick(WidgetTester t, GlobalKey<ChangesViewState> view, String name) async {
+    await pumpUntil(t, () => view.currentState!.st.status != null && view.currentState!.st.branches != null);
+    t.widget<BranchSwitcher>(find.byType(BranchSwitcher)).onPick(name);
+  }
 }
 
 Future<void> _show(WidgetTester t, Session s, Widget view) async {
@@ -67,6 +103,10 @@ Future<void> _pause(WidgetTester t) async {
   await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
   await t.pump(const Duration(milliseconds: 400));
 }
+
+/// After an action went through: let the refresh that follows it finish, or its processes' timers
+/// are still pending when the test ends.
+Future<void> _settle(WidgetTester t) => pumpUntil(t, () => false, timeout: const Duration(seconds: 3));
 
 const _long = Timeout(Duration(seconds: 90));
 
@@ -96,6 +136,7 @@ void main() {
     await _until(t, question);
     await t.tap(find.text('Fast-forward and overwrite'));
     await pumpUntil(t, () => b.read('local.cfg') != 'mine\n');
+    await _settle(t);
     expect(b.read('local.cfg'), isNot('mine\n'));
   }, timeout: _long);
 
@@ -140,6 +181,62 @@ void main() {
     await t.pump(const Duration(seconds: 7)); // the notice's own timer
     expect([b.read('local.cfg'), b.read('notes.txt')], ['mine\n', 'new meanwhile\n']);
     expect(await t.runAsync(b.head), head);
+  }, timeout: _long);
+
+  testWidgets('switch with a clean tree: asked about the ignored file; Enter and Esc keep it', (t) async {
+    final o = (await t.runAsync(_Other.make))!;
+    final view = GlobalKey<ChangesViewState>();
+    await _show(t, o.session, ChangesView(key: view));
+    final question = find.text('Switch to other?');
+
+    for (final key in [LogicalKeyboardKey.enter, LogicalKeyboardKey.escape]) {
+      await o.pick(t, view, 'other');
+      await _until(t, question);
+      expect(find.textContaining('keeps no copy:\nlocal.cfg'), findsOneWidget);
+      await expectTooltipsInSemantics(t);
+      await t.sendKeyEvent(key);
+      await _until(t, question, gone: true);
+      await _pause(t);
+      expect([o.read('local.cfg'), await t.runAsync(o.branch)], ['mine\n', 'main']);
+    }
+
+    await o.pick(t, view, 'other');
+    await _until(t, question);
+    await t.tap(find.text('Switch and overwrite'));
+    await pumpUntil(t, () => o.read('local.cfg') != 'mine\n');
+    await _settle(t);
+    expect([o.read('local.cfg'), await t.runAsync(o.branch)], ['theirs\n', 'other']);
+  }, timeout: _long);
+
+  testWidgets('switch with nothing in the way asks nothing', (t) async {
+    final o = (await t.runAsync(_Other.make))!;
+    o.file('local.cfg').deleteSync();
+    final view = GlobalKey<ChangesViewState>();
+    await _show(t, o.session, ChangesView(key: view));
+    await o.pick(t, view, 'other');
+    await pumpUntil(t, () => o.file('local.cfg').existsSync(), timeout: const Duration(seconds: 20));
+    await _settle(t);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(await t.runAsync(o.branch), 'other');
+  }, timeout: _long);
+
+  testWidgets('Stash and checkout was told about the ignored file; one appearing meanwhile stops it', (t) async {
+    final o = (await t.runAsync(_Other.make))!;
+    o.write('a.txt', 'changed\n');
+    final view = GlobalKey<ChangesViewState>();
+    await _show(t, o.session, ChangesView(key: view));
+    await o.pick(t, view, 'other');
+    await _until(t, find.text('Stash and checkout'));
+    expect(find.textContaining('Stash and checkout writes over the ignored ones too'), findsOneWidget);
+    expect(find.text('local.cfg'), findsOneWidget);
+
+    o.write('late.cfg', 'late\n');
+    await t.tap(find.text('Stash and checkout'));
+    await pumpUntil(t, () => o.session.notices.current != null, timeout: const Duration(seconds: 20));
+    expect(o.session.notices.current?.detail, contains('Not switched: late.cfg appeared'));
+    await t.pump(const Duration(seconds: 7)); // the notice's own timer
+    expect([o.read('local.cfg'), o.read('late.cfg'), o.read('a.txt')], ['mine\n', 'late\n', 'changed\n']);
+    expect(await t.runAsync(o.branch), 'main');
   }, timeout: _long);
 
   test('a branch that is not checked out moves without a question and without touching a file', () async {

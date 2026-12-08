@@ -21,7 +21,6 @@ Future<({CheckoutHow? how})?> guardCheckout(
   String? ref,
   String? upstream,
 }) async {
-  if (upstream == null && files.isEmpty) return (how: null);
   final at = upstream == null ? ref! : '$target@{upstream}';
   final over = await overwritesOf(session, at);
   if (!context.mounted) return null;
