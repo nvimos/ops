@@ -31,11 +31,19 @@ second grader, one-way doors, corrections become checks): read it before buildin
     `--timeout $(test_timeout)` (Makefile, 55s);
     a test that needs longer sets its own `timeout:` explicitly
   - per command: give the shell tool call a timeout of a few minutes, not the 10-minute maximum,
-    and run one test file (`flutter test test/<file>.dart`) while iterating.
+    and run one test file (through `tool/test.ps1`, below) while iterating.
   - file operations (`cat`, here-docs, `sed`, small scripts that write files) get a shell tool
     timeout of 10 s at most: they never take longer.
-- Run only the test files that cover the change or feature (`flutter test test/a_test.dart
-  test/b_test.dart`), not the whole suite; analyze (`make analyze`) after every change.
+- Run only the test files that cover the change or feature, not the whole suite; analyze
+  (`make analyze`) after every change.
+- Run them through the script, so their times are recorded (a bare `flutter test` records
+  nothing): `pwsh -NoProfile -File tool/test.ps1 -Flutter C:/tools/flutter/bin/flutter.bat
+  test/a_test.dart test/b_test.dart`
+  - the data: `%APPDATA%/nvimos/test-times/` (`store.json`, `runs.tsv`; elsewhere
+    `~/.local/state/nvimos/test-times`), never in the repo; `$env:NVIMOS_TEST_TIMES` moves it
+  - ask it before running tests to find what is slow: `make test-times` (slowest files, last line
+    slowest), `show=cases`, `show=failed`, `history=<test file>`, `filter=<text>`, `n=<rows, 0 all>`
+  - times rise on a busy machine; one run is no proof of a gain (`history=` shows the workers)
 - The Mac runs tests beside this machine (`make mac-test`, Build notes): from the main checkout or a
   worktree alike, `make mac-test dirty=1 files="..."` in the background (shell tool
   `run_in_background`) while work goes on, the one file being iterated on still here. Before a

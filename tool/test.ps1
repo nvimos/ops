@@ -1,5 +1,6 @@
 # Run flutter test and print suite names as basename without .dart
-# (status_store_test instead of C:/…/test/status_store_test.dart).
+# (status_store_test instead of C:/…/test/status_store_test.dart), and record every run's times
+# (tool/test_times.dart; ask with `make test-times`). Recording never changes the exit code.
 # Usage: pwsh -File tool/test.ps1 -Flutter <flutter.bat|flutter> [-- test args…]
 param(
   [Parameter(Mandatory)][string]$Flutter,
@@ -41,8 +42,102 @@ function Get-CoreCount {
   [Math]::Max(1, [int]$count)
 }
 
+# {{{ test times (tool/test_times.dart)
+
+# The same folder as storeFolder() in tool/test_times.dart. CI and other systems have no APPDATA.
+function Get-TimesFolder {
+  if ($env:NVIMOS_TEST_TIMES) { return $env:NVIMOS_TEST_TIMES }
+  if ($env:APPDATA) { return Join-Path $env:APPDATA 'nvimos/test-times' }
+  $state = if ($env:XDG_STATE_HOME) { $env:XDG_STATE_HOME } else { Join-Path $env:HOME '.local/state' }
+  Join-Path $state 'nvimos/test-times'
+}
+
+# The value of the last of an option's spellings (flutter takes the last one), or nothing.
+function Get-OptionValue([string[]]$list, [string]$pattern) {
+  $value = $null
+  for ($i = 0; $i -lt $list.Count; $i++) {
+    if ($list[$i] -cmatch "^(?:$pattern)(?:=(.*))?$") {
+      $value = if ($null -ne $Matches[1]) { $Matches[1] } else { $list[$i + 1] }
+    } elseif ($list[$i] -cmatch '^-j(\d+)$' -and '-j' -cmatch "^(?:$pattern)$") {
+      $value = $Matches[1]
+    }
+  }
+  $value
+}
+
+# The SDK's own dart, beside the flutter in use (the dart.bat wrapper is slower).
+function Get-Dart {
+  $bin = Split-Path (Get-Command $Flutter -ErrorAction Stop | Select-Object -First 1).Source
+  $exe = Join-Path $bin "cache/dart-sdk/bin/dart$($IsWindows ? '.exe' : '')"
+  if (Test-Path $exe) { $exe } else { 'dart' }
+}
+
+# Where flutter writes this run's events: the caller's own json file reporter if there is one,
+# otherwise a file of ours in the store's pending folder (added to the arguments).
+function Start-Recording {
+  $partial = [int][bool]($script:TestArgs -cmatch
+    '^(--name|-n|--plain-name|-N|--tags|-t|--exclude-tags|-x|--total-shards|--shard-index)\b|\.dart\?|\.dart:\d')
+  $run = @{
+    commit   = "$(git rev-parse --short HEAD 2>$null)"
+    workers  = Get-OptionValue $script:TestArgs '--concurrency|-j'
+    partial  = $partial
+    failfast = [int]($script:TestArgs -ccontains '--fail-fast')
+    clock    = [Diagnostics.Stopwatch]::StartNew()
+    since    = (Get-Date).AddSeconds(-2)
+  }
+  $given = Get-OptionValue $script:TestArgs '--file-reporter'
+  if ($given) {
+    if ($given -notlike 'json:*') { throw 'the --file-reporter given is not json:<file> (give it as two words)' }
+    return $run + @{ report = $given.Substring(5); keep = 1 }
+  }
+  $pending = Join-Path (Get-TimesFolder) 'pending'
+  $null = New-Item -ItemType Directory -Force $pending -ErrorAction Stop
+  # the name says what a later run needs to fold it, should this one be killed
+  $name = '{0}_{1}_{2}_{3}_{4}_{5}.json' -f $PID, (Get-Date).Ticks, $run.commit, $run.workers, $run.partial, $run.failfast
+  $report = Join-Path $pending $name
+  # flutter must not fail the run over a file it cannot write: write it once first
+  Set-Content $report '' -NoNewline -ErrorAction Stop
+  $script:TestArgs += "--file-reporter=json:$report"
+  $run + @{ report = $report; keep = 0 }
+}
+
+function Add-Report([string[]]$options) {
+  $output = & (Get-Dart) (Join-Path $PSScriptRoot 'test_times.dart') record "store=$(Get-TimesFolder)" @options 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "$(@($output)[0])" }
+}
+
+# Reports a killed run left behind: its pwsh is gone, so the cases that finished are folded now.
+function Add-LeftReports {
+  $pending = Join-Path (Get-TimesFolder) 'pending'
+  foreach ($file in Get-ChildItem $pending -Filter '*.json' -ErrorAction SilentlyContinue) {
+    $owner, $null, $commit, $workers, $partial, $failfast = $file.BaseName -split '_'
+    if ($owner -eq $PID -or (Get-Process -Id $owner -ErrorAction SilentlyContinue)) { continue }
+    if ($file.LastWriteTime -lt (Get-Date).AddDays(-7)) { Remove-Item $file -Force; continue }
+    Add-Report "report=$($file.FullName)", "commit=$commit", "workers=$workers", "partial=$partial", "failfast=$failfast"
+  }
+}
+
+function Save-Times($run) {
+  $report = Get-Item -LiteralPath $run.report -ErrorAction SilentlyContinue
+  if (-not $report -or $report.LastWriteTime -lt $run.since -or $report.Length -eq 0) {
+    if (-not $run.keep -and $report) { Remove-Item -LiteralPath $report.FullName -Force }
+    throw 'flutter wrote no report'
+  }
+  Add-LeftReports
+  Add-Report "report=$($report.FullName)", "commit=$($run.commit)", "workers=$($run.workers)",
+    "partial=$($run.partial)", "failfast=$($run.failfast)", "keep=$($run.keep)",
+    "wall=$($run.clock.ElapsedMilliseconds)"
+}
+
+function Write-NotRecorded($problem) { [Console]::Out.WriteLine("not-recorded $($problem.Exception.Message)") }
+
+# }}}
+
 $TestArgs = @($TestArgs | Where-Object { $_ })
 if (-not ($TestArgs -match '^(--concurrency|-j)')) { $TestArgs += "--concurrency=$(Get-CoreCount)" }
+
+$run = $null
+try { $run = Start-Recording } catch { Write-NotRecorded $_ }
 
 $oldPath = $env:PATH
 $gitFolder = Get-RealGitFolder
@@ -53,6 +148,9 @@ try {
     [Console]::Out.WriteLine((Shorten-TestPaths $text))
   }
 } finally {
+  $code = $LASTEXITCODE
   $env:PATH = $oldPath
+  # in finally: a run stopped with Ctrl+C still records the cases that finished
+  if ($run) { try { Save-Times $run } catch { Write-NotRecorded $_ } }
 }
-exit $LASTEXITCODE
+exit $code
