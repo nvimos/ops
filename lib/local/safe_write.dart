@@ -44,18 +44,29 @@ void replaceFileSync(File file, String text) {
 
 const _attempts = 5;
 
-File _beside(File file) => File('${file.path}.nvimos-tmp');
+/// Reserved: [replaceFile] and [replaceFileSync] write `<target>$tempFileSuffix` beside the
+/// target, so a planning-file watcher can ignore it and no other file should claim the name.
+const tempFileSuffix = '.nvimos-tmp';
+
+File _beside(File file) => File('${file.path}$tempFileSuffix');
 
 final _queues = <String, Future<void>>{};
 
+/// The same file can arrive with different separators or casing on Windows; it gets one queue.
+String _queueKey(String path) {
+  final slashed = path.replaceAll(r'\', '/');
+  return Platform.isWindows ? slashed.toLowerCase() : slashed;
+}
+
 /// Run [action], which reads and writes the file at [path], after the ones already asked for it.
 Future<T> oneAtATime<T>(String path, Future<T> Function() action) {
-  final before = _queues[path] ?? Future<void>.value();
+  final key = _queueKey(path);
+  final before = _queues[key] ?? Future<void>.value();
   final run = before.then((_) => action());
   late final Future<void> done;
   done = run.then<void>((_) {}, onError: (_) {}).whenComplete(() {
-    if (identical(_queues[path], done)) _queues.remove(path);
+    if (identical(_queues[key], done)) _queues.remove(key);
   });
-  _queues[path] = done;
+  _queues[key] = done;
   return run;
 }
