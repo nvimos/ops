@@ -53,11 +53,7 @@ class Repo implements GitRepo {
     }
   }
 
-  @override
-  String? lastCommand;
-
   Future<ProcessOutput> _git(List<String> args, {bool throwOnError = true}) async {
-    lastCommand = 'git ${args.join(' ')}';
     final result = await git.run(args, cwd: path);
     if (throwOnError && !result.ok) {
       throw GitException(
@@ -66,12 +62,6 @@ class Repo implements GitRepo {
       );
     }
     return result;
-  }
-
-  /// True when there is nothing to stage, change or list.
-  Future<bool> isClean() async {
-    final rows = await status();
-    return rows.isEmpty;
   }
 
   @override
@@ -111,12 +101,10 @@ class Repo implements GitRepo {
   /// Stop tracking [paths] but leave them on disk: one `git rm --cached` per
   /// batch of arguments, usually one for the whole selection.
   @override
-  Future<String?> untrack(Iterable<String> paths) async {
-    String? ran;
+  Future<void> untrack(Iterable<String> paths) async {
     for (final batch in argumentBatches(paths)) {
       try {
         await _git(['rm', '--cached', '--', ...batch]);
-        ran = 'git rm --cached -- ${batch.join(' ')}';
       } on Object catch (error) {
         // Match on the text, which is what actually says why.
         final text = '$error'.toLowerCase();
@@ -131,10 +119,8 @@ class Repo implements GitRepo {
         // only drops the index entry; the file or folder stays on disk. git
         // refuses the whole batch for one such path, so the batch is retried.
         await _git(['rm', '--cached', '-f', '--', ...batch]);
-        ran = 'git rm --cached -f -- ${batch.join(' ')}';
       }
     }
-    return ran;
   }
 
   /// Windows limits a command line to 32,767 characters. Paths are split into
@@ -158,112 +144,12 @@ class Repo implements GitRepo {
     return batches;
   }
 
-  /// Commit the index with one summary line.
-  ///
-  /// The message goes in on stdin (`git commit -F -`), so a summary that starts
-  /// with `-` can never be read as an option.
-  @override
-  Future<void> commit(String summary) async {
-    const args = ['commit', '-F', '-'];
-    lastCommand = 'git ${args.join(' ')}';
-    final result = await git.run(args, cwd: path, stdin: summary);
-    if (!result.ok) {
-      throw GitException(
-        'git commit failed (exit ${result.exitCode}):\n${result.stderr}${result.stdout}',
-        detail: 'command: git commit -F - (summary on stdin)\ncwd: $path',
-      );
-    }
-  }
-
   @override
   Future<String?> currentBranch() async {
     final result = await _git(['branch', '--show-current'], throwOnError: false);
     if (result.exitCode != 0) return null;
     final name = result.stdout.trim();
     return name.isEmpty ? null : name;
-  }
-
-  /// The rule that ignores [path], if any: `null` when nothing matches.
-  ///
-  /// The path is passed without a trailing slash on purpose: `git check-ignore`
-  /// on a directory written as `dir/` answers with an empty pattern and the last
-  /// line it scanned, i.e. claims a match that does not exist. `dir` answers
-  /// honestly, which is what the row's path is anyway.
-  @override
-  Future<IgnoreMatch?> checkIgnore(String path) async {
-    final clean = path.endsWith('/') ? path.substring(0, path.length - 1) : path;
-    final result = await _git(
-      ['check-ignore', '-v', '--', clean],
-      throwOnError: false,
-    );
-    if (result.exitCode != 0) return null;
-    return IgnoreMatch.parse(result.stdout.trim());
-  }
-
-  /// One `git check-ignore -v -n -z --stdin` for every path: the paths go in on
-  /// stdin, so there is no command line limit, and the answer comes back as NUL
-  /// records parsed by [IgnoreMatch.parseZ].
-  /// Trailing slashes are stripped first, for the reason [checkIgnore] gives. A
-  /// fatal answer (exit 128, e.g. a path inside a submodule) would hide every
-  /// other path's answer, so it falls back to one call per path.
-  @override
-  Future<Map<String, IgnoreMatch>> checkIgnoreAll(Iterable<String> paths) async {
-    final asked = <String, List<String>>{};
-    for (final path in paths) {
-      final clean = path.endsWith('/') ? path.substring(0, path.length - 1) : path;
-      if (clean.isEmpty) continue;
-      asked.putIfAbsent(clean, () => []).add(path);
-    }
-    if (asked.isEmpty) return {};
-    const args = ['check-ignore', '-v', '-n', '-z', '--stdin'];
-    lastCommand = 'git ${args.join(' ')}  (${asked.length} paths on stdin)';
-    final result = await git.run(args, cwd: path, stdin: asked.keys.map((path) => '$path\u0000').join());
-
-    final found = <String, IgnoreMatch>{};
-    if (result.exitCode > 1) {
-      for (final MapEntry(key: clean, value: originals) in asked.entries) {
-        final match = await checkIgnore(clean);
-        if (match == null) continue;
-        for (final original in originals) {
-          found[original] = match;
-        }
-      }
-      return found;
-    }
-    for (final match in IgnoreMatch.parseZ(result.stdout)) {
-      for (final original in asked[match.path] ?? const <String>[]) {
-        found[original] = match;
-      }
-    }
-    return found;
-  }
-
-  /// Paths inside the repository, for the `.gitignore` list.
-  @override
-  /// Every `.gitignore` in the working tree, repo-relative.
-  ///
-  /// `ls-files --cached` keeps listing a tracked file after it is deleted from
-  /// disk, and `--others` only sees untracked ones: the list is therefore filtered
-  /// against the filesystem, or the pane would show a file the user just removed.
-  @override
-  Future<List<String>> gitignoreFiles() async {
-    final result = await _git([
-      'ls-files',
-      '--cached',
-      '--others',
-      '--exclude-standard',
-      '--',
-      ':(glob)**/.gitignore',
-    ]);
-    final listed = result.stdout
-        .split('\n')
-        .map((line) => line.trim())
-        .where((line) => line.isNotEmpty);
-    final found = <String>[];
-    for (final path in listed) {
-      if (await File(pathIn(this.path, path)).exists()) found.add(path);
-    }
-    return found;
   }
 
   /// The `.gitignore` files git lists for [args] that still exist on disk, sorted. A tracked file
@@ -316,11 +202,6 @@ class Repo implements GitRepo {
     return file.readAsString();
   }
 
-  /// Append one rule to an ignore file; see [appendIgnoreLines].
-  @override
-  Future<IgnoreAppend> appendIgnoreLine(String absolutePath, String pattern) async =>
-      (await appendIgnoreLines(absolutePath, [pattern])).single;
-
   /// Add rules to the file's `# Purrage` section with one read and one write:
   /// each directly after the section's last rule, no blank lines; a file without
   /// the section gets it at its end. Line endings and the final newline are
@@ -371,39 +252,8 @@ class Repo implements GitRepo {
     await writeTextFile(file, '${IgnoreRules.sectionHeader}\n');
   }
 
-  /// A `.git` of its own, file or folder, makes the path a repository: an
-  /// embedded repo, a gitlink or a submodule. One stat per row that can be one.
-  @override
-  Future<bool> isNestedRepository(String path) async {
-    final clean = path.endsWith('/')
-        ? path.substring(0, path.length - 1)
-        : path;
-    if (clean.isEmpty) return false;
-    final gitDir = hostPaths.join(canonicalPath(path), '.git');
-    final kind = await FileSystemEntity.type(gitDir);
-    return kind != FileSystemEntityType.notFound;
-  }
-
-  /// `git ls-files -s -z`, keeping the mode-160000 entries.
-  @override
-  Future<Set<String>> gitlinks() async {
-    final result = await _git(['ls-files', '-s', '-z'], throwOnError: false);
-    if (result.exitCode != 0) return {};
-    final out = result.stdout;
-    final found = <String>{};
-    for (final record in out.split('\u0000')) {
-      if (!record.startsWith('160000 ')) continue;
-      final tab = record.indexOf('\t');
-      if (tab >= 0 && tab + 1 < record.length) found.add(record.substring(tab + 1));
-    }
-    return found;
-  }
-
   /// Write [text] to [file], getting past the Windows Hidden attribute (see
   /// [HiddenWrite]).
   Future<void> writeTextFile(File file, String text) => hidden.write(file, text);
 
-  /// Clear Hidden and System on [path]; returns the call that sets them again.
-  Future<Future<void> Function()> clearHiddenAndSystem(String path) =>
-      hidden.clearHiddenAndSystem(path);
 }

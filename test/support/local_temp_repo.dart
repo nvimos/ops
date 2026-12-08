@@ -1,9 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nvimos_poc/local/git_repo.dart';
 import 'package:nvimos_poc/local/repo.dart';
 
 import 'temp_dirs.dart';
+
+/// One rule through [Repo.appendIgnoreLines], which the app calls with a list.
+extension AppendOneRule on Repo {
+  Future<IgnoreAppend> appendIgnoreLine(String file, String pattern) async =>
+      (await appendIgnoreLines(file, [pattern])).single;
+}
 
 /// A throwaway repository for one test, deleted when the test ends.
 ///
