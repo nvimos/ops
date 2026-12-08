@@ -129,16 +129,13 @@ class LogViewState extends State<LogView> {
         children: [
           SelectionArea(child: Text(entry.detail, style: T.code)),
           if (id != null && widget.onOpenTask != null)
-            Semantics(
-              container: true,
-              child: Tooltip(positionDelegate: pointerTooltipPosition, 
-                message: 'Open $id in Tasks',
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: TextButton(
-                    onPressed: () => widget.onOpenTask!(id),
-                    child: SelectionContainer.disabled(child: Text('Open $id')),
-                  ),
+            Tip(
+              'Open $id in Tasks',
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: TextButton(
+                  onPressed: () => widget.onOpenTask!(id),
+                  child: SelectionContainer.disabled(child: Text('Open $id')),
                 ),
               ),
             ),

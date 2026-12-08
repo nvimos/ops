@@ -5,8 +5,8 @@ import '../../state/history.dart';
 import '../../state/picker_focus.dart';
 import '../branch_picker.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'history_header.dart';
-import '../pointer_tooltip.dart';
 
 /// The header's ref filter: the button that opens the picker, and while refs are ticked a chip
 /// ("2 refs") that clears them.
@@ -45,26 +45,25 @@ class _RefsChip extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: applied ? 'Drawing the ticked refs only. Click to draw the default branches again' : 'None of the ticked refs exist now, so the default branches show. Click to clear',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onClear,
-          child: SelectionContainer.disabled(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('$count ref${count == 1 ? '' : 's'}', style: T.small.copyWith(color: C.accent)),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.close, size: 12, color: C.muted),
-                ],
-              ),
+  Widget build(BuildContext context) => Tip(
+    applied
+        ? 'Drawing the ticked refs only. Click to draw the default branches again'
+        : 'None of the ticked refs exist now, so the default branches show. Click to clear',
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onClear,
+        child: SelectionContainer.disabled(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count ref${count == 1 ? '' : 's'}', style: T.small.copyWith(color: C.accent)),
+                const SizedBox(width: 2),
+                const Icon(Icons.close, size: 12, color: C.muted),
+              ],
             ),
           ),
         ),

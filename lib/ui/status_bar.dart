@@ -113,14 +113,11 @@ class BackendIndicator extends StatelessWidget {
   final bool connected;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true, // its own node: the bar's items merge in the shell, and a tooltip's bubble is lost
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
-      child: kind == BackendKind.local
-          ? Icon(Icons.desktop_windows_outlined, size: 13, color: connected ? C.muted : C.faint)
-          : NvimLogo(size: 12, dimmed: !connected),
-    ),
+  Widget build(BuildContext context) => Tip(
+    kind == BackendKind.local ? 'Backend is local' : 'Backend is nvim',
+    child: kind == BackendKind.local
+        ? Icon(Icons.desktop_windows_outlined, size: 13, color: connected ? C.muted : C.faint)
+        : NvimLogo(size: 12, dimmed: !connected),
   );
 }
 

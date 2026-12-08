@@ -456,7 +456,7 @@ class _LineTile extends StatelessWidget {
     final child = _LineText(text, dead != null);
     final reason = dead;
     if (reason == null) return child;
-    return Semantics(container: true, child: Tooltip(positionDelegate: pointerTooltipPosition, message: reason, child: child));
+    return Tip(reason, child: child);
   }
 }
 

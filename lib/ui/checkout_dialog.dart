@@ -5,7 +5,6 @@ import '../backend/models.dart';
 import 'file_tree.dart';
 import 'theme.dart';
 import 'widgets.dart';
-import 'pointer_tooltip.dart';
 
 /// Ask what to do before switching to [branch] with [files] changed. Null: Cancel (the default
 /// button, so Enter and Space cancel; so does Esc); otherwise how to take the changes along.
@@ -95,7 +94,7 @@ class _DialogButton extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(positionDelegate: pointerTooltipPosition, message: tip, child: child));
+  Widget build(BuildContext context) => Tip(tip, child: child);
 }
 
 class _Body extends StatelessWidget {

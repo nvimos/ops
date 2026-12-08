@@ -592,12 +592,9 @@ class _DrivesState extends State<_Drives> {
           for (final d in drives)
             Padding(
               padding: const EdgeInsets.only(left: 4),
-              child: Semantics(
-                container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
-                child: Tooltip(positionDelegate: pointerTooltipPosition, 
-                  message: 'Crawl the whole drive $d',
-                  child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
-                ),
+              child: Tip(
+                'Crawl the whole drive $d',
+                child: SmallButton(d, onPressed: () => widget.state.scanFrom(d)),
               ),
             ),
         ],

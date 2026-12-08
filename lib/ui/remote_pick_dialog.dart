@@ -4,7 +4,6 @@ import '../backend/models.dart';
 import '../state/changes.dart' show RemoteChoice;
 import 'theme.dart';
 import 'widgets.dart';
-import 'pointer_tooltip.dart';
 
 /// The question of the setting Picking a remote branch = Ask: a local name for the new branch
 /// (editable, a clash shown under the field) and Track it or Detach. Null: Cancel. [clash] says why
@@ -102,5 +101,5 @@ class _DialogButton extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Semantics(container: true, child: Tooltip(positionDelegate: pointerTooltipPosition, message: tip, child: child));
+  Widget build(BuildContext context) => Tip(tip, child: child);
 }
