@@ -90,6 +90,46 @@ LineEdit _paragraphUnder(List<String> lines, int at, List<String> block) {
   return LineEdit(i, i, [if (before) '', ...block, if (after) ''], expect: []);
 }
 
+/// `due_date: 'YYYY-MM-DD'` in the front matter ([day] '' takes it out); null when there is nothing
+/// to change. A new line goes before the closing `---`, which the edit expects to still be there, so
+/// a front matter that moved meanwhile is refused.
+LineEdit? taskDueEdit(Task t, String day) {
+  final i = t.front.keyLines['due_date'];
+  if (day.isNotEmpty && day == t.dueRaw) return null;
+  final line = "due_date: '$day'";
+  if (i != null) {
+    if (i + 1 < t.lines.length && t.lines[i + 1].startsWith(' ')) {
+      throw StateError("${t.id}'s due_date is more than one line; edit the file");
+    }
+    return LineEdit(i, i + 1, day.isEmpty ? [] : [line], expect: [t.lines[i]]);
+  }
+  if (day.isEmpty) return null;
+  final end = t.front.end;
+  if (end < 0) throw StateError('${t.id} has no front matter');
+  return LineEdit(end, end + 1, [line, t.lines[end]], expect: [t.lines[end]]);
+}
+
+/// The proposal's `Due: YYYY-MM-DD` line ([day] '' takes it out); null when there is nothing to
+/// change, or no proposal. A new line goes right above `Status:` (else `Milestone:`): below it, it
+/// could land inside a status sentence that wraps over several lines. Without either, it is a
+/// paragraph of its own under the title.
+LineEdit? changeDueEdit(Change c, String day) {
+  final p = c.proposal;
+  if (p == null || (day.isNotEmpty && day == c.dueRaw)) return null;
+  final i = c.dueLine;
+  if (i >= 0) {
+    if (day.isNotEmpty) return LineEdit(i, i + 1, ['Due: $day'], expect: [p.lines[i]]);
+    // A paragraph of its own goes with one of its blank lines, so they don't double.
+    final alone = i > 0 && p.lines[i - 1].trim().isEmpty && i + 1 < p.lines.length && p.lines[i + 1].trim().isEmpty;
+    final last = alone ? i + 2 : i + 1;
+    return LineEdit(i, last, [], expect: p.lines.sublist(i, last));
+  }
+  if (day.isEmpty) return null;
+  final at = [c.statusLine, c.milestoneLine].where((n) => n >= 0 && n < c.headerEnd).firstOrNull;
+  if (at != null) return LineEdit(at, at + 1, ['Due: $day', p.lines[at]], expect: [p.lines[at]]);
+  return _paragraphUnder(p.lines, p.lines.indexWhere((l) => l.startsWith('# ')), ['Due: $day']);
+}
+
 /// The order of the Neovim tilde plugin (`genja/ext/tilde.lua`): open, done, in progress,
 /// partly done, will not do, and round again.
 const checkCycle = [' ', 'x', '.', '~', 'n'];

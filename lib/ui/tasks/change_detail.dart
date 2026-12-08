@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../tasks/browser.dart';
+import '../../tasks/deadlines.dart' show proposalOpen;
 import '../../tasks/model.dart';
 import '../../tasks/workspace.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'detail_parts.dart';
+import 'due_menu.dart';
 import 'icons.dart';
 import 'milestone_menu.dart';
 import 'pull_request_button.dart';
@@ -79,6 +81,15 @@ class _ChangeDetailState extends State<ChangeDetail> {
 
   void _review(String branch) => widget.actions.review(widget.ws.taskFor(c), branch);
 
+  Widget _dueMenu() => DueMenu(
+    value: c.due,
+    raw: c.dueRaw,
+    today: widget.actions.today,
+    open: proposalOpen(c),
+    tip: "Due date (the proposal's Due: line)",
+    onPick: (day) => widget.actions.setChangeDue(c, day),
+  );
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -92,6 +103,7 @@ class _ChangeDetailState extends State<ChangeDetail> {
         onMilestone: _setMilestone,
         onCreateMilestone: widget.actions.createMilestone,
         onReview: _review,
+        due: c.proposal == null ? null : _dueMenu(),
       ),
       _TabBar(tabs: ChangeTab.values.where((t) => t.shownFor(c)).toList(), selected: _tab, onSelect: _select),
       Expanded(child: _raw ? _RawView(_tab.docOf(c)) : _body()),
@@ -128,7 +140,11 @@ class _ChangeProps extends StatelessWidget {
     required this.onMilestone,
     required this.onCreateMilestone,
     required this.onReview,
+    required this.due,
   });
+
+  /// The Due menu; null without a proposal to write it in.
+  final Widget? due;
 
   final MilestoneCreate onCreateMilestone;
   final ValueChanged<String> onReview;
@@ -157,6 +173,7 @@ class _ChangeProps extends StatelessWidget {
           Prop('Stage', _Stage(c.stage)),
           Prop('Status', Text(c.status, style: T.body)),
           Prop('Milestone', _milestone()),
+          if (due != null) Prop('Due', due!),
           if (t != null) Prop('Task', LinkChip(icon: Icons.task_alt, label: '${t.id}  ${t.title}', onTap: () => onTask(t.id))),
           if (branches.isNotEmpty) Prop('Branch', PullRequestButton(branches: branches, onPick: onReview)),
           if (c.archiveDate != null) Prop('Archived', Text(fmtDate(c.archiveDate!), style: T.small)),

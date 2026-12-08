@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../tasks/browser.dart' show TaskBrowser;
 import '../../tasks/markdown.dart';
 import '../../tasks/model.dart';
 import '../../tasks/workspace.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'detail_parts.dart';
+import 'due_menu.dart';
 import 'icons.dart';
 import 'milestone_menu.dart';
 import 'pull_request_button.dart';
@@ -33,6 +35,13 @@ abstract class TaskActions {
   /// Plan a change for a milestone ('' for none); through its task when it has one.
   Future<void> setChangeMilestone(Change c, String name);
   Future<void> setMilestone(Task t, String name);
+
+  /// The day the due dates are measured from.
+  DateTime get today;
+
+  /// A due date (`YYYY-MM-DD`, '' for none) of a task, or of a proposal's own `Due:` line.
+  Future<void> setDue(Task t, String day);
+  Future<void> setChangeDue(Change c, String day);
 
   /// A new milestone, as a Backlog.md milestone file (picked as "New milestone…").
   void createMilestone(String name, DateTime? due);
@@ -156,6 +165,7 @@ class _TaskProps extends StatelessWidget {
               onPick: (m) => actions.setMilestone(t, m),
               onCreate: actions.createMilestone,
             )),
+          Prop('Due', _dueMenu()),
           if (t.labels.isNotEmpty) Prop('Labels', pillRow(t.labels.map(labelPill).toList())),
           if (change != null)
             Prop('Change', LinkChip(icon: Icons.description_outlined, label: change.title, onTap: () => actions.openChange(change))),
@@ -186,6 +196,15 @@ class _TaskProps extends StatelessWidget {
       ],
     );
   }
+
+  Widget _dueMenu() => DueMenu(
+    value: task.due,
+    raw: task.dueRaw,
+    today: actions.today,
+    open: TaskBrowser.isOpen(task),
+    tip: "Due date (the task's due_date: field)",
+    onPick: (day) => actions.setDue(task, day),
+  );
 
   Widget _statusMenu() => ChoiceMenu(
     value: task.status,

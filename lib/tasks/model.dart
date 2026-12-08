@@ -3,6 +3,18 @@ import 'markdown.dart';
 /// Statuses of this workspace, in board order. Backlog.md's config may define its own.
 const defaultStatuses = ['To Do', 'In Progress', 'Needs Test', 'Done', 'Dropped'];
 
+final _dayRe = RegExp(r'^(\d{4})-(\d{2})-(\d{2})$');
+
+/// A due date: `YYYY-MM-DD`, a day that exists, with no time; null for anything else (the value
+/// stays in its file as it is).
+DateTime? parseDay(String value) {
+  final m = _dayRe.firstMatch(value.trim());
+  if (m == null) return null;
+  final y = int.parse(m.group(1)!), mo = int.parse(m.group(2)!), d = int.parse(m.group(3)!);
+  final day = DateTime(y, mo, d);
+  return day.month == mo && day.day == d ? day : null; // 2026-02-30 would roll over
+}
+
 /// A Backlog.md task file.
 class Task {
   Task({
@@ -40,6 +52,16 @@ class Task {
   /// `milestone_id: m-<N>`, an Ops key next to `milestone:` (Backlog.md doesn't know it): which
   /// milestone file the name meant, so a renamed milestone still resolves. Empty when none.
   late final String milestoneId = front.str('milestone_id').trim();
+
+  /// What `due_date:` holds, as written; empty when the key is missing or has no value.
+  late final String dueRaw = switch (front.values['due_date']) {
+    null => '',
+    final List<Object?> l => l.join(', '),
+    final v => '$v'.trim(),
+  };
+
+  /// The day the task is due; null when there is none or [dueRaw] is not a date.
+  late final DateTime? due = parseDay(dueRaw);
 
   /// The OpenSpec change the task names as its proposal, by id: the first `Part of the OpenSpec
   /// change `<id>`` or `Change: `openspec/changes/<id>/`` (an archived folder's date dropped).
@@ -196,6 +218,29 @@ class Change {
 
   late final String milestoneId =
       milestoneIdLine < 0 ? '' : _milestoneIdRe.firstMatch(proposal!.lines[milestoneIdLine])!.group(1)!.trim();
+
+  /// Where the proposal's header ends: its first `##` heading. `Due:` belongs above it.
+  late final int headerEnd =
+      proposal?.sections.where((s) => s.level >= 2).firstOrNull?.start ?? proposal?.lines.length ?? 0;
+
+  /// The proposal's `Due: YYYY-MM-DD` line, read from the header only: a line of prose further down
+  /// that starts with "Due:" is not a date, and an edit must never take it for one.
+  late final int dueLine = _dueLine();
+
+  int _dueLine() {
+    var fence = false;
+    for (var i = 0; i < headerEnd; i++) {
+      final l = proposal!.lines[i];
+      if (l.trimLeft().startsWith('```')) fence = !fence;
+      if (!fence && l.startsWith('Due:')) return i;
+    }
+    return -1;
+  }
+
+  late final String dueRaw = dueLine < 0 ? '' : proposal!.lines[dueLine].substring('Due:'.length).trim();
+
+  /// The day the proposal is due (its own, never the task's); null when none or not a date.
+  late final DateTime? due = parseDay(dueRaw);
 
   static final _milestoneRe = RegExp(r'^Milestone:\s*(.*)$');
   static final _milestoneIdRe = RegExp(r'^Milestone-Id:\s*(.*)$');

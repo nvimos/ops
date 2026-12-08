@@ -77,6 +77,10 @@ class TasksNav extends StatelessWidget {
         if (scope.shown) ProjectScope(scope),
         for (final j in jobs) JobRow(job: j, onCancel: () => onCancelJob(j)),
         _item(inbox, icon: Icons.notifications_none),
+        Tip(
+          'Open work with a date; counts what is overdue or due within 7 days',
+          child: _item(browser.navDeadlines(), icon: Icons.event),
+        ),
         const SizedBox(height: 8),
         ..._taskItems(),
         const SizedBox(height: 10),

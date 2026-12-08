@@ -568,6 +568,7 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `archive.dart`, `inbox.dart`: archiving a change into its spec, the inbox
   - `browser.dart`: what the list shows: the view, the filter, the grouping and the sort
   - `milestones.dart`: which milestone holds a change
+  - `deadlines.dart`, `day_clock.dart`: what is due and in which group, and the day moving on
   - `auto_status.dart`: the status a task moves to when its last box is ticked
 
 - `timing/ui_timing.dart`: UI timing instrumentation (see Performance)
@@ -1667,7 +1668,8 @@ keyboard J/K/Enter/Esc/C and /.
   - in local mode the move waits until none of the app's own reads or writes holds a planning file
     (`MoveLock`): Windows refuses to rename a folder with an open file in it
   - closing the local backend stops its planning reads and waits for them, so no file stays open
-- UI: sidebar (Inbox, Tasks, Changes, Specs, Legacy, Milestones), list with grouping, detail panel.
+- UI: sidebar (Inbox, Deadlines, Tasks, Changes, Specs, Legacy, Milestones), list with grouping,
+  detail panel.
 - The list header (`TaskListHeader`): the title and count on the left, the filter and the view's own
   buttons against the right edge with a margin, in every view
   - the task list: "Group by" menu, then the sort buttons
@@ -1754,6 +1756,30 @@ keyboard J/K/Enter/Esc/C and /.
     - a Done or archived task (and a dropped one) dimmed; a click opens the task
     - the list row counts tasks beside changes, its progress covers both; the detail adds Tasks
       and Task progress
+- Deadlines (OpenSpec change `ops-deadlines`; a first version, to be fine-tuned after use)
+  - recorded as a day, `YYYY-MM-DD`, with no time
+    - a task: `due_date: 'YYYY-MM-DD'` in its front matter
+    - a proposal: a `Due: YYYY-MM-DD` line in its header (above the first `##`)
+    - a milestone: its file's `due_date`
+    - any other value stays in the file, is not a deadline, and the detail says `not a date: …`
+  - the Facets entry Deadlines, under Inbox, counts what is overdue or due within 7 days
+  - its list: everything open with a date, soonest first, under Overdue, Today, Next 7 days, Next 30
+    days and Later; an empty group is not shown
+    - not listed: Done, Dropped and archived tasks; archived proposals and those whose status is Done
+      or Dropped; completed milestones
+    - tasks and proposals follow the project filter; milestones always show
+    - a proposal and its task each have their own date; none is inherited
+    - columns: the kind's icon, ID, Title, Due; the filter, the keys and the detail as in the other lists
+    - with nothing dated, it says how to set a date
+  - the date also shows on a task's or proposal's row in Inbox, the task views and Changes
+    - red for today and overdue, orange within 7 days, grey later and for finished work
+    - the tooltip: the full date and the distance (`24 January 2027, in 47 days`)
+  - a Due menu in the detail of a task and of a proposal: Today, Tomorrow, In a week, End of month,
+    Pick a date… (typed as YYYY-MM-DD), No date
+    - it writes that one line (`Workspace.setTaskDue` / `setChangeDue`, optimistic), refused when the
+      file changed meanwhile; a new `Due:` goes above `Status:`
+    - no key yet
+  - "today" is the machine's local day, looked at once a minute, so it is right after midnight
 - Facets labels: collapsed at first under a LABELS header that shows how many there are
   - the chevron expands and collapses the list
   - a click on the title sorts them by name or by number of tasks (most first); the header says which

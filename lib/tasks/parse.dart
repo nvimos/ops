@@ -182,7 +182,7 @@ Milestone? parseMilestoneFile(String path, List<String> lines) {
   final title = front.str('title').replaceAll(r'\\', r'\').trim();
   return Milestone(
     title.isEmpty ? id : title,
-    DateTime.tryParse(front.str('due_date').trim()),
+    parseDay(front.str('due_date')),
     id: id,
     path: path,
     description: _section(lines, front.end + 1, 'description'),

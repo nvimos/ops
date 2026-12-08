@@ -77,6 +77,26 @@ mixin WorkspaceEdits on Workspace {
     });
   }
 
+  /// Set a task's due date (`YYYY-MM-DD`, '' for none): that one line of its file.
+  @override
+  Future<String?> setTaskDue(Task t, String day) => _setDue(t.path, () => taskDueEdit(t, day));
+
+  /// The same for a change's own `Due:` line; its task keeps its own date.
+  @override
+  Future<String?> setChangeDue(Change c, String day) => c.proposal == null
+      ? Future.value('${c.dir} has no proposal.md')
+      : _setDue(c.proposal!.path, () => changeDueEdit(c, day));
+
+  Future<String?> _setDue(String path, LineEdit? Function() make) => UiTiming.instance.time('tasks.setDue', () async {
+    final LineEdit? change;
+    try {
+      change = make();
+    } on StateError catch (e) {
+      return e.message;
+    }
+    return change == null ? null : edit(path, [change]);
+  });
+
   /// Toggle a checkbox. Ticking the last open box of a task (or of its change's tasks.md) moves the
   /// task on: to Needs Test when only hand checks are left, to Done when nothing is.
   ///
