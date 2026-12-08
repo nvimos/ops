@@ -536,7 +536,7 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       _navigate(nav);
       return KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// In the filter: Esc, Enter or Tab go back to the list, arrow down also moves into it.

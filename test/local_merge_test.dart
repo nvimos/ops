@@ -34,6 +34,31 @@ class _Recording extends SystemProcessRunner {
   }
 }
 
+/// A `read-tree` that writes part of the merge and then fails, as with a file another program holds.
+class _HalfReadTree extends SystemProcessRunner {
+  _HalfReadTree([this.partly]);
+
+  /// The file it leaves behind half merged.
+  final File? partly;
+
+  @override
+  Future<ProcessOutput> run(
+    String exe,
+    List<String> args, {
+    String? cwd,
+    String? stdin,
+    Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
+    Duration? timeout,
+  }) {
+    if (!args.contains('read-tree')) {
+      return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding, environment: environment, timeout: timeout);
+    }
+    partly?.writeAsStringSync('half merged\n');
+    return Future.value(const ProcessOutput(128, stderr: 'fatal: cannot write'));
+  }
+}
+
 void main() {
   late TempRepo temp;
   late LocalBackend backend;
@@ -155,6 +180,116 @@ void main() {
     expect(r.commit, await sha('main'));
     expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
     expect(File('${temp.path}/c.txt').existsSync(), isFalse);
+  });
+
+  test('an untracked file the merge would write over refuses before anything moves or is discarded', () async {
+    await editing(5);
+    await temp.write('c.txt', 'my notes\n');
+    final before = await sha('main');
+    for (final how in [MergeHow.refuse, MergeHow.stash, MergeHow.discard]) {
+      await expectLater(
+        backend.merge('main', 'feature', how: how),
+        throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('untracked'), contains('c.txt')))),
+        reason: '$how',
+      );
+      expect(await sha('main'), before, reason: '$how');
+      expect(read('b.txt'), _b.replaceFirst('b5', 'mine'), reason: '$how');
+      expect(read('c.txt'), 'my notes\n', reason: '$how');
+    }
+    expect((await temp.git(['stash', 'list'])).stdout, isEmpty);
+    expect((await temp.git(['diff', '--cached', '--name-only'])).stdout, isEmpty);
+  });
+
+  test('an edit to a file the merge renames counts as an edit to a merged file', () async {
+    await temp.write('b.txt', _b);
+    await commitAll('five lines');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.git(['mv', 'b.txt', 'renamed.txt']);
+    await commitAll('rename');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('b.txt', _b.replaceFirst('b5', 'mine'));
+    final before = await sha('main');
+    expect((await backend.mergeCheck('main', 'feature')).files, ['b.txt']);
+    await expectLater(backend.merge('main', 'feature'), throwsA(isA<GitException>()));
+    expect(await sha('main'), before);
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+  });
+
+  test('when the folder cannot be brought forward the branch is put back', () async {
+    await editing(null);
+    final before = await sha('main');
+    final lock = File('${temp.path}/.git/index.lock')..writeAsStringSync('');
+    await expectLater(backend.merge('main', 'feature'), throwsA(isA<GitException>()));
+    lock.deleteSync();
+    expect(await sha('main'), before);
+    expect(read('a.txt'), 'my a\n');
+    expect((await temp.git(['diff', '--cached', '--name-only'])).stdout, isEmpty);
+  });
+
+  Future<LocalBackend> failing(File? partly) async {
+    final b = await LocalBackend.open(temp.path, runner: _HalfReadTree(partly));
+    addTearDown(b.close);
+    return b;
+  }
+
+  Future<String> stashList() async => (await temp.git(['stash', 'list'])).stdout.toString().trim();
+
+  test('a stash that cannot come back after a failed merge is named in the error', () async {
+    await editing(5);
+    final b = await failing(File('${temp.path}/b.txt'));
+    await expectLater(
+      b.merge('main', 'feature', how: MergeHow.stash),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('git stash'), contains('ops: merge feature'), contains('may remain')))),
+    );
+    expect(await stashList(), contains('ops: merge feature'));
+  });
+
+  test('discard gives my edits back when the folder cannot follow', () async {
+    await editing(5);
+    final b = await failing(null);
+    final before = await sha('main');
+    await expectLater(b.merge('main', 'feature', how: MergeHow.discard), throwsA(isA<GitException>()));
+    expect(await sha('main'), before);
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+    expect(read('a.txt'), 'my a\n');
+    expect(await stashList(), isEmpty);
+  });
+
+  test('discard keeps nothing in the stash when the merge goes through; a staged deletion too', () async {
+    await editing(null);
+    await temp.git(['rm', '-q', 'b.txt']);
+    await backend.merge('main', 'feature', how: MergeHow.discard);
+    expect(read('b.txt'), _b.replaceFirst('b1', 'feature'));
+    expect(await stashList(), isEmpty);
+  });
+
+  test('an untracked file that differs only in case is in the way, where git ignores case', () async {
+    final ignores = (await temp.git(['config', '--default', 'false', '--get', 'core.ignorecase'])).stdout.toString().trim() == 'true';
+    if (!ignores) return markTestSkipped('a case-sensitive file system');
+    await editing(5);
+    await temp.write('C.txt', 'my notes\n');
+    final before = await sha('main');
+    await expectLater(
+      backend.merge('main', 'feature', how: MergeHow.discard),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('untracked'), contains('C.txt')))),
+    );
+    expect(await sha('main'), before);
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+    expect(read('C.txt'), 'my notes\n');
+  });
+
+  test('a merge with a clean folder does not write over an ignored file', () async {
+    await editing(null);
+    await temp.git(['checkout', '-q', '--', 'a.txt']);
+    File('${temp.path}/.git/info/exclude').writeAsStringSync('c.txt\n');
+    await temp.write('c.txt', 'my secrets\n');
+    final before = await sha('main');
+    await expectLater(
+      backend.merge('main', 'feature'),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('untracked'), contains('c.txt')))),
+    );
+    expect(await sha('main'), before);
+    expect(read('c.txt'), 'my secrets\n');
   });
 
   test('a merge into a base that is not checked out moves only the branch', () async {

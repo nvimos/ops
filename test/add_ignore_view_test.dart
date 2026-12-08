@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/action_queue.dart';
 import 'package:nvimos_poc/state/add_ignore.dart';
+import 'package:nvimos_poc/state/delete_target.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/add_ignore_view.dart';
@@ -44,7 +45,7 @@ class RecordingState extends AddIgnoreState {
   }
 
   @override
-  Future<ActionResult> deleteSelected() async {
+  Future<ActionResult> deleteSelected([DeleteTarget<AddIgnoreRow>? asked]) async {
     calls.add('delete ${actionRows.map((r) => r.path).join(',')}');
     return const ActionResult('delete', null);
   }
@@ -391,5 +392,29 @@ void main() {
     await t.tap(find.text('Move to trash'));
     await t.pumpAndSettle();
     expect(state.calls.length, 2);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Alt+letter is not the list command: Alt+X does not delete', (t) async {
+    await mount(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    for (final (key, ch) in [(LogicalKeyboardKey.keyX, 'x'), (LogicalKeyboardKey.keyT, 't'), (LogicalKeyboardKey.keyU, 'u')]) {
+      await t.sendKeyDownEvent(key, character: ch);
+      await t.sendKeyUpEvent(key);
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await t.pumpAndSettle();
+    expect(state.calls, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('AltGr (Ctrl+Alt) still types the brace commands', (t) async {
+    await mount(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.digit0, character: '}');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.digit0);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(state.cursor, 3);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

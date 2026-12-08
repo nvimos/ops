@@ -2,12 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/git_repo.dart';
+import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/local/repo.dart';
 import 'package:nvimos_poc/local/status.dart';
 import 'package:nvimos_poc/local/system.dart';
 
 import 'support/fake_system.dart';
 import 'support/local_temp_repo.dart';
+import 'support/repo_template.dart';
 
 void main() {
   group('Repo', () {
@@ -45,14 +47,14 @@ void main() {
       expect(await repo.status(), isEmpty);
     });
 
-    test('track stages a file, commit empties the list', () async {
+    test('track stages a file, a commit empties the list', () async {
       final temp = await TempRepo.make();
       await temp.write('a.txt', 'a\n');
       final repo = await Repo.open(temp.path);
       await repo.track(['a.txt']);
       final staged = await repo.status();
       expect(staged.single.section, Section.staged);
-      await repo.commit('add a');
+      await temp.git(['commit', '-qm', 'add a']);
       expect(await repo.status(), isEmpty);
       final log = await temp.git(['log', '--oneline', '-1']);
       expect(log.stdout.toString(), contains('add a'));
@@ -63,31 +65,13 @@ void main() {
       await temp.write('keep.txt', 'k\n');
       final repo = await Repo.open(temp.path);
       await repo.track(['keep.txt']);
-      await repo.commit('add keep');
+      await temp.git(['commit', '-qm', 'add keep']);
       await repo.untrack(['keep.txt']);
       final rows = await repo.status();
       // The deletion is staged, and the file is back to being untracked.
       expect(rows.map((r) => r.section), [Section.staged, Section.untracked]);
-      expect(rows.first.kind, RowKind.deleted);
+      expect(rows.first.code, startsWith('D'));
       expect(await File('${temp.path}/keep.txt').exists(), isTrue);
-    });
-
-    test('checkIgnore names the file, line and pattern', () async {
-      final temp = await TempRepo.make();
-      await temp.write('.gitignore', 'build/\n*.log\n');
-      await temp.write('run.log', 'x\n');
-      final repo = await Repo.open(temp.path);
-      final match = await repo.checkIgnore('run.log');
-      expect(match, isNotNull);
-      expect(match!.pattern, '*.log');
-      expect(match.line, 2);
-      expect(match.source, endsWith('.gitignore'));
-    });
-
-    test('checkIgnore returns null for a tracked path', () async {
-      final temp = await TempRepo.make();
-      final repo = await Repo.open(temp.path);
-      expect(await repo.checkIgnore('.gitignore'), isNull);
     });
 
     test('appendIgnoreLine creates a file with a header and then appends', () async {
@@ -160,10 +144,10 @@ void main() {
     test('commit takes the summary on stdin, so a leading dash is just text', () async {
       final temp = await TempRepo.make();
       await temp.write('a.txt', 'a\n');
-      final repo = await Repo.open(temp.path);
-      await repo.track(['a.txt']);
-      await repo.commit('--amend is not an option here');
-      expect(repo.lastCommand, 'git commit -F -');
+      final backend = await LocalBackend.open(temp.path);
+      addTearDown(backend.close);
+      await backend.stage('a.txt');
+      await backend.commit('--amend is not an option here');
       final log = await temp.git(['log', '--format=%s']);
       expect(log.stdout.toString().split('\n').first, '--amend is not an option here');
       expect(log.stdout.toString().trim().split('\n'), hasLength(2));
@@ -175,15 +159,12 @@ void main() {
       final repo = await Repo.open(temp.path);
       expect((await repo.status()).map((row) => row.path), contains('es/inner/'));
 
-      // git answers this one with an empty pattern; that is not a rule.
-      expect(await repo.checkIgnore('es/inner/'), isNull);
       expect(
         await repo.appendIgnoreLine('${temp.path}/.gitignore', '/es/inner/'),
         IgnoreAppend.added,
       );
 
       expect((await repo.status()).map((row) => row.path), ['.gitignore']);
-      expect(await repo.checkIgnore('es/inner/'), isNotNull);
       expect(await File('${inner.path}/a.txt').exists(), isTrue);
     });
 
@@ -205,10 +186,9 @@ void main() {
       );
       await repo.untrack(['inner']);
 
-      expect(repo.lastCommand, 'git rm --cached -f -- inner');
       final after = await repo.status();
       expect(
-        after.where((row) => row.section == Section.staged && row.kind != RowKind.deleted),
+        after.where((row) => row.section == Section.staged && !row.code.startsWith('D')),
         isEmpty,
       );
       expect(await Directory(inner.path).exists(), isTrue);
@@ -262,11 +242,8 @@ void main() {
       final temp = await TempRepo.make();
       await temp.write('lib/generated/a.g.dart', 'x\n');
       final repo = await Repo.open(temp.path);
-      final targets = await repo.gitignoreFiles();
-      expect(targets, contains('.gitignore'));
       final nested = '${temp.path}/lib/generated/.gitignore';
       await repo.appendIgnoreLine(nested, '/a.g.dart');
-      expect(await repo.checkIgnore('lib/generated/a.g.dart'), isNotNull);
       final rows = await repo.status();
       expect(rows.map((r) => r.path), isNot(contains('lib/generated/a.g.dart')));
     });
@@ -279,9 +256,8 @@ void main() {
       await temp.write('ærø/blåbær.txt', 'b\n');
       final repo = await Repo.open(temp.path);
       await repo.track(['my notes.txt', 'ærø/blåbær.txt']);
-      await repo.commit('add two');
+      await temp.git(['commit', '-qm', 'add two']);
       await repo.untrack(['my notes.txt', 'ærø/blåbær.txt']);
-      expect(repo.lastCommand, startsWith('git rm --cached -- '));
       final rows = await repo.status();
       expect(
         rows.where((r) => r.section == Section.staged).map((r) => r.path),
@@ -307,45 +283,10 @@ void main() {
 
       final repo = await Repo.open(temp.path);
       await repo.untrack(['plain.txt', 'inner']);
-      expect(repo.lastCommand, contains('-f'));
       final index = (await temp.git(['ls-files', '--stage'])).stdout.toString();
       expect(index, isNot(contains('plain.txt')));
       expect(index, isNot(contains('inner')));
       expect(await Directory('${temp.path}/inner/.git').exists(), isTrue);
-    });
-
-    test('checkIgnoreAll answers every path from one process, keyed as asked', () async {
-      final temp = await TempRepo.make();
-      await temp.write('.gitignore', 'build/\n*.log\n');
-      await temp.write('run.log', 'x\n');
-      await temp.write('logs dir/åpen.log', 'x\n');
-      await temp.write('keep.txt', 'x\n');
-      await temp.write('cache/a.bin', 'x\n');
-      await temp.write('build/out.txt', 'x\n');
-      final repo = await Repo.open(temp.path);
-      final found = await repo.checkIgnoreAll(
-        ['run.log', 'logs dir/åpen.log', 'keep.txt', 'cache/', 'build/'],
-      );
-      expect(repo.lastCommand, contains('--stdin'));
-      expect(found.keys, unorderedEquals(['run.log', 'logs dir/åpen.log', 'build/']));
-      expect(found['run.log']!.line, 2);
-      expect(found['logs dir/åpen.log']!.pattern, '*.log');
-      // The trailing slash is stripped before asking, and the answer is keyed
-      // by the path as it was given.
-      expect(found['build/']!.pattern, 'build/');
-    });
-
-    test('checkIgnoreAll reads a source that starts with a drive letter', () async {
-      final temp = await TempRepo.make();
-      final excludes = '${temp.path}/excludes.txt';
-      await temp.write('excludes.txt', '*.tmp\n');
-      await temp.git(['config', 'core.excludesFile', excludes]);
-      await temp.write('scratch.tmp', 'x\n');
-      final repo = await Repo.open(temp.path);
-      final found = await repo.checkIgnoreAll(['scratch.tmp']);
-      expect(found['scratch.tmp']!.source.toLowerCase(), excludes.toLowerCase());
-      expect(found['scratch.tmp']!.line, 1);
-      expect(found['scratch.tmp']!.pattern, '*.tmp');
     });
 
     test('appendIgnoreLines reads and writes once, dropping duplicates, keeping CRLF', () async {
@@ -364,30 +305,6 @@ void main() {
       ]);
       final text = await File('${temp.path}/.gitignore').readAsString();
       expect(text, 'build/\r\n*.log\r\n# Purrage\r\n/a.txt\r\n/b.txt\r\n');
-    });
-  });
-
-  group('IgnoreMatch.parseZ', () {
-    test('reads NUL records, with a C:/ source, and drops the non-matching ones', () {
-      const raw = 'C:/Users/me/.config/git/ignore\u00003\u0000*.log\u0000run.log\u0000'
-          '\u0000\u0000\u0000keep.txt\u0000'
-          '.gitignore\u00001\u0000build/\u0000build\u0000';
-      final found = IgnoreMatch.parseZ(raw);
-      expect(found, hasLength(2));
-      expect(found.first.source, 'C:/Users/me/.config/git/ignore');
-      expect(found.first.line, 3);
-      expect(found.first.pattern, '*.log');
-      expect(found.first.path, 'run.log');
-      expect(found.last.path, 'build');
-    });
-
-    test('an empty pattern is not a rule', () {
-      const raw = '.gitignore\u000012\u0000\u0000es/inner\u0000';
-      expect(IgnoreMatch.parseZ(raw), isEmpty);
-    });
-
-    test('empty output is no match', () {
-      expect(IgnoreMatch.parseZ(''), isEmpty);
     });
   });
 
@@ -419,9 +336,11 @@ Future<Directory> _innerRepo(TempRepo temp, String relative) async {
   final inner = Directory('${temp.dir.path}/$relative');
   await inner.create(recursive: true);
   await _innerGit(inner, ['init', '-q', '-b', 'main']);
-  await _innerGit(inner, ['config', 'user.email', 'testies@example.com']);
-  await _innerGit(inner, ['config', 'user.name', 'Testies Cohones']);
-  await _innerGit(inner, ['config', 'core.fsmonitor', 'false']);
+  writeConfig(inner, {
+    'user.email': 'testies@example.com',
+    'user.name': 'Testies Cohones',
+    'core.fsmonitor': 'false',
+  });
   await _innerCommit(inner, 'one');
   return inner;
 }

@@ -3,5 +3,6 @@
 # Keep equal to test_timeout in the Makefile (make test passes it on the command line).
 timeout: 11s
 
-# The Neovim tests are the slow ones; two files at a time is less flaky than four.
-concurrency: 2
+# No concurrency here: tool/test.ps1 (make test, CI) counts the machine's physical cores. A test over
+# real I/O waits for what it needs (test/support/pump_until.dart, until()), not for a fixed time, so a
+# busier machine does not fail it.

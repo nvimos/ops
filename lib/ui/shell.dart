@@ -26,6 +26,7 @@ import 'page_step.dart';
 import 'help_view.dart';
 import 'debug_bar.dart';
 import 'history_view.dart';
+import 'interactive_probe.dart';
 import 'notice_bar.dart';
 import 'nav_history.dart';
 import 'active_dir_header.dart';
@@ -41,6 +42,7 @@ export 'mode_rail.dart' show Mode;
 part 'shell_modes.dart';
 part 'shell_keys.dart';
 part 'shell_chrome.dart';
+part 'shell_reset.dart';
 
 /// The window: the mode rail, the modes (kept alive), the status bar. Owns the app-wide keys
 /// and which mode has the keyboard.
@@ -105,6 +107,9 @@ abstract class _ShellFields extends State<Shell> {
 
   /// A directory was named on the command line: its opening mode was shown once.
   bool _openedProject = false;
+
+  /// Its opening mode is still being chosen: it would switch modes after a reset.
+  bool _openingProject = false;
   final _tasksKey = GlobalKey<TasksViewState>();
   final _changesKey = GlobalKey<ChangesViewState>();
   final _dirsKey = GlobalKey<DirsViewState>();
@@ -132,10 +137,11 @@ abstract class _ShellFields extends State<Shell> {
   static const _far = 1 << 20;
 }
 
-class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrome {
+class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrome, _ShellReset {
   @override
   void initState() {
     super.initState();
+    InteractiveProbe.resetHandler = _softReset;
     _railKeys = KeySequence({
       'gi': _focusFirstInput,
       '<': () => _setRailExpanded(false), // collapse: icons only
@@ -182,6 +188,7 @@ class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrom
     // Unsubscribe, then dispose. super.dispose() does not unmount the mode views, and they are
     // still listening when this runs, so they drop those listeners first. A mode switch does not
     // come through here: the views stay mounted and stay subscribed until the window closes.
+    if (InteractiveProbe.resetHandler == _softReset) InteractiveProbe.resetHandler = null;
     _tasksKey.currentState?.detach();
     _rail?.removeListener(_onRailChanged);
     _prKeys.dispose();
@@ -222,9 +229,10 @@ class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrom
       );
       _dirs!.onScan = _log!.addScan;
       if (s.openProjectOnConnect && !_openedProject) {
-        _openedProject = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && SessionScope.read(context).conn == Conn.connected) _openProject();
+        _openedProject = _openingProject = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          if (mounted && SessionScope.read(context).conn == Conn.connected) await _openProject();
+          _openingProject = false;
         });
       }
     } else {

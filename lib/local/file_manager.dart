@@ -6,7 +6,6 @@ import 'dart:io';
 
 import '../state/preview_links.dart';
 import 'shell_launcher.dart';
-import 'system.dart';
 
 /// A folder, file or link that could not be shown, in one line.
 class FileManagerException implements Exception {
@@ -19,8 +18,7 @@ class FileManagerException implements Exception {
 }
 
 class FileManager {
-  FileManager({ProcessRunner runner = const SystemProcessRunner(), Env? env, ShellLauncher? shell})
-    : _shell = shell ?? ShellLauncher.system(env: env, runner: runner);
+  FileManager({ShellLauncher? shell}) : _shell = shell ?? ShellLauncher.system();
 
   final ShellLauncher _shell;
 

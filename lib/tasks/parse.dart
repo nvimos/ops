@@ -20,10 +20,7 @@ List<(Requirement, List<String>)> parseRequirements(List<String> lines, int from
   for (var i = from; i < to; i++) {
     final m = RegExp(r'^###\s+Requirement:\s*(.*)$').firstMatch(lines[i]);
     if (m == null) continue;
-    var end = i + 1;
-    while (end < to && !RegExp(r'^#{1,3}\s').hasMatch(lines[end])) {
-      end++;
-    }
+    final end = _blockEnd(lines, i + 1, to);
     final text = <String>[];
     final scenarios = <Scenario>[];
     Scenario? cur;
@@ -42,6 +39,19 @@ List<(Requirement, List<String>)> parseRequirements(List<String> lines, int from
     out.add((Requirement(m.group(1)!.trim(), text.join(' '), scenarios, i, end), lines.sublist(i, end)));
   }
   return out;
+}
+
+/// The next `#`, `##` or `###` heading from [from], or [to]. A `#` line inside fenced code is code.
+int _blockEnd(List<String> lines, int from, int to) {
+  var fence = false;
+  for (var i = from; i < to; i++) {
+    if (lines[i].trimLeft().startsWith('```')) {
+      fence = !fence;
+    } else if (!fence && RegExp(r'^#{1,3}\s').hasMatch(lines[i])) {
+      return i;
+    }
+  }
+  return to;
 }
 
 /// Deltas of `specs/<capability>/spec.md` inside a change: `## ADDED|MODIFIED|REMOVED|RENAMED
@@ -216,9 +226,8 @@ String nextMilestoneId(Iterable<Milestone> files) {
 }
 
 /// A new milestone file as Backlog.md writes it: its path and lines.
-(String, List<String>) newMilestoneFile(String id, String title, {DateTime? due, String description = ''}) {
+(String, List<String>) newMilestoneFile(String id, String title, {DateTime? due}) {
   final escaped = title.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
-  final text = description.trim().isEmpty ? 'Milestone: $title' : description.trim();
   return (
     'backlog/milestones/${milestoneFilename(id, title)}',
     [
@@ -230,7 +239,7 @@ String nextMilestoneId(Iterable<Milestone> files) {
       '',
       '## Description',
       '',
-      ...text.split('\n'),
+      ...'Milestone: $title'.split('\n'),
     ],
   );
 }

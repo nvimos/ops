@@ -81,7 +81,7 @@ class _IgnoreDialogState extends State<IgnoreDialog> {
       _write();
       return KeyEventResult.handled;
     }
-    final scope = _scopeKeys[e.character?.toLowerCase()];
+    final scope = _scopeKeys[commandChar(e)?.toLowerCase()];
     if (scope != null) {
       choice.setScope(IgnoreScope.values[scope]);
       return KeyEventResult.handled;

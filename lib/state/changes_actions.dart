@@ -112,8 +112,22 @@ mixin _ChangesActions on _ChangesPanes {
     _handOverRoom();
   }
 
+  /// What a discard of [hunk] or the whole of [path] (the selected file) is about; take it before
+  /// asking. Null: nothing to discard there.
+  DiscardTarget? discardTarget({String? path, Hunk? hunk}) {
+    final of = path ?? selected, backend = session.backend;
+    if (of == null || backend == null || isConflicted(of)) return null;
+    final root = backend is LocalBackend ? backend.root : session.repo?.root;
+    final untracked = unstaged.any((f) => f.path == of && f.untracked);
+    return DiscardTarget(backend, of, untracked: untracked, hunk: hunk, root: root);
+  }
 
-  Future<String?> discardFile(String path) async => isConflicted(path) ? null : act('discard', (b) => b.discard(path));
+  Future<String?> discard(DiscardTarget t) => act(t.hunk == null ? 'discard' : 'discardHunk', t.discard);
+
+  Future<String?> discardFile(String path) async {
+    final target = discardTarget(path: path);
+    return target == null ? null : discard(target);
+  }
 
   /// Stage a hunk of the selected unstaged file, or unstage one of the selected staged file. Not
   /// optimistic: the other hunks' line numbers shift, only git knows them.
@@ -124,12 +138,6 @@ mixin _ChangesActions on _ChangesPanes {
       selectedStaged ? 'unstageHunk' : 'stageHunk',
       (b) => selectedStaged ? b.unstageHunk(path, h) : b.stageHunk(path, h),
     );
-  }
-
-  Future<String?> discardHunk(Hunk h) async {
-    final path = selected!;
-    if (isConflicted(path)) return null;
-    return act('discardHunk', (b) => b.discardHunk(path, h));
   }
 
   /// Open the selected file in Neovim at [line] (new side only; deletions have no line there).

@@ -127,6 +127,20 @@ void main() {
     }
     expect(file.existsSync(), isFalse);
   });
+
+  test('a second instance saving does not undo what the first one saved', () {
+    final app = Prefs.load();
+    final tasks = Prefs.load();
+
+    app.setText(Settings.editorKey, 'vim {file}');
+    tasks.setLastSeen('webshop', DateTime.fromMillisecondsSinceEpoch(5));
+    app.setFlag('wrap', true);
+
+    final now = Prefs.load();
+    expect(now.text(Settings.editorKey), 'vim {file}');
+    expect(now.lastSeen('webshop'), DateTime.fromMillisecondsSinceEpoch(5));
+    expect(now.flag('wrap', fallback: false), isTrue);
+  });
 }
 
 File _stateFile(Directory base) => File('${base.path}/nvimos/state.json');

@@ -414,12 +414,17 @@ class IgnorePaneState extends ChangeNotifier {
   }
 
   /// Dirname: take the rule one folder up; when the parent rule is already there, remove the line.
-  Future<IgnoreEdit> dirnameLine(int number) {
+  Future<IgnoreEdit> dirnameLine(int number) async {
     final line = _lineAt(number);
-    if (line == null) return Future.value(IgnoreEdit.refused(_notThere(number)));
+    if (line == null) return IgnoreEdit.refused(_notThere(number));
     final up = IgnoreEdits.dirname(line);
-    if (!up.ok) return Future.value(IgnoreEdit.refused(up.refusal!));
-    final replacement = _lines.contains(up.text) ? null : up.text;
+    if (!up.ok) return IgnoreEdit.refused(up.refusal!);
+    // the file, not the pane: the parent rule may have gone since the pane read it
+    final file = _selected;
+    final b = _add.session.backend;
+    final now = file == null || b == null ? _lines : _splitLines(await b.readIgnoreFile(file));
+    if (!_same(_selected, file)) return IgnoreEdit.refused(_notThere(number));
+    final replacement = now.contains(up.text) ? null : up.text;
     final summary = replacement == null
         ? 'removed line $number (the parent rule is already there)'
         : 'moved line $number to ${up.text}';
@@ -434,12 +439,6 @@ class IgnorePaneState extends ChangeNotifier {
     if (!flip.ok) return Future.value(IgnoreEdit.refused(flip.refusal!));
     return _replace(number, line, flip.text, 'flipped line $number to ${flip.text}');
   }
-
-  /// The line's refusal for a disabled Dirname item, or null when it can run.
-  static String? dirnameRefusal(String line) => IgnoreEdits.dirname(line).refusal;
-
-  /// The line's refusal for a disabled Flip item, or null when it can run.
-  static String? flipRefusal(String line) => IgnoreEdits.flip(line).refusal;
 
   Future<IgnoreEdit> _replace(int number, String expected, String? replacement, String summary) async {
     final file = _selected;

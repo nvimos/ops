@@ -56,3 +56,12 @@ NavKey? navKey(KeyEvent e) {
     _ => null,
   };
 }
+
+/// The character a plain-letter command may act on: null while Alt or Meta is held, so Alt+X is not
+/// `x` (Windows still reports the letter) and the key goes on to the shell. Alt with Control is
+/// AltGr, which types `[ ] { }` on many layouts, so it counts as typing.
+String? commandChar(KeyEvent e) {
+  final hw = HardwareKeyboard.instance;
+  if ((hw.isAltPressed || hw.isMetaPressed) && !hw.isControlPressed) return null;
+  return e.character;
+}

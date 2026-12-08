@@ -478,7 +478,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
 
   /// Delete (the key or the menu): to the trash or for good, after asking only when Settings says so.
   Future<void> _delete() async {
-    final rows = st.actionRows;
+    final target = st.deleteTarget(), rows = target.rows;
     if (rows.isEmpty) return;
     final permanent = !st.session.deleteToTrash;
     if (st.session.confirmDelete) {
@@ -495,7 +495,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       );
       if (!ok || !mounted) return;
     }
-    _report(await st.deleteSelected());
+    _report(await st.deleteSelected(target));
   }
 
   void _tap(int index) {
@@ -554,7 +554,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       _navigate(e, nav, hw.isShiftPressed);
       return KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// The keys of the side pane's switch buttons: Tab walks on, Enter and Space press the button
@@ -570,7 +570,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;
@@ -591,7 +591,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;
@@ -639,7 +639,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       if (pane != null && pane.lineCursor > 0) _runPaneEdit(pane.deleteLine(pane.lineCursor));
       return KeyEventResult.handled;
     }
-    final ch = e.character?.toLowerCase();
+    final ch = commandChar(e)?.toLowerCase();
     if (ch == 'p' || ch == 'v') {
       _toggleSide(ch == 'p' ? SideView.ignore : SideView.preview);
       return KeyEventResult.handled;

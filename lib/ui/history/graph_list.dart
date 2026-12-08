@@ -7,7 +7,6 @@ import '../../state/history.dart';
 import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// The colours of the lines of work: the default branch takes the accent, the others a colour from
 /// their name, so a branch keeps its colour between loads.
@@ -29,6 +28,16 @@ Color segmentColor(HistoryGraph g, int segment) {
   if (!s.live && !s.remote && s.name == 'unnamed') return C.faint;
   var h = 0;
   for (final u in s.name.codeUnits) {
+    h = (h * 31 + u) & 0x7fffffff;
+  }
+  return _palette[h % _palette.length];
+}
+
+/// The colour of a branch named [name], from the same palette and in the same way as
+/// [segmentColor]; the root of the unmerged map takes the accent instead.
+Color branchColor(String name) {
+  var h = 0;
+  for (final u in name.codeUnits) {
     h = (h * 31 + u) & 0x7fffffff;
   }
   return _palette[h % _palette.length];
@@ -67,6 +76,7 @@ class GraphList extends StatelessWidget {
     required this.onTap,
     required this.scroll,
     required this.onEnd,
+    this.onContextMenu,
   });
 
   final HistoryGraph graph;
@@ -76,6 +86,9 @@ class GraphList extends StatelessWidget {
   final ValueListenable<Set<HistoryColumn>> columns;
   final ValueChanged<int> onTap;
   final ScrollController scroll;
+
+  /// A right click on a commit's row, with the row and where it happened.
+  final void Function(int row, Offset at)? onContextMenu;
 
   /// The list is scrolled to (near) its end: the next page.
   final VoidCallback onEnd;
@@ -112,6 +125,7 @@ class GraphList extends StatelessWidget {
         bar: band,
         padding: graphRowPadding,
         onTap: () => onTap(i),
+        onContextMenu: onContextMenu == null ? null : (at) => onContextMenu!(i, at),
         child: child!,
       ),
     );
@@ -171,10 +185,7 @@ class GraphRowContent extends StatelessWidget {
   Widget _date(DateTime date) => LayoutBuilder(
     builder: (context, box) => box.maxWidth == 0
         ? const SizedBox.shrink()
-        : Semantics(
-            container: true,
-            child: Tooltip(positionDelegate: pointerTooltipPosition, message: dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
-          ),
+        : Tip(dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
   );
 
   Widget _lanes() => SizedBox(
@@ -255,12 +266,9 @@ class LabelPill extends StatelessWidget {
   final String? note;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: [text, ?note].join('\n'),
-      child: Pill(text, color: color, maxLines: 1),
-    ),
+  Widget build(BuildContext context) => Tip(
+    [text, ?note].join('\n'),
+    child: Pill(text, color: color, maxLines: 1),
   );
 }
 
@@ -357,6 +365,7 @@ class GroupedList extends StatelessWidget {
     required this.onTap,
     required this.onFold,
     required this.scroll,
+    this.onContextMenu,
   });
 
   final HistoryGraph graph;
@@ -366,6 +375,9 @@ class GroupedList extends StatelessWidget {
   final ValueChanged<int> onTap;
   final ValueChanged<String> onFold;
   final ScrollController scroll;
+
+  /// A right click on a commit's row, with the row and where it happened.
+  final void Function(int row, Offset at)? onContextMenu;
 
   @override
   Widget build(BuildContext context) => ListView.builder(
@@ -389,6 +401,7 @@ class GroupedList extends StatelessWidget {
         resting: _restingOf(graph.rows[c.row]),
         padding: graphRowPadding,
         onTap: () => onTap(c.row),
+        onContextMenu: onContextMenu == null ? null : (at) => onContextMenu!(c.row, at),
         child: child!,
       ),
     ),
@@ -403,20 +416,17 @@ class StackHeadingRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: heading.folded ? 'Show its commits' : 'Hide its commits',
-      child: HoverRow(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        onTap: onTap,
-        child: Row(
-          children: [
-            Icon(heading.folded ? Icons.chevron_right : Icons.expand_more, size: 16, color: C.muted),
-            const SizedBox(width: 4),
-            Expanded(child: Text(heading.title, style: T.section.copyWith(color: C.text), overflow: TextOverflow.ellipsis)),
-          ],
-        ),
+  Widget build(BuildContext context) => Tip(
+    heading.folded ? 'Show its commits' : 'Hide its commits',
+    child: HoverRow(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(heading.folded ? Icons.chevron_right : Icons.expand_more, size: 16, color: C.muted),
+          const SizedBox(width: 4),
+          Expanded(child: Text(heading.title, style: T.section.copyWith(color: C.text), overflow: TextOverflow.ellipsis)),
+        ],
       ),
     ),
   );

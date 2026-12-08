@@ -5,8 +5,8 @@ import '../../state/history.dart';
 import '../../state/picker_focus.dart';
 import '../branch_picker.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'history_header.dart';
-import '../pointer_tooltip.dart';
 
 /// The header's ref filter: the button that opens the picker, and while refs are ticked a chip
 /// ("2 refs") that clears them.
@@ -45,26 +45,25 @@ class _RefsChip extends StatelessWidget {
   final VoidCallback onClear;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: applied ? 'Drawing the ticked refs only. Click to draw the default branches again' : 'None of the ticked refs exist now, so the default branches show. Click to clear',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onClear,
-          child: SelectionContainer.disabled(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('$count ref${count == 1 ? '' : 's'}', style: T.small.copyWith(color: C.accent)),
-                  const SizedBox(width: 2),
-                  const Icon(Icons.close, size: 12, color: C.muted),
-                ],
-              ),
+  Widget build(BuildContext context) => Tip(
+    applied
+        ? 'Drawing the ticked refs only. Click to draw the default branches again'
+        : 'None of the ticked refs exist now, so the default branches show. Click to clear',
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onClear,
+        child: SelectionContainer.disabled(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('$count ref${count == 1 ? '' : 's'}', style: T.small.copyWith(color: C.accent)),
+                const SizedBox(width: 2),
+                const Icon(Icons.close, size: 12, color: C.muted),
+              ],
             ),
           ),
         ),
@@ -90,6 +89,8 @@ class RefFilterDialog extends StatefulWidget {
 class _RefFilterDialogState extends State<RefFilterDialog> {
   final _focus = PickerFocusNode(debugLabel: 'history refs');
   final _open = ValueNotifier(0);
+  /// Where Escape leaves the field for; the next Escape from here closes the dialog.
+  final _dialog = FocusNode(debugLabel: 'history refs dialog');
 
   @override
   void initState() {
@@ -103,42 +104,47 @@ class _RefFilterDialogState extends State<RefFilterDialog> {
   void dispose() {
     _focus.dispose();
     _open.dispose();
+    _dialog.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final st = widget.state;
     return Dialog(
       backgroundColor: C.surface2,
       child: SizedBox(
         width: 440,
         height: 420,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Branches to draw', style: T.body),
-              const SizedBox(height: 4),
-              Text('Tick refs, local or remote. None ticked draws the default branches.', style: T.tiny),
-              const SizedBox(height: 10),
-              BranchPicker(
-                value: '',
-                names: st.branchNames,
-                focus: _focus,
-                onPick: (_) {},
-                mode: PickMode.tick,
-                ticks: {...st.ticks},
-                openList: _open,
-                loadRemotes: remoteLoaderOf(st.session),
-                fetchRemotes: remoteFetcherOf(st.session),
-                onTicked: st.setTicks,
-              ),
-            ],
-          ),
+        child: Focus(
+          focusNode: _dialog,
+          child: Padding(padding: const EdgeInsets.all(14), child: _content()),
         ),
       ),
     );
   }
+
+  Widget _content() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Branches to draw', style: T.body),
+      const SizedBox(height: 4),
+      Text('Tick refs, local or remote. None ticked draws the default branches.', style: T.tiny),
+      const SizedBox(height: 10),
+      _picker(widget.state),
+    ],
+  );
+
+  Widget _picker(HistoryState st) => BranchPicker(
+    value: '',
+    names: st.branchNames,
+    focus: _focus,
+    leave: _dialog,
+    onPick: (_) {},
+    mode: PickMode.tick,
+    ticks: {...st.ticks},
+    openList: _open,
+    loadRemotes: remoteLoaderOf(st.session),
+    fetchRemotes: remoteFetcherOf(st.session),
+    onTicked: st.setTicks,
+  );
 }

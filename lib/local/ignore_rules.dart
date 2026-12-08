@@ -169,57 +169,6 @@ class IgnoreRules {
     }
   }
 
-  /// The targets to offer for [path], narrowest first.
-  static List<IgnoreTarget> targets({
-    required String repoPath,
-    required List<String> gitignoreFiles,
-    required String localExclude,
-    required String path,
-  }) {
-    final repo = _noTrailingSlash(repoPath.replaceAll(r'\', '/'));
-    final folder = _folderOf(path);
-    final existing = gitignoreFiles.map(_noTrailingSlash).toSet();
-    final targets = <IgnoreTarget>[];
-
-    // A folder row can take a `.gitignore` inside itself, which governs what is below it (its contents
-    // are ignored with `*`, so the folder keeps its own rules).
-    final own = path.endsWith('/') ? _noTrailingSlash(path) : null;
-    if (own != null && own.isNotEmpty) {
-      targets.add(IgnoreTarget(
-        kind: IgnoreTargetKind.folderGitignore,
-        label: own,
-        path: '$repo/$own/.gitignore',
-        dir: own,
-        exists: existing.contains('$own/.gitignore'),
-      ));
-    }
-    if (folder.isNotEmpty) {
-      final nested = '$repo/$folder/.gitignore';
-      targets.add(IgnoreTarget(
-        kind: IgnoreTargetKind.folderGitignore,
-        label: folder,
-        path: nested,
-        dir: folder,
-        exists: existing.contains('$folder/.gitignore'),
-      ));
-    }
-    targets.add(IgnoreTarget(
-      kind: IgnoreTargetKind.projectGitignore,
-      label: 'project',
-      path: '$repo/.gitignore',
-      dir: '',
-      exists: existing.contains('.gitignore'),
-    ));
-    targets.add(IgnoreTarget(
-      kind: IgnoreTargetKind.localExclude,
-      label: '.git/info/exclude (not committed)',
-      path: localExclude,
-      dir: '',
-      exists: true,
-    ));
-    return targets;
-  }
-
   /// The folder a *folder* scope should ignore: a folder row is itself, a file
   /// row is its parent. A top-level file has no folder to name.
   static String? _folderFor(String relative, {required bool isFolderRow}) {
@@ -227,12 +176,6 @@ class IgnoreRules {
     if (!relative.contains('/')) return null;
     final folder = relative.substring(0, relative.lastIndexOf('/'));
     return folder.isEmpty ? null : folder;
-  }
-
-  static String _folderOf(String path) {
-    final clean = _noTrailingSlash(path);
-    final slash = clean.lastIndexOf('/');
-    return slash < 0 ? '' : clean.substring(0, slash);
   }
 
   static String _withoutPrefix(String path, String dir) {

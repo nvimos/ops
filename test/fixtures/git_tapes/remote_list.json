@@ -1,0 +1,42 @@
+{
+ "facts": {
+  "head": "d980557c0124e7c72c69adba39a775f213063ed3"
+ },
+ "calls": {
+  "config -z --get-regexp ^remote\\..+\\.url$": [
+   {
+    "exit": 0,
+    "out": "remote.origin.url\n{origin}\u0000remote.m1.url\n{m1}\u0000",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(subject)%1e refs/remotes": [
+   {
+    "exit": 0,
+    "out": "refs/remotes/m1/HEAD\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/m1/mac-run/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/m1/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/HEAD\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\nrefs/remotes/origin/main\u001fd980557c0124e7c72c69adba39a775f213063ed3\u001f1796733245\u001ffirst\u001e\n",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track)%1e refs/heads": [
+   {
+    "exit": 0,
+    "out": "main\u001forigin/main\u001f\u001e\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --git-common-dir": [
+   {
+    "exit": 0,
+    "out": ".git\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --show-toplevel": [
+   {
+    "exit": 0,
+    "out": "{work/}\n",
+    "err": ""
+   }
+  ]
+ }
+}

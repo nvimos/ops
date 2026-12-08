@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/files.dart';
 import 'package:nvimos_poc/local/paths.dart';
+import 'package:nvimos_poc/local/safe_write.dart';
 
 import 'support/temp_dirs.dart';
+import 'package:nvimos_poc/backend/models.dart';
 
 Future<Directory> makeTemp() async => keepForCleanup(await Directory.systemTemp.createTemp('nvimos_files_'));
 
@@ -114,5 +116,30 @@ void main() {
     expect(read[1].lines, ['a', 'b']);
     expect(read[2].lines, isEmpty);
     expect(read[3].lines, isEmpty);
+  });
+
+  test('an edit keeps CRLF line endings and the byte order mark', () async {
+    final repo = await makeTemp();
+    final file = File(at(repo, 'tasks.md'));
+    await file.writeAsString('\uFEFF- [ ] one\r\n- [ ] two\r\n');
+
+    await LocalFiles(repo.path).setLines('tasks.md', [LineEdit(0, 1, ['- [x] one'], expect: ['- [ ] one'])]);
+
+    expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'- [x] one\r\n- [ ] two\r\n'.codeUnits]);
+  });
+
+  test('two edits of one file at the same time both stay', () async {
+    final repo = await makeTemp();
+    await write(at(repo, 'tasks.md'), '- [ ] one\n- [ ] two\n');
+    final files = LocalFiles(repo.path);
+    await files.tracking();
+
+    await Future.wait([
+      files.setLines('tasks.md', [LineEdit(0, 1, ['- [x] one'], expect: ['- [ ] one'])]),
+      files.setLines('tasks.md', [LineEdit(1, 2, ['- [x] two'], expect: ['- [ ] two'])]),
+    ]);
+
+    expect(await File(at(repo, 'tasks.md')).readAsString(), '- [x] one\n- [x] two\n');
+    expect(repo.listSync().map((e) => e.path).where((p) => p.endsWith(tempFileSuffix)), isEmpty);
   });
 }

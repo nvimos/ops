@@ -16,12 +16,14 @@ flutter := $(flutter_root)/bin/flutter.bat
 port    ?= 6666
 # Per-test timeout of make test; dart_test.yaml (plain flutter test) repeats it, keep the two equal.
 test_timeout ?= 55s
-test_concurrency ?= 2
+# Test files at a time; empty: one per physical core, counted by the machine that runs them.
+test_concurrency ?=
+concurrency_flag = $(if $(test_concurrency),--concurrency=$(test_concurrency))
 # Parallel jobs of the native build (CMake / MSBuild); `cmake --build` reads CMAKE_BUILD_PARALLEL_LEVEL.
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
 
-.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
+.PHONY: help run live build dev single release promote test test-fast analyze key-drift test-parity test-focus test-maintain verify-maintain test-interactive test-widgets shots-live pdf-check icon nvim timings test-times measure configure snappy snappy-app snappy-baseline snapshot snapshot-files planning-churn show-files mac-bootstrap mac-ollama mac-ngrok mac-ngrok-url mac-snappy mac-test mac-prune
 
 # `make help` prints the `##@` lines as section headers and `target: ## text` as entries: one short
 # line each. Paths, options and why go in plain comments above the target.
@@ -91,21 +93,21 @@ build:
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
 test: ## all tests (headless Neovim)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag)
 
 test-fast: ## all tests, stop at the first failure
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency) --fail-fast
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --fail-fast
 
 analyze: ## static analysis
-	$(flutter) analyze
+	$(flutter) analyze $(analyze_flags)
 
 # --- ops-maintainability / CLAUDE27.md ------------------------------------------
 # Proof is these targets, not computer-use or a one-off live click. "Done" for the
 # maintain splits means `make verify-maintain` green; "used like a user" means
 # `make test-widgets` (keys/clicks + PNGs). Every flake we hit becomes a wait or a test.
 
-# Help keyTable vs PLAN.md ### Keys (aliases in test/support/key_drift.dart).
-key-drift: ## Help keyTable vs PLAN Keys
+# Help's key catalog (lib/ui/key_catalog.dart) vs PLAN.md ### Keys, table by table.
+key-drift: ## Help keys vs PLAN Keys
 	$(flutter) test test/key_drift_test.dart
 
 # LocalBackend vs NvimBackend on high-traffic ops (status, ignore, stage/unstage, planning, staged
@@ -151,6 +153,8 @@ test-maintain: ## maintainability pack (focus, UI extracts, backends; remove aft
 
 # Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
 # test-maintain. For the user-like walk with evidence, run `make test-widgets` after this (or alone).
+# The accepted infos must not stop it before the tests; warnings and errors still do.
+verify-maintain: analyze_flags := --no-fatal-infos
 verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove after release26)
 
 # Real ops.exe + Win32 focus/keys (tool/interactive/). Not in make test / CI. Needs make dev
@@ -187,6 +191,15 @@ filter ?=
 # Milliseconds per action the app recorded; which=last|totals|<n sessions back>, filter=tasks.
 timings: ## UI timings the app recorded
 	@pwsh -NoProfile -File tool/timings.ps1 -Which '$(which)' -Filter '$(filter)'
+
+show    ?=
+history ?=
+n       ?=
+
+# What tool/test.ps1 recorded of the test runs (%APPDATA%/nvimos/test-times), read only: no test
+# runs. show=files (default)|cases|failed, history=<test file>, filter=<text>, n=<rows> (10; 0 all).
+test-times: ## recorded test times (show=cases|failed, history=, filter=)
+	@$(flutter_root)/bin/dart.bat tool/test_times.dart 'show=$(show)' 'history=$(history)' 'filter=$(filter)' 'n=$(n)'
 
 # Tasks checkbox clicks in a 300-task repo with a headless Neovim.
 measure: ## time Tasks checkbox clicks
@@ -267,7 +280,7 @@ mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
 files ?=
 # relay=<path>: a relay checkout other than ../nvimos-relay (a relay worktree of the same work).
 relay ?=
-mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' -Concurrency $(test_concurrency) $(if $(relay),-Relay '$(relay)',)
+mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' $(if $(test_concurrency),-Concurrency $(test_concurrency))$(if $(relay),-Relay '$(relay)',)
 
 mac-test: ## tests on the Mac, the whole suite or files="test/a_test.dart ..." (dirty=1: uncommitted too)
 	pwsh -NoProfile -File tool/mac.ps1 -What test $(mac_run) -Files '$(files)'

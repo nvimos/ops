@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart' show addTearDown, fail;
 import 'package:nvimos_poc/rpc/client.dart';
 import 'package:nvimos_poc/state/nvim_launcher.dart';
 
+import 'repo_template.dart';
 import 'temp_dirs.dart';
 
 /// Check that the backend plugin is available and fail the test if not.
@@ -161,16 +162,16 @@ Future<String> git(Directory dir, List<String> args) async {
   return '${r.stdout}';
 }
 
-/// A temp repo on main with a.txt (5 lines) and b.txt, one commit.
-Future<Directory> makeRepo() async {
-  final d = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_repo_'));
+/// A temp repo on main with a.txt (5 lines) and b.txt, one commit. A copy of one built per test
+/// file ([copiesOf]).
+Future<Directory> makeRepo() async => (await copiesOf('repo', ['nvimos_repo_'], (d) => fillRepo(d.single))).single;
+
+/// Build [makeRepo]'s repository in the empty folder [d], for a template that adds to it.
+Future<void> fillRepo(Directory d) async {
   await git(d, ['init', '-q', '-b', 'main']);
-  for (final kv in {'user.name': 'Testies Cohones', 'user.email': 'testies@example.com', 'core.autocrlf': 'false', 'core.fsmonitor': 'false'}.entries) {
-    await git(d, ['config', kv.key, kv.value]);
-  }
+  writeConfig(d, testRepoConfig);
   await File('${d.path}/a.txt').writeAsString('one\ntwo\nthree\nfour\nfive\n');
   await File('${d.path}/b.txt').writeAsString('bee\n');
   await git(d, ['add', '.']);
   await git(d, ['commit', '-q', '-m', 'first']);
-  return d;
 }

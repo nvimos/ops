@@ -7,7 +7,6 @@ import '../resize_badge.dart';
 import '../side_pane.dart' show PaneLeftEdge;
 import '../theme.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// The graph and the commit detail side by side with a draggable divider, or one of them when there
 /// is no room for both ([HistoryFit]) or the detail is hidden.
@@ -169,12 +168,9 @@ class BackToGraphBar extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 12),
     alignment: Alignment.centerLeft,
     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: C.border))),
-    child: Semantics(
-      container: true,
-      child: Tooltip(positionDelegate: pointerTooltipPosition, 
-        message: 'Show the graph instead of the commit detail (Left)',
-        child: SmallButton('Graph', icon: Icons.arrow_back, onPressed: onPressed),
-      ),
+    child: Tip(
+      'Show the graph instead of the commit detail (Left)',
+      child: SmallButton('Graph', icon: Icons.arrow_back, onPressed: onPressed),
     ),
   );
 }

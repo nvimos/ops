@@ -106,8 +106,25 @@ class GitCommand {
 
   static final _indexLocked = RegExp(r"Unable to create '[^\n]*index\.lock': File exists");
 
-  Future<ProcessOutput> _start(List<String> args, {String? cwd, String? stdin}) =>
-      runner.run('git', build(args), cwd: cwd, stdin: stdin, encoding: utf8, environment: environment);
+  Future<ProcessOutput> _start(List<String> args, {String? cwd, String? stdin}) => runner.run(
+    'git',
+    build(args),
+    cwd: cwd,
+    stdin: stdin,
+    encoding: utf8,
+    environment: {...environment, if (takesFileNames(args)) 'GIT_LITERAL_PATHSPECS': '1'},
+  );
+
+  /// The subcommands whose paths after `--` are the names of files. Git reads them as patterns:
+  /// `report[1].txt` also means `report1.txt`, and a restore of the one took the other along.
+  /// `log` (History's path field) and `ls-files` (`:(glob)`) are left with their patterns;
+  /// `check-ignore` refuses the setting.
+  static const _fileNameCommands = {'add', 'rm', 'restore', 'reset', 'checkout', 'stash', 'diff', 'status'};
+
+  static bool takesFileNames(List<String> args) {
+    final at = subcommandIndex(args);
+    return at >= 0 && _fileNameCommands.contains(args[at]) && args.skip(at).contains('--');
+  }
 
   // Every scope with its file, included files too; `--local` alone would not follow an include.
   static const _list = ['config', '--list', '--show-scope', '--show-origin', '--includes', '-z'];

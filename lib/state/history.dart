@@ -7,12 +7,14 @@ import 'history_autofetch.dart';
 import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
+import 'history_unmerged.dart';
 import 'session.dart';
 import 'shown_gate.dart';
 
 export 'history_columns.dart';
 export 'history_graph.dart';
 export 'history_panes.dart';
+export 'history_unmerged.dart';
 
 /// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
 /// the full history back to the first.
@@ -85,6 +87,22 @@ class HistoryState extends ChangeNotifier {
   String? error;
 
   HistoryRange range = HistoryRange.initial;
+
+  // The unmerged map ------------------------------------------------------------------------------
+
+  /// The full-pane map of the checked-out branch and the branches not merged into it.
+  bool overview = false;
+
+  /// Its data, and what it is doing while it loads; null with no error before the first load.
+  UnmergedMap? unmerged;
+  bool unmergedLoading = false;
+  String? unmergedError;
+
+  /// Told when [overview] flips, so the shell swaps the split and the map without rebuilding both
+  /// on every other notification.
+  final overviewChanged = ValueNotifier<bool>(false);
+
+  int _unmergedGen = 0;
 
   /// More of the range is left to load, and a page is on its way.
   bool more = false;
@@ -237,6 +255,7 @@ class HistoryState extends ChangeNotifier {
     }
     final saved = session.prefs.text(_rangeKey) != null;
     loading = true;
+    if (overview) unmerged = null; // reloaded after this history load, below
     notifyListeners();
     try {
       final remotesRead = _remoteBranches(b); // beside the branches: one round trip less on the relay
@@ -275,6 +294,8 @@ class HistoryState extends ChangeNotifier {
         notifyListeners();
       }
     }
+    // History changed under the map: load it again while it is the pane on screen.
+    if (gen == _gen && !_disposed && overview) loadUnmerged();
   }
 
   /// The remotes and their branches, for the graph's labels and the ref filter; none when the
@@ -346,6 +367,42 @@ class HistoryState extends ChangeNotifier {
   }
 
   void stepRange() => setRange(range.next);
+
+  /// Open or close the unmerged map; opening loads it afresh.
+  void toggleOverview() {
+    overview = !overview;
+    unmergedError = null;
+    overviewChanged.value = overview;
+    if (overview) loadUnmerged();
+    notifyListeners();
+  }
+
+  /// Load the branches and a graph of all local branches (no revs: the backend's default recipe)
+  /// and build the map from it.
+  Future<void> loadUnmerged({bool force = false}) async {
+    final b = session.backend;
+    if (b == null || (unmergedLoading && !force)) return;
+    final gen = ++_unmergedGen;
+    unmergedLoading = true;
+    unmergedError = null;
+    notifyListeners();
+    try {
+      final br = await b.branches();
+      final commits = await b.graph(limit: 4000, since: '');
+      if (gen != _unmergedGen || _disposed) return;
+      final graph = HistoryGraph.build(commits, br.list, current: br.current, complete: false);
+      unmerged = buildUnmergedMap(br, graph);
+    } catch (e) {
+      if (gen != _unmergedGen || _disposed) return;
+      unmerged = null;
+      unmergedError = '$e';
+    } finally {
+      if (gen == _unmergedGen && !_disposed) {
+        unmergedLoading = false;
+        notifyListeners();
+      }
+    }
+  }
 
   void _rebuild(String? keep) {
     final br = _branches;
@@ -587,6 +644,7 @@ class HistoryState extends ChangeNotifier {
     session.historyChanged.removeListener(_onHistory);
     _gate.dispose();
     autoFetch.dispose();
+    overviewChanged.dispose();
     selection.dispose();
     detail.dispose();
     detailError.dispose();

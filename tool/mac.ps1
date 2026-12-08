@@ -13,7 +13,7 @@ param(
   [switch]$Dirty,
   [string]$Files = '',
   [string]$Timeout = '55s',
-  [int]$Concurrency = 2,
+  [int]$Concurrency = 0, # 0: the Mac's physical cores (tool/mac/run.sh)
   [string]$OllamaUser = '',
   [string]$MacHost = 'm1',
   [string]$Dir = 'ts',

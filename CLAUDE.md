@@ -27,15 +27,23 @@ second grader, one-way doors, corrections become checks): read it before buildin
 ## Running tests
 
 - Never wait on a hung test. Every run has a timeout at two levels:
-  - per test: `dart_test.yaml` sets `timeout: 11s`, and `make test` passes
-    `--timeout $(test_timeout)` (Makefile, 11s; keep the two equal);
+  - per test: `dart_test.yaml` sets `timeout: 11s` (a bare `flutter test`), and `make test` passes
+    `--timeout $(test_timeout)` (Makefile, 55s);
     a test that needs longer sets its own `timeout:` explicitly
   - per command: give the shell tool call a timeout of a few minutes, not the 10-minute maximum,
-    and run one test file (`flutter test test/<file>.dart`) while iterating.
+    and run one test file (through `tool/test.ps1`, below) while iterating.
   - file operations (`cat`, here-docs, `sed`, small scripts that write files) get a shell tool
     timeout of 10 s at most: they never take longer.
-- Run only the test files that cover the change or feature (`flutter test test/a_test.dart
-  test/b_test.dart`), not the whole suite; analyze (`make analyze`) after every change.
+- Run only the test files that cover the change or feature, not the whole suite; analyze
+  (`make analyze`) after every change.
+- Run them through the script, so their times are recorded (a bare `flutter test` records
+  nothing): `pwsh -NoProfile -File tool/test.ps1 -Flutter C:/tools/flutter/bin/flutter.bat
+  test/a_test.dart test/b_test.dart`
+  - the data: `%APPDATA%/nvimos/test-times/` (`store.json`, `runs.tsv`; elsewhere
+    `~/.local/state/nvimos/test-times`), never in the repo; `$env:NVIMOS_TEST_TIMES` moves it
+  - ask it before running tests to find what is slow: `make test-times` (slowest files, last line
+    slowest), `show=cases`, `show=failed`, `history=<test file>`, `filter=<text>`, `n=<rows, 0 all>`
+  - times rise on a busy machine; one run is no proof of a gain (`history=` shows the workers)
 - The Mac runs tests beside this machine (`make mac-test`, Build notes): from the main checkout or a
   worktree alike, `make mac-test dirty=1 files="..."` in the background (shell tool
   `run_in_background`) while work goes on, the one file being iterated on still here. Before a
@@ -71,7 +79,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
     count of `nvimos_*` folders in `%TEMP%` is the same before and after.
   - a run that was killed or crashed leaves things behind: remove them (the folders, the headless
     `nvim --clean` processes, the daemons) and don't leave them for the user.
-- The whole suite takes about 7-8 minutes (2026-11-20, 2 files at a time). `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). TASK-272 (2026-12-07): `LocalBackend` folder rename retries Windows `Access is denied` (watcher/indexer) a few times, so `archive_fallback_test` "success merges both specs…" should not flake on that; `status_store_test` "two mode states…" still races under file concurrency > 1 and carries `timeout: 30s` + `retry: 2` — a fail of that case alone (`--concurrency=1`) is a real regression.
+- The whole suite took 16 minutes on this machine when busy (2026-12-08, 4 files at a time; 29
+  minutes before the speed work). `workspace_test.dart` "archive merges deltas" was flaky the same way; since `Workspace.load()` waits for the queued load it runs without `retry` and passed 24 of 24 runs of the file (2026-11-30; one run failed in its "edits" test, `connection closed` while connecting). TASK-272 (2026-12-07): `LocalBackend` folder rename retries Windows `Access is denied` (watcher/indexer) a few times, so `archive_fallback_test` "success merges both specs…" should not flake on that; `status_store_test` "two mode states…" still races under file concurrency > 1 and carries `timeout: 30s` + `retry: 2` — a fail of that case alone (`--concurrency=1`) is a real regression.
 - Flutter: `C:/tools/flutter` (Makefile `flutter_root`; Makefile variables are lowercase, 2026-11-23, except the exported
   `PUB_CACHE` and `CMAKE_BUILD_PARALLEL_LEVEL`), `PUB_CACHE=C:/tools/pub-cache`. Use only
   this SDK, also for a quick `pub get`, analyze or test. Never `H:/flutter` (an older checkout):
@@ -79,8 +88,14 @@ second grader, one-way doors, corrections become checks): read it before buildin
   `make live` (built with `C:`) fails on framework/engine mismatches such as `SemanticsRole` not
   exhaustively matched (2026-11-19). Check `"flutterRoot"` in `package_config.json` if a reload
   breaks oddly; `C:/tools/flutter/bin/flutter pub get` repairs it.
-- `make test` runs 2 files at a time (`test_concurrency ?= 2`, 2026-11-20; `dart_test.yaml` says
-  the same). The Neovim tests `pr_state_test` "Down past the last file…" and `status_store_test`
+- Saved git answers (`test/support/git_tape.dart`, `test/fixtures/git_tapes/`): a few cases of
+  `remote_branches_test` replay text recorded from real git, for slow read-only cases only.
+  `NVIMOS_GIT_TAPES=verify` compares it with real git, `record` rewrites it. The verify run belongs
+  to the extensive tests, run once or twice a year or when git changes, not to every CI run (the
+  user, 2026-12-08). A git other than the recording one may answer differently.
+- `make test` runs one test file per physical core, not per thread (the user, 2026-12-08):
+  `tool/test.ps1` counts them, and `make mac-test` the Mac's; CI passes one per thread, its runners
+  have few cores. `test_concurrency=N` overrides. The Neovim tests `pr_state_test` "Down past the last file…" and `status_store_test`
   ("two mode states…", TASK-272 `retry: 2`) failed at 4 and passed one at a time; rerun them with
   `--concurrency=1` before treating them as regressions.
 - A test that needs another platform uses `variant: TargetPlatformVariant.only(TargetPlatform.windows)`,
@@ -205,16 +220,16 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - File budget (OpenSpec `ops-maintainability` / TASK-269): these giants must not keep growing.
   New code for those areas goes in a sibling under `lib/ui/<mode>/` or a named helper under
   `lib/state/` / `lib/local/` / `lib/tasks/` — not more lines in the giant. Update the list when a
-  split lands. Lines (`wc -l`) as of 2026-12-07, after the splits:
+  split lands. Lines (`wc -l`) as of 2026-12-08, after the trim and the key catalog:
   - `lib/ui/add_ignore_view.dart` (905)
-  - `lib/ui/settings_view.dart` (892)
-  - `lib/local/local_backend.dart` (844)
-  - `lib/ui/help_view.dart` (778)
+  - `lib/ui/settings_view.dart` (851)
+  - `lib/local/local_backend.dart` (837)
   - `lib/ui/tasks/tasks_view.dart` (775)
-  - `lib/ui/changes_view.dart` (563)
+  - `lib/ui/help_view.dart` (594; the keys are in `key_catalog.dart`)
+  - `lib/ui/changes_view.dart` (562)
   - `lib/tasks/workspace.dart` (331, plus `workspace_*.dart`)
-  - `lib/state/changes.dart` (301, plus `changes_*.dart`)
-  - `lib/ui/shell.dart` (269, plus `shell_*.dart`)
+  - `lib/state/changes.dart` (305, plus `changes_*.dart`)
+  - `lib/ui/shell.dart` (277, plus `shell_*.dart`)
 
 ## Performance
 
@@ -359,8 +374,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
     `FocusNode` gets a `debugLabel` and an entry in `focusRoles` (`lib/ui/debug_bar.dart`); a
     mode with several panes under one node adds its panes to the pane tables there; it also shows
     the last key and the last mouse button or wheel event
-- A new key goes into three places: the handler, `keyTable` in `lib/ui/help_view.dart` (the Help
-  mode), and the Keys table in `PLAN.md`.
+- A new key goes into three places: the handler, `keyTable` in `lib/ui/key_catalog.dart` (what the
+  Help mode shows), and the Keys table in `PLAN.md`.
 
 ## Git and files
 

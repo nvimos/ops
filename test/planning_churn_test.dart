@@ -53,7 +53,11 @@ void main() {
   test('started, it writes at its own pace until stopped', () async {
     final c = PlanningChurn(root.path, seed: 3, minMs: 5, maxMs: 10);
     c.start();
-    await Future<void>.delayed(const Duration(milliseconds: 200));
+    // wait for the writes, not for a fixed time: a busy runner managed 3 in 200 ms
+    final waited = Stopwatch()..start();
+    while (c.writes <= 3 && waited.elapsed < const Duration(seconds: 5)) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
     await c.stop();
     final n = c.writes;
     expect(n, greaterThan(3));

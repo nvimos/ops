@@ -10,7 +10,7 @@ import 'package:material_ui/material_ui.dart';
 /// click and is not felt when a drag is meant. Touch keeps Flutter's larger slop (18 px).
 const double kDragThreshold = 8;
 
-/// A [Draggable] that starts only after the pointer moved [threshold] from where it went down.
+/// A [Draggable] that starts only after the pointer moved [kDragThreshold] from where it went down.
 /// Below that the press stays a plain click for the child's tap handler.
 class ThresholdDraggable<T extends Object> extends Draggable<T> {
   const ThresholdDraggable({
@@ -20,14 +20,11 @@ class ThresholdDraggable<T extends Object> extends Draggable<T> {
     super.data,
     super.childWhenDragging,
     super.dragAnchorStrategy,
-    this.threshold = kDragThreshold,
   });
-
-  final double threshold;
 
   @override
   MultiDragGestureRecognizer createRecognizer(GestureMultiDragStartCallback onStart) =>
-      ThresholdMultiDragGestureRecognizer(threshold: threshold, allowedButtonsFilter: allowedButtonsFilter)
+      ThresholdMultiDragGestureRecognizer(threshold: kDragThreshold, allowedButtonsFilter: allowedButtonsFilter)
         ..onStart = onStart;
 }
 

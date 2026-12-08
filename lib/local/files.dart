@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:nvimos_poc/backend/models.dart';
 
+import 'edited_text.dart';
 import 'git_repo.dart' show GitException;
 import 'move_lock.dart';
 import 'paths.dart';
 import 'rename_path.dart';
+import 'safe_write.dart';
 import 'system.dart';
 
 /// Where a repo's planning lives (tracking.lua), and the files there (files.lua).
@@ -191,14 +193,14 @@ class LocalFiles {
 
   Future<void> setLines(String path, List<LineEdit> edits) async {
     final full = await _trackingPath(path);
-    await lock.access(() => _setLines(File(full), path, edits));
+    // one read-modify-write of a file at a time: a second tick would write over the first
+    await oneAtATime(full, () => lock.access(() => _setLines(File(full), path, edits)));
   }
 
   Future<void> _setLines(File file, String path, List<LineEdit> edits) async {
     if (!await file.exists()) throw GitException('nvimos: no such file $path');
-    final text = await file.readAsString();
-    final hadFinalNewline = text.endsWith('\n');
-    final lines = const LineSplitter().convert(text);
+    final text = await EditedText.read(file);
+    final lines = text.lines;
     final sorted = [...edits]..sort((a, b) => b.first.compareTo(a.first));
     for (final edit in sorted) {
       if (edit.expect != null) {
@@ -210,10 +212,9 @@ class LocalFiles {
       if (edit.first < 0 || edit.last > lines.length || edit.first > edit.last) {
         throw GitException('nvimos: bad edit range for $path');
       }
-      lines.replaceRange(edit.first, edit.last, edit.lines);
+      text.replace(edit.first, edit.last, edit.lines);
     }
-    final out = lines.join('\n') + (hadFinalNewline ? '\n' : '');
-    await file.writeAsString(out);
+    await replaceFile(file, text.join());
   }
 
   Future<void> create(String path, List<String> lines) async {

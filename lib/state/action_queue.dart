@@ -28,7 +28,6 @@ class ActionResult {
   final int changed;
 
   bool get ok => error == null;
-  String? get problem => failure?.summary;
 }
 
 /// Runs the actions on the repository one at a time, so two clicks cannot fight over the index.

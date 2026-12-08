@@ -72,7 +72,7 @@ void main() {
     // A path that does not exist has no attributes to clear: the repair says so
     // and names the file instead of failing bare with errno 5.
     await expectLater(
-      repo.clearHiddenAndSystem(missing),
+      repo.hidden.clearHiddenAndSystem(missing),
       throwsA(isA<GitException>().having((e) => e.message, 'message', contains('access denied'))),
     );
   });

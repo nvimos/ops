@@ -7,11 +7,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/add_ignore_view.dart';
+import 'package:nvimos_poc/ui/changes_view.dart';
+import 'package:nvimos_poc/ui/dirs_view.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail;
+import 'package:nvimos_poc/ui/pr_view.dart';
+import 'package:nvimos_poc/ui/settings_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
+import 'package:nvimos_poc/ui/tasks/tasks_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
+import 'support/pump_until.dart';
 import 'support/snappy_files.dart';
 import 'support/temp_dirs.dart';
 import 'support/tooltip_semantics.dart';
@@ -75,15 +82,31 @@ void main() {
     addTearDown(() => t.binding.setSurfaceSize(null));
     expect(s.conn, Conn.connected, reason: s.error);
 
-    Future<void> settle({int ms = 100}) async {
-      await t.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
-      await t.pump(Duration(milliseconds: ms));
+    Future<void> settle() async {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump(const Duration(milliseconds: 100));
     }
+
+    // What each mode shows has been read. The modes stay built, so a hidden one answers too.
+    W view<W extends Widget>() => t.widget<W>(find.byType(W, skipOffstage: false));
+    bool loaded(Mode m) => switch (m) {
+      Mode.pullRequest => view<PrView>().state!.branches != null && !view<PrView>().state!.loading,
+      Mode.changes => t.state<ChangesViewState>(find.byType(ChangesView, skipOffstage: false)).st.diff != null,
+      Mode.addIgnore => view<AddIgnoreView>().state.store.status != null,
+      Mode.history => view<HistoryView>().state.detail.value != null && !view<HistoryView>().state.loading,
+      Mode.tasks => view<TasksView>().ws.loaded && !view<TasksView>().ws.loading,
+      Mode.repos => !view<DirsView>().state.loading && !view<DirsView>().state.browser.scanning,
+      Mode.settings => !view<SettingsView>().state.detecting,
+      Mode.log || Mode.help => true,
+    };
 
     Future<void> show(Mode m) async {
       t.widget<ModeRail>(find.byType(ModeRail)).onSelect(m);
-      for (var i = 0; i < 15; i++) {
-        await settle();
+      await t.pump();
+      await pumpUntil(t, () => loaded(m), timeout: const Duration(seconds: 60));
+      expect(loaded(m), isTrue, reason: '${m.name} never loaded');
+      for (var i = 0; i < 3; i++) {
+        await settle(); // what the load sets off: the preview, reading ahead, bringing a row into view
       }
     }
 
@@ -126,9 +149,10 @@ void main() {
     // ignore: avoid_print
     print('window resize, p50 ms and layout calls per width change:\n${rows.join('\n')}');
 
-    for (var i = 0; i < 20; i++) {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
-      await t.pump(const Duration(milliseconds: 100));
+    // Nothing left reading the fixture when the session goes.
+    await pumpUntil(t, () => Mode.values.every(loaded));
+    for (var i = 0; i < 3; i++) {
+      await settle();
     }
     await t.runAsync(() async {
       await t.pumpWidget(const SizedBox());

@@ -146,6 +146,7 @@ void main() {
     } on NvimError catch (e) {
       // Older relay without tracking: skip rather than fail the suite.
       if (e.message.contains('a nil value') || e.message.contains('tracking')) {
+        markTestSkipped('relay without tracking, nothing compared: ${e.message}');
         return;
       }
       rethrow;
@@ -167,7 +168,10 @@ void main() {
       localFiles = await local.listFiles(['backlog', 'openspec']);
       remoteFiles = await remote.listFiles(['backlog', 'openspec']);
     } on NvimError catch (e) {
-      if (e.message.contains('a nil value')) return;
+      if (e.message.contains('a nil value')) {
+        markTestSkipped('relay without listFiles, files not compared: ${e.message}');
+        return;
+      }
       rethrow;
     }
 

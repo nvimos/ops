@@ -67,11 +67,11 @@ mixin WorkspaceMilestones on Workspace {
   /// A new Backlog.md milestone file (`backlog/milestones/m-<N> - <title>.md`) for [title], unless
   /// one with that title exists. In memory first, so a task can be planned for it at once.
   @override
-  Future<String?> createMilestone(String title, {DateTime? due, String description = ''}) async {
+  Future<String?> createMilestone(String title, {DateTime? due}) async {
     title = title.trim();
     if (title.isEmpty || milestoneFile('', title) != null) return null;
     final span = UiTiming.instance.span('tasks.createMilestone');
-    final (path, lines) = newMilestoneFile(nextMilestoneId(milestoneFiles), title, due: due, description: description);
+    final (path, lines) = newMilestoneFile(nextMilestoneId(milestoneFiles), title, due: due);
     _files[path] = lines;
     _ownWrites[path] = DateTime.now();
     _rebuild();

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../backend/repo_backend.dart';
+import 'safe_write.dart';
 import 'tree_watch.dart';
 
 /// The watcher of a planning folder (`backlog/`, `openspec/`, `legacy/` and the root's `index.tsv`)
@@ -13,19 +14,17 @@ import 'tree_watch.dart';
 /// not this class's. A watch that fails or ends reports [PlanningChange.all] (what it missed is
 /// unknown); [TreeWatch] arms it again a second later.
 class PlanningWatcher {
-  /// Starts watching [root] now. [watch] is the source of file events (the directory's own by
-  /// default), for tests.
+  /// Starts watching [root] now.
   PlanningWatcher(
     String root, {
     this.debounce = const Duration(milliseconds: 150),
     this.maxWait = const Duration(seconds: 1),
-    WatchSource? watch,
   }) : root = _slashes(root) {
     for (final d in dirs) {
       final dir = '${this.root}/$d';
-      if (Directory(dir).existsSync()) _trees.add(TreeWatch(dir, onEvent: _onEvent, onLost: _lost, source: watch));
+      if (Directory(dir).existsSync()) _trees.add(TreeWatch(dir, onEvent: _onEvent, onLost: _lost));
     }
-    _trees.add(TreeWatch(this.root, onEvent: _onEvent, onLost: _lost, deep: false, source: watch)); // index.tsv
+    _trees.add(TreeWatch(this.root, onEvent: _onEvent, onLost: _lost, deep: false)); // index.tsv
   }
 
   /// The planning folders, as the Tasks mode reads them.
@@ -66,7 +65,8 @@ class PlanningWatcher {
     final path = _slashes(full);
     if (!path.toLowerCase().startsWith('${root.toLowerCase()}/')) return;
     final rel = path.substring(root.length + 1);
-    if (!isPlanning(rel)) return;
+    // the temporary file of an edit is gone again; the file it replaced has its own event
+    if (!isPlanning(rel) || rel.endsWith(tempFileSuffix)) return;
     _paths.add(rel);
     _soon();
   }

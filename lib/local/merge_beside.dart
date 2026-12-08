@@ -30,7 +30,10 @@ class LocalMerge {
 
   final GitCommand _git;
 
-  static final _marker = RegExp(r'^(<<<<<<<|=======\r?$|>>>>>>>)');
+  static final _marker = RegExp(r'^(<<<<<<<|\|{7}( |\r?$)|=======\r?$|>>>>>>>)');
+
+  /// The start of the base section of merge.conflictStyle diff3 and zdiff3.
+  static bool _isBase(String bare) => bare == '|||||||' || bare.startsWith('||||||| ');
 
   Future<ProcessOutput> _run(List<String> args, {String? cwd, Set<int> ok = const {0}}) async {
     final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root);
@@ -101,7 +104,27 @@ class LocalMerge {
     return r.exitCode == 0 ? const [] : _conflictLines(r.stdout).skip(1).toList();
   }
 
-  Future<List<String>> _changed(String old, String commit) async => _lines(await _out(['diff', '--name-only', old, commit]));
+  // Both names of a rename: the old one is a file of mine the merge takes away.
+  Future<List<String>> _changed(String old, String commit) async =>
+      _lines(await _out(['diff', '--name-only', '--no-renames', old, commit]));
+
+  // Untracked files, ignored ones too, where the merge writes or removes [changed], or a folder of
+  // them: git refuses to bring the folder forward over these.
+  Future<List<String>> _inTheWay(List<String> changed) async {
+    final specs = <String>{};
+    for (final f in changed) {
+      specs.add(f);
+      for (var at = f.indexOf('/'); at > 0; at = f.indexOf('/', at + 1)) {
+        if (File('$root/${f.substring(0, at)}').existsSync()) specs.add(f.substring(0, at));
+      }
+    }
+    if (specs.isEmpty) return const [];
+    // Where the file system ignores case, my Notes.txt is the merge's notes.txt.
+    final ignorecase = await _git.run(['config', '--type=bool', '--get', 'core.ignorecase'], cwd: root);
+    final magic = ignorecase.stdout.trim() == 'true' ? ':(icase,literal)' : ':(literal)';
+    final out = (await _run(['ls-files', '--others', '-z', '--', for (final s in specs) '$magic$s'])).stdout;
+    return out.split('\u0000').where((e) => e.isNotEmpty).toList();
+  }
 
   // Of [paths]: the ones with uncommitted changes to tracked files.
   Future<List<String>> _dirty(List<String> paths) async {
@@ -122,7 +145,7 @@ class LocalMerge {
     final List<String> paths;
     if (path != null) {
       final inProgress = await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path);
-      paths = _lines(await _out(inProgress ? ['diff', '--cached', '--name-only', 'HEAD'] : ['diff', '--name-only', 'HEAD^1', 'HEAD'], cwd: path));
+      paths = _lines(await _out(['diff', '--name-only', '--no-renames', if (inProgress) ...['--cached', 'HEAD'] else ...['HEAD^1', 'HEAD']], cwd: path));
     } else {
       final (old, next) = await treeMerge(base, head, commit: false);
       paths = await _changed(old, next);
@@ -130,44 +153,121 @@ class LocalMerge {
     return MergeCheck(here: true, files: await _dirty(paths));
   }
 
-  /// Move base (checked out here) and bring the folder forward; see [MergeHow].
+  /// Move base (checked out here) and bring the folder forward; see [MergeHow]. What would stop the
+  /// folder from following is refused before anything is moved or discarded.
   Future<MergeOutcome> forward(String base, String head, String old, String commit, MergeHow how, {String? kept}) async {
     final where = kept == null ? '' : ' (the merge commit is kept in $kept)';
-    final dirty = await _dirty(await _changed(old, commit));
-    if (dirty.isEmpty || how == MergeHow.discard || how == MergeHow.stash) {
-      if (dirty.isNotEmpty && how == MergeHow.stash) {
-        await _run(['stash', 'push', '-q', '-m', 'ops: merge $head', '--', ...dirty]);
-        try {
-          await _moveBase(base, commit, old, head);
-        } on GitException {
-          await _run(['stash', 'pop', '-q', '--index'], ok: {0, 1});
-          rethrow;
-        }
-      } else {
-        await _moveBase(base, commit, old, head);
-        if (dirty.isNotEmpty) await _discard(dirty, old);
-      }
-      await _run(['read-tree', '-m', '-u', old, commit]);
-      String? stash;
-      if (dirty.isNotEmpty && how == MergeHow.stash) {
-        if (await _ok(['stash', 'apply', '-q', '--index'])) {
-          await _run(['stash', 'drop', '-q']);
-          stash = 'dropped';
-        } else {
-          // A clash in the staged part touches nothing: apply again without --index. A clash in the
-          // files has left the markers already, and git refuses to apply onto an unmerged index
-          // ("could not write index", exit 128 since git 2.5x, 1 before).
-          if ((await unmerged(root)).isEmpty) await _run(['stash', 'apply', '-q'], ok: {0, 1});
-          stash = 'kept';
-        }
-      }
-      return MergeOutcome(commit, stash: stash);
-    }
-    if (how == MergeHow.behind) {
+    final changed = await _changed(old, commit);
+    final dirty = await _dirty(changed);
+    if (dirty.isNotEmpty && how == MergeHow.behind) {
       await _moveBase(base, commit, old, head);
       return MergeOutcome(commit, behind: true);
     }
-    throw GitException('nvimos: uncommitted changes in ${dirty.join(', ')}$where');
+    final untracked = await _inTheWay(changed);
+    if (untracked.isNotEmpty) {
+      throw GitException('nvimos: untracked files in the way of the merge: ${untracked.join(', ')}$where');
+    }
+    if (dirty.isNotEmpty && how == MergeHow.refuse) {
+      throw GitException('nvimos: uncommitted changes in ${dirty.join(', ')}$where');
+    }
+    final discard = how == MergeHow.discard ? dirty : const <String>[];
+    // What I discard is kept in the stash too, until the folder has followed.
+    final saved = dirty.isEmpty
+        ? null
+        : how == MergeHow.stash
+        ? await _stash(head, dirty)
+        : await _snapshot(head);
+    await _follow(base, head, old, commit, discard: discard, saved: saved);
+    String? stash;
+    if (saved != null && discard.isNotEmpty) await _drop(saved);
+    if (saved != null && discard.isEmpty) {
+      if (await _ok(['stash', 'apply', '-q', '--index'])) {
+        await _run(['stash', 'drop', '-q']);
+        stash = 'dropped';
+      } else {
+        // A clash in the staged part touches nothing: apply again without --index. A clash in the
+        // files has left the markers already, and git refuses to apply onto an unmerged index
+        // ("could not write index", exit 128 since git 2.5x, 1 before).
+        if ((await unmerged(root)).isEmpty) await _run(['stash', 'apply', '-q'], ok: {0, 1});
+        stash = 'kept';
+      }
+    }
+    return MergeOutcome(commit, stash: stash);
+  }
+
+  Future<String> _stashTop() async =>
+      (await _git.run(['rev-parse', '-q', '--verify', 'refs/stash'], cwd: root)).stdout.trim();
+
+  // Stash [files]; null when there was nothing git could save (the top is then not ours).
+  Future<String?> _stash(String head, List<String> files) async {
+    final before = await _stashTop();
+    await _run(['stash', 'push', '-q', '-m', 'ops: merge $head', '--', ...files]);
+    final after = await _stashTop();
+    return after == before ? null : after;
+  }
+
+  // A stash entry of everything uncommitted, with the folder left as it is.
+  Future<String?> _snapshot(String head) async {
+    final sha = await _out(['stash', 'create', 'ops: merge $head']);
+    if (sha.isEmpty) return null;
+    await _run(['stash', 'store', '-q', '-m', 'ops: merge $head', sha]);
+    return sha;
+  }
+
+  Future<void> _drop(String sha) async {
+    if (await _stashTop() == sha) await _run(['stash', 'drop', '-q']);
+  }
+
+  // Move base, then the folder. A folder that cannot follow puts base back (left moved, the old
+  // index would show as staged changes that undo the merge) and gives my edits back, or says where
+  // they are.
+  Future<void> _follow(String base, String head, String old, String commit, {required List<String> discard, String? saved}) async {
+    var moved = false;
+    try {
+      await _moveBase(base, commit, old, head);
+      moved = true;
+      if (discard.isNotEmpty) await _discard(discard, old);
+      await _run(['read-tree', '-m', '-u', old, commit]);
+    } on GitException catch (e) {
+      final notes = <String>[];
+      if (moved) {
+        final back = await _git.run(['update-ref', '-m', 'nvimos: merge $head undone', 'refs/heads/$base', old, commit], cwd: root);
+        notes.add(back.exitCode == 0 ? '$base was put back' : '$base could not be put back: it moved again');
+      }
+      if (saved != null && !await _giveBack(saved, discard)) {
+        notes.add("your edits are in git stash ('ops: merge $head', ${saved.substring(0, 9)}); merged files may remain in the folder");
+      }
+      if (notes.isEmpty) rethrow;
+      throw GitException([e.message, ...notes].join('\n'), detail: e.detail);
+    }
+  }
+
+  // My edits back from the stash entry [sha]: popped, or, after a discard, the discarded files only.
+  // False leaves the entry; a pop never writes over what is in the folder.
+  Future<bool> _giveBack(String sha, List<String> discarded) async {
+    try {
+      if (discarded.isEmpty) {
+        return await _stashTop() == sha && await _ok(['stash', 'pop', '-q', '--index']);
+      }
+      for (final f in discarded) {
+        final staged = await _out(['ls-tree', '$sha^2', '--', f]);
+        if (staged.isEmpty) {
+          await _run(['update-index', '--force-remove', '--', f]);
+        } else {
+          final [mode, _, blob] = staged.split('\t').first.split(' ');
+          await _run(['update-index', '--add', '--cacheinfo', '$mode,$blob,$f']);
+        }
+        if (await _ok(['cat-file', '-e', '$sha:$f'])) {
+          await _run(['restore', '--source=$sha', '--worktree', '--', f]);
+        } else if (File('$root/$f').existsSync()) {
+          File('$root/$f').deleteSync();
+        }
+      }
+      await _drop(sha);
+      return true;
+    } on Exception {
+      return false;
+    }
   }
 
   Future<void> _discard(List<String> files, String old) async {
@@ -200,6 +300,12 @@ class LocalMerge {
     if ((await _out(['status', '--porcelain', '--untracked-files=no'])).isNotEmpty) {
       final (old, commit) = await treeMerge(base, head);
       return forward(base, head, old, commit, how);
+    }
+    // git merge writes over ignored files without a word: look first, as for a dirty folder.
+    final merged = await _run(['merge-tree', '--write-tree', '--name-only', base, head], ok: {0, 1});
+    final untracked = await _inTheWay(await _changed('refs/heads/$base', _conflictLines(merged.stdout).first));
+    if (untracked.isNotEmpty) {
+      throw GitException('nvimos: untracked files in the way of the merge: ${untracked.join(', ')}');
     }
     final r = await _run(['merge', '--no-ff', '-m', "Merge branch '$head' into $base", head], ok: {0, 1, 128});
     if (r.exitCode != 0) {
@@ -243,7 +349,7 @@ class LocalMerge {
 
   List<String> _read(String path, String file) => File('$path/$file').readAsLinesSync();
 
-  static String _bare(String line) => line.endsWith('\r') ? line.substring(0, line.length - 1) : line;
+  static String _bare(String line) => line.replaceFirst(RegExp(r'\r?\n?$'), '');
 
   /// The conflict hunks of [file] in the worktree at [path], in order.
   List<ConflictHunk> hunks(String path, String file) {
@@ -254,12 +360,14 @@ class LocalMerge {
       final b = _bare(line);
       if (b.startsWith('<<<<<<<')) {
         (ours, theirs, side) = (<String>[], <String>[], 1);
+      } else if (ours != null && _isBase(b)) {
+        side = 0;
       } else if (ours != null && b == '=======') {
         side = 2;
       } else if (ours != null && b.startsWith('>>>>>>>')) {
         out.add(ConflictHunk({'ours': ours, 'theirs': theirs}));
         (ours, theirs, side) = (null, null, 0);
-      } else if (ours != null) {
+      } else if (ours != null && side != 0) {
         (side == 1 ? ours : theirs!).add(line);
       }
     }
@@ -269,15 +377,22 @@ class LocalMerge {
   /// Replace conflict hunk [index] (0-based) of [file] with one side, 'ours' or 'theirs'.
   void pick(String path, String file, int index, String side) {
     if (side != 'ours' && side != 'theirs') throw GitException('nvimos: side must be ours or theirs');
+    // each line keeps its own ending, and the file its byte order mark
+    final bytes = File('$path/$file').readAsBytesSync();
+    final bom = bytes.length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+    final text = utf8.decode(bom ? bytes.sublist(3) : bytes);
     final out = <String>[];
     var n = -1;
     List<String>? raw, ours, theirs;
     var mode = 0;
-    for (final line in _read(path, file)) {
+    for (final line in RegExp(r'[^\n]*\n|[^\n]+$').allMatches(text).map((m) => m[0]!)) {
       final b = _bare(line);
       if (b.startsWith('<<<<<<<')) {
         n++;
         (raw, ours, theirs, mode) = ([line], <String>[], <String>[], 1);
+      } else if (raw != null && _isBase(b)) {
+        raw.add(line);
+        mode = 0;
       } else if (raw != null && b == '=======') {
         raw.add(line);
         mode = 2;
@@ -287,13 +402,15 @@ class LocalMerge {
         (raw, ours, theirs, mode) = (null, null, null, 0);
       } else if (raw != null) {
         raw.add(line);
-        (mode == 1 ? ours! : theirs!).add(line);
+        if (mode != 0) (mode == 1 ? ours! : theirs!).add(line);
       } else {
         out.add(line);
       }
     }
     if (n < index) throw GitException('nvimos: $file has no conflict hunk ${index + 1}');
-    File('$path/$file').writeAsStringSync('${out.join('\n')}\n');
+    // a hunk whose end marker is missing stays as it was
+    out.addAll(raw ?? const []);
+    File('$path/$file').writeAsBytesSync([if (bom) ...const [0xEF, 0xBB, 0xBF], ...utf8.encode(out.join())]);
   }
 
   /// Mark [file] resolved, refused while it has a conflict marker at the start of a line.

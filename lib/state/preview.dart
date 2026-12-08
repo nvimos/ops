@@ -33,7 +33,6 @@ Future<Uint8List> readStart(String path, int limit) async {
 }
 
 /// The size of the file at [path], in bytes.
-typedef FileSizer = Future<int> Function(String path);
 
 /// What changes when the file at a path is written, moved or removed: a stored preview is shown
 /// again only while its stamp is the same. Synchronous, so a cursor step can draw a stored preview
@@ -50,18 +49,14 @@ class PreviewState extends ChangeNotifier {
   PreviewState({
     required this.root,
     FileReader? read,
-    FileSizer? size,
     this.stamp,
-    this.adapters = previewAdapters,
     this.renderable = const {DocKind.markdown, DocKind.html, DocKind.asciidoc},
-  })  : _read = read ?? readStart,
-        _size = size ?? ((path) => File(path).length());
+  })  : _read = read ?? readStart;
 
   /// The repository folder the paths are relative to; asked on every load,
   /// because Browse can switch the repository.
   final String Function() root;
   final FileReader _read;
-  final FileSizer _size;
   /// Null: nothing is stored, every load reads (a pane that shows one file at a time).
   final FileStamp? stamp;
 
@@ -79,7 +74,6 @@ class PreviewState extends ChangeNotifier {
   final pending = ValueNotifier(false);
 
   /// The file types the pane knows, asked in order.
-  final List<PreviewAdapter> adapters;
 
   /// The document kinds this build can render (`make configure markdown=` / `html=` / `asciidoc=`);
   /// a document of another kind shows as its lines in both views.
@@ -254,8 +248,8 @@ class PreviewState extends ChangeNotifier {
     try {
       final bytes = await _read(path, limit + 1);
       if (bytes.isEmpty) return (items: const <PreviewItem>[PreviewNote('empty file')], bytes: 0);
-      final source = PreviewSource(path: path, bytes: bytes, readSize: () => _size(path), renderPdf: renderPdf);
-      final items = await adapters.firstWhere((adapter) => adapter.accepts(source)).render(source);
+      final source = PreviewSource(path: path, bytes: bytes, readSize: () => File(path).length(), renderPdf: renderPdf);
+      final items = await previewAdapters.firstWhere((adapter) => adapter.accepts(source)).render(source);
       return (items: items, bytes: bytes.length);
     } on PathNotFoundException {
       return (items: const <PreviewItem>[PreviewNote('not on disk')], bytes: 0);

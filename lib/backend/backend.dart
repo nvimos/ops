@@ -35,8 +35,11 @@ class NvimBackend implements RepoBackend, EditorSession {
 
   /// Connect and check the plugin; fails after [timeout] when the peer accepts but never answers
   /// (a hung Neovim, or another program on the port). The socket is closed on every failure.
-  static Future<NvimBackend> connect(String host, int port, {Duration timeout = const Duration(seconds: 8)}) async {
-    final rpc = await NvimRpc.connect(host, port, timeout: timeout);
+  /// [cancelled] completing closes the socket too, so a request still waiting on it fails at once.
+  static Future<NvimBackend> connect(String host, int port,
+      {Duration timeout = const Duration(seconds: 8), Future<void>? cancelled}) async {
+    final rpc = await NvimRpc.connect(host, port, timeout: timeout, cancelled: cancelled);
+    cancelled?.then((_) => rpc.close());
     try {
       return await _handshake(rpc).timeout(timeout);
     } on NvimError catch (e) {
@@ -260,8 +263,11 @@ class NvimBackend implements RepoBackend, EditorSession {
   Future<void> stageHunk(String path, Hunk h) => _git('stage_hunk', [path, h.ref]);
   @override
   Future<void> unstageHunk(String path, Hunk h) => _git('unstage_hunk', [path, h.ref]);
+  // [Hunk.shownRef] adds a `lines` list to the old `ref` payload, so the relay must read it: an
+  // older relay ignores the lines and discards the hunk by position. The relay is `nvimos/nvim`,
+  // outside this repository, so version-gate the payload there if it lands before the relay does.
   @override
-  Future<void> discardHunk(String path, Hunk h) => _git('discard_hunk', [path, h.ref]);
+  Future<void> discardHunk(String path, Hunk h) => _git('discard_hunk', [path, h.shownRef]);
   @override
   Future<void> checkout(String branch, {CheckoutHow? how}) => _git('checkout', [branch, if (how != null) how.name]);
 

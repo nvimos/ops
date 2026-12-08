@@ -351,25 +351,18 @@ void main() {
     final (_, add, repo) = await localRepo();
     await Directory('${repo.path}/build').create();
     await File('${repo.path}/build/x.bin').writeAsString('x');
-    final r = add.repo!;
+    await git(Directory('${repo.path}/build'), ['init', '-q']); // git lists a nested repository as a folder row
+    await add.store.refresh();
+    await until(() => add.visible.any((r) => r.path == 'build/'));
+    add.click(add.visible.indexWhere((r) => r.path == 'build/'));
 
-    final targets = IgnoreRules.targets(
-      repoPath: repo.path,
-      gitignoreFiles: await r.gitignoreFiles(),
-      localExclude: await r.localExcludePath(),
-      path: 'build/',
-    );
-    final inside = targets.first;
+    final choice = (await IgnoreChoice.forSelection(add))!;
+    final inside = choice.targets.first;
     expect(inside.kind, IgnoreTargetKind.folderGitignore);
     expect(inside.dir, 'build');
-    expect(inside.path, endsWith('/build/.gitignore'));
+    expect(inside.path, 'build/.gitignore');
     expect(inside.exists, isFalse, reason: 'the dialog says it will be made');
-    expect(IgnoreRules.targets(
-      repoPath: repo.path,
-      gitignoreFiles: await r.gitignoreFiles(),
-      localExclude: await r.localExcludePath(),
-      path: 'build/',
-    ).map((t) => t.kind), [
+    expect(choice.targets.map((t) => t.kind), [
       IgnoreTargetKind.folderGitignore,
       IgnoreTargetKind.projectGitignore,
       IgnoreTargetKind.localExclude,
@@ -379,8 +372,9 @@ void main() {
     expect(IgnoreRules.pattern(scope: IgnoreScope.folder, targetDir: inside.dir, path: 'build/'), '*');
     expect(IgnoreRules.pattern(scope: IgnoreScope.file, targetDir: inside.dir, path: 'build/'), '*');
 
-    await r.appendIgnoreLine(inside.path, '*');
-    expect(await File(inside.path).readAsString(), contains('*'));
+    choice.setTarget(0);
+    expect((await choice.apply()).error, isNull);
+    expect(await File('${repo.path}/${inside.path}').readAsString(), contains('*'));
   });
 
   testWidgets('the dialog shows the rules, and the scope and target keys change them', (t) async {
@@ -498,4 +492,32 @@ void main() {
     expect(find.byTooltip('git never looks inside build/, so this cannot re-include anything'), findsOneWidget);
     await expectTooltipsInSemantics(t);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  test('a line edit keeps the byte order mark of the ignore file', () async {
+    final (_, add, repo) = await localRepo();
+    final file = File('${repo.path}/.gitignore');
+    await file.writeAsString('\uFEFF/src/a.log\r\n');
+    final pane = await openPane(add);
+    await until(() => pane.lines.isNotEmpty);
+
+    final edit = await pane.flipLine(1);
+
+    expect(edit.ok, isTrue, reason: edit.refusal);
+    expect(await file.readAsBytes(), [0xEF, 0xBB, 0xBF, ...'!/src/a.log\r\n'.codeUnits]);
+  });
+
+  test('Dirname asks the file on disk whether the parent rule is still there', () async {
+    final (_, add, repo) = await localRepo();
+    final file = File('${repo.path}/.gitignore');
+    await file.writeAsString('/src/a.log\n/src/\n');
+    final pane = await openPane(add);
+    await until(() => pane.lines.length == 2);
+    // someone else takes the parent rule out; the pane has not read the file again
+    await file.writeAsString('/src/a.log\n');
+
+    final edit = await pane.dirnameLine(1);
+
+    expect(edit.ok, isTrue, reason: edit.refusal);
+    expect(await file.readAsString(), '/src/\n');
+  });
 }

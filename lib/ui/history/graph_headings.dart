@@ -2,9 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'columns_menu.dart';
 import 'graph_list.dart';
-import '../pointer_tooltip.dart';
 
 /// The heading row above the graph or the grouped list: what each column holds. It is laid out as
 /// the rows are ([GraphRowLayout], the same insets), so the headings line up with their columns at
@@ -37,18 +37,15 @@ class GraphHeadings extends StatelessWidget {
   Widget build(BuildContext context) => ColumnsMenu(
     columns: columns,
     onClose: onMenuClose,
-    builder: (context, menu, shown) => Semantics(
-      container: true, // apart from the menu's node
-      child: Tooltip(positionDelegate: pointerTooltipPosition, 
-        message: 'Right-click to show or hide columns',
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _close(menu),
-            onSecondaryTapUp: (d) => _openAt(menu, d),
-            child: _bar(grouped ? HistoryColumns.grouped(shown) : shown),
-          ),
+    builder: (context, menu, shown) => Tip(
+      'Right-click to show or hide columns',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _close(menu),
+          onSecondaryTapUp: (d) => _openAt(menu, d),
+          child: _bar(grouped ? HistoryColumns.grouped(shown) : shown),
         ),
       ),
     ),

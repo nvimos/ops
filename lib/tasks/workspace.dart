@@ -293,7 +293,7 @@ abstract class Workspace extends ChangeNotifier {
   Milestone? milestoneFile(String id, String name);
   String taskMilestone(Task t);
   String plannedMilestone(Change c);
-  Future<String?> createMilestone(String title, {DateTime? due, String description = ''});
+  Future<String?> createMilestone(String title, {DateTime? due});
   List<Change> changesOf(String name);
   List<Task> tasksOf(String name);
   Change? proposalOf(Task t);

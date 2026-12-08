@@ -63,6 +63,9 @@ $statusPath = Join-Path $work 'status.json'
 $env:OPS_INTERACTIVE = '1'
 $env:OPS_INTERACTIVE_STATUS = $statusPath
 $global:InteractiveStatusPath = $statusPath
+$env:OPS_INTERACTIVE_COMMAND = Join-Path $work 'command.json'
+$global:InteractiveCommandPath = $env:OPS_INTERACTIVE_COMMAND
+$global:InteractiveCommandId = 0
 Remove-Item -LiteralPath $statusPath -ErrorAction SilentlyContinue
 
 $failed = 0
@@ -85,9 +88,14 @@ try {
 
   foreach ($file in $caseFiles) {
     $name = $file.BaseName
-    $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
     $sw = [Diagnostics.Stopwatch]::StartNew()
     try {
+      # Every case starts from the same place; the reset has its own wait, outside the case's budget.
+      # A minimized window draws no frames and could never answer: bring it up first.
+      Activate-App $app | Out-Null
+      Invoke-InteractiveReset
+      $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
+      $sw.Restart()
       Activate-App $app | Out-Null
       $hwnd = $app.MainWindowHandle
       $uiaRoot = Get-UiaRoot $hwnd

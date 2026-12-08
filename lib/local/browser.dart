@@ -112,7 +112,7 @@ class RepoBrowser extends ChangeNotifier {
     this.onReport,
     this.lister = const SystemDirectoryLister(),
     Env? env,
-  })  : _directory = _clean(startDirectory),
+  })  : _directory = _clean(startDirectory, windows: (env ?? Env.system()).isWindows),
         isWindows = (env ?? Env.system()).isWindows;
 
   /// The file system the walk reads.
@@ -162,7 +162,7 @@ class RepoBrowser extends ChangeNotifier {
   String get directory => _directory;
   String _directory;
 
-  set directory(String value) => _directory = _clean(value);
+  set directory(String value) => _directory = _clean(value, windows: isWindows);
 
   List<String> repos = const [];
   bool scanning = false;
@@ -223,11 +223,11 @@ class RepoBrowser extends ChangeNotifier {
   /// How often found repositories are published while a walk runs.
   static const publishEvery = Duration(milliseconds: 100);
 
-  static String _clean(String path) => canonicalPath(path);
+  static String _clean(String path, {bool? windows}) => canonicalPath(path, windows: windows);
 
   /// True for a path that sits inside a `.git` folder, in any casing.
-  static bool _belowGitDir(String path) {
-    for (final segment in _clean(path).split('/')) {
+  static bool _belowGitDir(String path, {bool? windows}) {
+    for (final segment in _clean(path, windows: windows).split('/')) {
       if (segment.toLowerCase() == '.git') return true;
     }
     return false;
@@ -417,11 +417,11 @@ class RepoBrowser extends ChangeNotifier {
       final fan = _Fan();
       for (final child in children) {
         if (!child.isDirectory || child.isLink) continue;
-        final clean = _clean(child.path);
+        final clean = _clean(child.path, windows: isWindows);
         final name = _paths.basename(clean);
         // Never below a `.git`, whatever its casing: objects, refs and the rest
         // are nobody's checkout and are expensive to enumerate.
-        final why = _belowGitDir(clean) ? 'version control data' : CrawlRules.byName(clean, windows: isWindows);
+        final why = _belowGitDir(clean, windows: isWindows) ? 'version control data' : CrawlRules.byName(clean, windows: isWindows);
         if (why != null) {
           skip(clean, why);
           continue;

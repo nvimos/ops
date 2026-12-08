@@ -6,7 +6,6 @@ import '../preview_pane.dart';
 import '../side_pane.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// The preview while the next file loads: what it showed stays, dimmed and not clickable, so the
 /// pane is never blank between two files. Only this listens to [pending]; the pane is the same
@@ -123,11 +122,8 @@ class _SideTab extends StatelessWidget {
   /// only the first tooltip's overlay link, and the other bubble would be an orphan node the Windows
   /// accessibility bridge rejects (see `test/support/tooltip_semantics.dart`).
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: tip,
-      child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap, focusNode: focusNode),
-    ),
+  Widget build(BuildContext context) => Tip(
+    tip,
+    child: SmallButton(label, icon: icon, primary: chosen, onPressed: onTap, focusNode: focusNode),
   );
 }

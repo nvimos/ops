@@ -1,0 +1,45 @@
+{
+ "facts": {},
+ "calls": {
+  "config -z --get-regexp ^remote\\..+\\.url$": [
+   {
+    "exit": 1,
+    "out": "",
+    "err": ""
+   },
+   {
+    "exit": 1,
+    "out": "",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname)%1f%(objectname)%1f%(committerdate:unix)%1f%(subject)%1e refs/remotes": [
+   {
+    "exit": 0,
+    "out": "",
+    "err": ""
+   }
+  ],
+  "for-each-ref --format=%(refname:lstrip=2)%1f%(upstream:lstrip=2)%1f%(upstream:track)%1e refs/heads": [
+   {
+    "exit": 0,
+    "out": "main\u001f\u001f\u001e\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --git-common-dir": [
+   {
+    "exit": 0,
+    "out": ".git\n",
+    "err": ""
+   }
+  ],
+  "rev-parse --show-toplevel": [
+   {
+    "exit": 0,
+    "out": "{work/}\n",
+    "err": ""
+   }
+  ]
+ }
+}
