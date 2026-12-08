@@ -16,7 +16,9 @@ flutter := $(flutter_root)/bin/flutter.bat
 port    ?= 6666
 # Per-test timeout of make test; dart_test.yaml (plain flutter test) repeats it, keep the two equal.
 test_timeout ?= 55s
-test_concurrency ?= 4
+# Test files at a time; empty: one per physical core, counted by the machine that runs them.
+test_concurrency ?=
+concurrency_flag = $(if $(test_concurrency),--concurrency=$(test_concurrency))
 # Parallel jobs of the native build (CMake / MSBuild); `cmake --build` reads CMAKE_BUILD_PARALLEL_LEVEL.
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)
@@ -91,10 +93,10 @@ build:
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
 test: ## all tests (headless Neovim)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag)
 
 test-fast: ## all tests, stop at the first failure
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) --concurrency=$(test_concurrency) --fail-fast
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --fail-fast
 
 analyze: ## static analysis
 	$(flutter) analyze $(analyze_flags)
@@ -269,7 +271,7 @@ mac-ngrok-url: ## the ssh command for the Mac's current ngrok address
 files ?=
 # relay=<path>: a relay checkout other than ../nvimos-relay (a relay worktree of the same work).
 relay ?=
-mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' -Concurrency $(test_concurrency) $(if $(relay),-Relay '$(relay)',)
+mac_run = $(mac_args) $(if $(dirty),-Dirty,) -Timeout '$(test_timeout)' $(if $(test_concurrency),-Concurrency $(test_concurrency))$(if $(relay),-Relay '$(relay)',)
 
 mac-test: ## tests on the Mac, the whole suite or files="test/a_test.dart ..." (dirty=1: uncommitted too)
 	pwsh -NoProfile -File tool/mac.ps1 -What test $(mac_run) -Files '$(files)'

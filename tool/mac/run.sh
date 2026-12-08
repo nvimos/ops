@@ -9,6 +9,7 @@ set -euo pipefail
 
 what=$1 dir=$2 slot=$3 commit=$4 relay_commit=$5 timeout=$6 concurrency=$7
 shift 7
+[ "$concurrency" != 0 ] || concurrency=$(sysctl -n hw.physicalcpu)
 ts=$HOME/$dir
 export PATH=$HOME/tools/flutter/bin:$HOME/tools/nvim/bin:$PATH
 
