@@ -80,9 +80,14 @@ second grader, one-way doors, corrections become checks): read it before buildin
   `make live` (built with `C:`) fails on framework/engine mismatches such as `SemanticsRole` not
   exhaustively matched (2026-11-19). Check `"flutterRoot"` in `package_config.json` if a reload
   breaks oddly; `C:/tools/flutter/bin/flutter pub get` repairs it.
+- Saved git answers (`test/support/git_tape.dart`, `test/fixtures/git_tapes/`): a few cases of
+  `remote_branches_test` replay text recorded from real git, for slow read-only cases only.
+  `NVIMOS_GIT_TAPES=verify` compares it with real git, `record` rewrites it. The verify run belongs
+  to the extensive tests, run once or twice a year or when git changes, not to every CI run (the
+  user, 2026-12-08). A git other than the recording one may answer differently.
 - `make test` runs one test file per physical core, not per thread (the user, 2026-12-08):
-  `tool/test.ps1` counts them, here and in CI, and `make mac-test` the Mac's. `test_concurrency=N`
-  overrides. The Neovim tests `pr_state_test` "Down past the last file…" and `status_store_test`
+  `tool/test.ps1` counts them, and `make mac-test` the Mac's; CI passes one per thread, its runners
+  have few cores. `test_concurrency=N` overrides. The Neovim tests `pr_state_test` "Down past the last file…" and `status_store_test`
   ("two mode states…", TASK-272 `retry: 2`) failed at 4 and passed one at a time; rerun them with
   `--concurrency=1` before treating them as regressions.
 - A test that needs another platform uses `variant: TargetPlatformVariant.only(TargetPlatform.windows)`,

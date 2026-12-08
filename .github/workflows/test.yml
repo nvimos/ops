@@ -97,7 +97,9 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
         if: inputs.files == ''
-      - run: pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s
+      # One test file per thread here, not per core: the runners have few cores (the user, 2026-12-08).
+      - run: ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)"
+        shell: pwsh
         if: inputs.files == ''
         env:
           NVIMOS_BACKEND: ${{ github.workspace }}/relay
@@ -116,7 +118,7 @@ jobs:
           $failed = 0
           foreach ($i in 1..$times) {
             "--- run $i of $times"
-            pwsh -NoProfile -File tool/test.ps1 -Flutter flutter --timeout 45s @files
+            ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" @files
             if ($LASTEXITCODE -ne 0) { $failed++ }
           }
           "$failed of $times runs failed"

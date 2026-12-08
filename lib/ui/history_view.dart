@@ -240,8 +240,8 @@ class HistoryViewState extends State<HistoryView> {
         st.toggleOverview();
         return KeyEventResult.handled;
       }
-      if (e.character == 'u' || e.logicalKey == LogicalKeyboardKey.keyU) {
-        _keys.pressLogical(LogicalKeyboardKey.keyU);
+      if (commandChar(e) == 'u') {
+        st.toggleOverview();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
