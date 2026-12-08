@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../backend/models.dart';
 import '../state/merge_conflict.dart';
+import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'merge_dialogs.dart';
 import 'widgets.dart';
@@ -19,19 +20,37 @@ class ConflictPane extends StatefulWidget {
 }
 
 class _ConflictPaneState extends State<ConflictPane> {
+  /// Kept: the pane is gone once the merge was made plain, and the note still has to show.
+  late ScaffoldMessengerState _messenger;
+
   @override
   void initState() {
     super.initState();
     _recheck();
   }
 
-  /// Run the pre-flight again; a note (no conflicts any more) or an error shows as a snackbar.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.of(context);
+  }
+
+  /// Run the pre-flight again; a note (no conflicts any more) or an error shows as a snackbar. A
+  /// merge that holds work is asked about first.
   Future<void> _recheck() async {
-    if (widget.controller.current == null) return;
-    final r = await widget.controller.recheck();
-    if (!mounted) return;
-    if (r.error != null) return showActionError(context, r.error);
-    if (r.note != null) _note(context, r.note!);
+    final controller = widget.controller;
+    if (controller.current == null) return;
+    var r = await controller.recheck();
+    final gone = r.gone;
+    if (gone != null) {
+      if (!mounted || !await _askCleanly(context, gone)) return controller.keepMerge();
+      r = await controller.mergeCleanly(gone);
+    }
+    if (r.error != null) {
+      if (mounted) showActionError(context, r.error);
+    } else if (r.note != null && _messenger.mounted) {
+      _note(_messenger, r.note!);
+    }
   }
 
   @override
@@ -86,7 +105,27 @@ Future<void> finishMerge(BuildContext context, ConflictController controller, Me
   ),
 );
 
-void _note(BuildContext context, String text) => ScaffoldMessenger.of(context)
+/// The conflicts are gone, but the open merge holds work: merge cleanly, or keep it (Cancel).
+Future<bool> _askCleanly(BuildContext context, GoneConflicts gone) {
+  final c = gone.merge;
+  final lost = switch (gone.work) {
+    null => 'Ops cannot tell what was done in the open merge (it was started by an older relay or version). '
+        'It conflicted in:\n${c.files.join('\n')}',
+    final work => 'The open merge holds your resolutions and edits in:\n${work.join('\n')}',
+  };
+  return confirm(
+    context,
+    title: 'The conflicts are gone',
+    text: '${c.head} now merges into ${c.base} without conflicts.\n$lost\n\n'
+        'Merging cleanly throws the open merge away. Cancel keeps it as it is, in ${c.path}.',
+    okLabel: 'Merge cleanly',
+    okTip: 'Merge ${c.head} into ${c.base}, then delete the open merge with what was done in it',
+    danger: true,
+    keep: true,
+  );
+}
+
+void _note(ScaffoldMessengerState messenger, String text) => messenger
   ..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 3)));
 

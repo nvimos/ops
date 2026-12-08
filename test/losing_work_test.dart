@@ -81,6 +81,19 @@ Future<void> _finishButton(WidgetTester t, _Merge m) => t.pumpWidget(
   ),
 );
 
+/// The conflict view as the app opens it: shown only while a merge is open.
+Future<void> _openView(WidgetTester t, _Merge m) => t.pumpWidget(
+  MaterialApp(
+    theme: buildTheme(),
+    home: Scaffold(
+      body: ListenableBuilder(
+        listenable: m.conflicts,
+        builder: (_, _) => m.conflicts.current == null ? const SizedBox() : ConflictPane(controller: m.conflicts),
+      ),
+    ),
+  ),
+);
+
 Future<void> _until(WidgetTester t, Finder finder, {bool gone = false}) async {
   await pumpUntil(t, () => finder.evaluate().isEmpty == gone, timeout: const Duration(seconds: 20));
   expect(finder, gone ? findsNothing : findsOneWidget);
@@ -121,6 +134,60 @@ void main() {
     await _until(t, find.textContaining('Not rebased: c.txt changed'));
     expect(m.file('c.txt').readAsStringSync(), 'edited meanwhile\n');
     expect(await t.runAsync(m.refs), before);
+  }, timeout: _long);
+
+  testWidgets('conflicts gone under a worked-on merge: asked, Esc keeps it, Merge cleanly merges', (t) async {
+    final m = await _real(t, () async {
+      final m = await _Merge.start();
+      await m.resolve();
+      await _commit(m.temp, {'a.txt': 'theirs\n'}); // main takes feature's text: no conflict now
+      return m;
+    });
+    final before = await t.runAsync(m.refs);
+    final question = find.text('The conflicts are gone');
+
+    await _openView(t, m);
+    await _until(t, question);
+    expect(find.textContaining('resolutions and edits in:\na.txt'), findsOneWidget);
+    await expectTooltipsInSemantics(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await _until(t, question, gone: true);
+    await _pause(t);
+    expect(m.file('a.txt').readAsStringSync(), 'resolved by hand\n');
+    expect(m.conflicts.current, isNotNull);
+    expect(await t.runAsync(m.refs), before);
+
+    // opened again: asked again; a file edited meanwhile stops the clean merge
+    await t.pumpWidget(const SizedBox());
+    await _openView(t, m);
+    await _until(t, question);
+    m.file('c.txt').writeAsStringSync('edited meanwhile\n');
+    await t.tap(find.text('Merge cleanly'));
+    await _until(t, find.textContaining('Not merged: c.txt changed'));
+    expect(m.file('a.txt').readAsStringSync(), 'resolved by hand\n');
+    expect(await t.runAsync(m.refs), before);
+
+    await t.pumpWidget(const SizedBox());
+    await _openView(t, m);
+    await _until(t, question);
+    await t.tap(find.text('Merge cleanly'));
+    await pumpUntil(t, () => m.conflicts.current == null);
+    expect(Directory(m.path).existsSync(), isFalse);
+    expect(await t.runAsync(m.refs), isNot(before));
+  }, timeout: _long);
+
+  testWidgets('conflicts gone under an untouched merge: made plain, with a note', (t) async {
+    final m = await _real(t, () async {
+      final m = await _Merge.start();
+      await _commit(m.temp, {'a.txt': 'theirs\n'});
+      return m;
+    });
+    final before = await t.runAsync(m.refs);
+    await _openView(t, m);
+    await _until(t, find.textContaining('The conflicts are gone: feature merges into main'));
+    expect(find.text('The conflicts are gone'), findsNothing);
+    expect(Directory(m.path).existsSync(), isFalse);
+    expect(await t.runAsync(m.refs), isNot(before));
   }, timeout: _long);
 
   test('what the question says when nothing was done, or when that cannot be told', () async {

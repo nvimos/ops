@@ -1256,6 +1256,15 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
             `=======` line; the error names the file and the first marker line, and the file stays
             unresolved
           - "finish" (enabled once every file is added) completes the merge; "abort" throws it away
+          - the view checks again when it opens; when the branches now merge cleanly:
+            - nothing was resolved or edited in the open merge: it is removed, the merge is made
+              plain and a note says the conflicts are gone
+            - else (or when that cannot be told) nothing is removed and "The conflicts are gone"
+              asks, naming the files
+              - Cancel (default; Enter, Space, Esc): the merge stays; asked again the next time
+                the view opens
+              - Merge cleanly (red): merges, then deletes the open merge; a refused merge keeps it,
+                and so does a file changed while the question was open
             - verify first: no unmerged path left, no conflict marker in a staged file; tests and
               analysis are optional, not a gate
             - then the commit in the merge worktree, base moves with `update-ref` guarded by the commit
