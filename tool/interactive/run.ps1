@@ -1,15 +1,21 @@
-# Run all tool/interactive/cases/*.ps1 against a real ops.exe window.
+# Run tool/interactive/cases/*.ps1 against a real ops.exe window.
 # make test-interactive → this script. Not part of make test.
+#
+# Plain cases share one window over one throwaway repository. A verify case (cases/verify-*.ps1)
+# gets its own window, repository and APPDATA, and a line in out/verify/report.md.
 #
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
-#   pwsh -File tool/interactive/run.ps1 -Exe path\to\ops.exe -Case dirs-gi
-#   pwsh -File tool/interactive/run.ps1 -CaseTimeoutSeconds 20
+#   pwsh -File tool/interactive/run.ps1 -Case dirs-gi
+#   pwsh -File tool/interactive/run.ps1 -Case verify-*
+#   pwsh -File tool/interactive/run.ps1 -Exe path\to\ops.exe -CaseTimeoutSeconds 90
 
 param(
   [string]$Exe = '',
+  # A case name, or a wildcard.
   [string]$Case = '',
   # Per-case budget after the window is up (measured: dirs-gi ~10s, escape-alt-bracket ~3s).
+  # A verify case that declares more gets what it declares.
   [int]$CaseTimeoutSeconds = 20,
   # Wait for ops.exe to show a window (startup only).
   [int]$StartupTimeoutSeconds = 45
@@ -17,111 +23,233 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-if (-not $Exe) {
+$ownBuild = -not $Exe
+if ($ownBuild) {
   $Exe = Join-Path $root 'build\windows\x64\runner\Debug\ops.exe'
 }
 if (-not (Test-Path -LiteralPath $Exe)) {
-  throw "no $Exe — run make dev first, or pass -Exe"
+  Write-Host "no $Exe - run make dev first, or pass exe="
+  exit 2
 }
 $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
 . (Join-Path $PSScriptRoot 'harness.ps1')
-$global:InteractiveCaseTimeoutSeconds = $CaseTimeoutSeconds
+. (Join-Path $PSScriptRoot 'verify.ps1')
+
+# This checkout's build must be as new as its sources; a build named with -Exe is only reported.
+$stale = Get-StaleReason $root $Exe
+if ($stale -and $ownBuild) {
+  Write-Host "stale build: $stale"
+  Write-Host "run make dev first (to run this build anyway: make test-interactive exe=$Exe)"
+  exit 2
+}
+Get-AutoHotkey | Out-Null
 
 $casesDir = Join-Path $PSScriptRoot 'cases'
 $caseFiles = @(Get-ChildItem -LiteralPath $casesDir -Filter '*.ps1' | Sort-Object Name)
 if ($Case) {
-  $caseFiles = @($caseFiles | Where-Object { $_.BaseName -eq $Case })
+  $caseFiles = @($caseFiles | Where-Object { $_.BaseName -like $Case })
   if ($caseFiles.Count -eq 0) { throw "no case '$Case' in $casesDir" }
 }
+$plainCases = @($caseFiles | Where-Object { $_.BaseName -notlike 'verify-*' })
+$verifyCases = @($caseFiles | Where-Object { $_.BaseName -like 'verify-*' })
 
 $work = Join-Path $env:TEMP ('nvimos-interactive-' + [guid]::NewGuid().ToString('n').Substring(0, 8))
-$appData = Join-Path $work 'appdata'
-$repo = Join-Path $work 'repo'
-New-Item -ItemType Directory -Force -Path $appData, (Join-Path $repo 'alpha'), (Join-Path $repo 'beta') | Out-Null
-Push-Location $repo
-try {
-  git -c core.fsmonitor=false init -q -b main
-  git -c core.fsmonitor=false config user.name 'Interactive Test'
-  git -c core.fsmonitor=false config user.email 'interactive@test.local'
-  git -c core.fsmonitor=false config core.autocrlf false
-  Set-Content -Path (Join-Path $repo 'README.md') -Value "interactive`n" -NoNewline
-  git -c core.fsmonitor=false add README.md
-  $env:GIT_AUTHOR_DATE = '2026-12-01T12:00:00 +0100'
-  $env:GIT_COMMITTER_DATE = $env:GIT_AUTHOR_DATE
-  git -c core.fsmonitor=false commit -q -m 'start'
-  git -c core.fsmonitor=false branch -q other
-} finally {
-  Pop-Location
-  Remove-Item Env:GIT_AUTHOR_DATE -ErrorAction SilentlyContinue
-  Remove-Item Env:GIT_COMMITTER_DATE -ErrorAction SilentlyContinue
+New-Item -ItemType Directory -Force -Path $work | Out-Null
+
+# The app and the fixtures see none of the user's settings: APPDATA per window, git's global
+# configuration an own file, and no variable that points git or the app somewhere else.
+$changedEnv = 'APPDATA', 'OPS_INTERACTIVE', 'OPS_INTERACTIVE_STATUS', 'OPS_INTERACTIVE_COMMAND',
+'GIT_CONFIG_GLOBAL', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'NVIMOS_ADDR'
+$savedEnv = @{}
+foreach ($name in $changedEnv) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
+
+function Set-RunEnvironment {
+  foreach ($name in 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'NVIMOS_ADDR') {
+    [Environment]::SetEnvironmentVariable($name, $null)
+  }
+  $gitConfig = Join-Path $work 'gitconfig'
+  Set-Content -LiteralPath $gitConfig -Value "[core]`n`tfsmonitor = false`n`tautocrlf = false"
+  $env:GIT_CONFIG_GLOBAL = $gitConfig
+  $env:OPS_INTERACTIVE = '1'
 }
 
-$prevAppData = $env:APPDATA
-$env:APPDATA = $appData
-$statusPath = Join-Path $work 'status.json'
-$env:OPS_INTERACTIVE = '1'
-$env:OPS_INTERACTIVE_STATUS = $statusPath
-$global:InteractiveStatusPath = $statusPath
-$env:OPS_INTERACTIVE_COMMAND = Join-Path $work 'command.json'
-$global:InteractiveCommandPath = $env:OPS_INTERACTIVE_COMMAND
-$global:InteractiveCommandId = 0
-Remove-Item -LiteralPath $statusPath -ErrorAction SilentlyContinue
-
-$failed = 0
-$app = $null
-try {
+# Start the app on $repo with its own APPDATA, status and command files under $dir.
+function Start-CaseApp([string]$dir, [string]$repo) {
+  $appData = Join-Path $dir 'appdata'
+  New-Item -ItemType Directory -Force -Path $appData | Out-Null
+  $env:APPDATA = $appData
+  $env:OPS_INTERACTIVE_STATUS = Join-Path $dir 'status.json'
+  $env:OPS_INTERACTIVE_COMMAND = Join-Path $dir 'command.json'
+  $global:InteractiveStatusPath = $env:OPS_INTERACTIVE_STATUS
+  $global:InteractiveCommandPath = $env:OPS_INTERACTIVE_COMMAND
+  $global:InteractiveCommandId = 0
   $app = Start-Process -FilePath $Exe -ArgumentList @($repo) -WorkingDirectory (Split-Path -Parent $Exe) -PassThru
-  $startupDeadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
-  while ((Get-Date) -lt $startupDeadline) {
+  $deadline = (Get-Date).AddSeconds($StartupTimeoutSeconds)
+  while ((Get-Date) -lt $deadline) {
     Start-Sleep -Milliseconds 250
     $app.Refresh()
     if ($app.HasExited) { throw "ops.exe exited (code $($app.ExitCode)) before a window" }
     if ($app.MainWindowHandle -ne [IntPtr]::Zero) { break }
   }
   if ($app.MainWindowHandle -eq [IntPtr]::Zero) {
+    Stop-CaseApp $app
     throw "no window after ${StartupTimeoutSeconds}s"
   }
-
-  $hwnd = Activate-App $app
-  Wait-Idle 800
-
-  foreach ($file in $caseFiles) {
-    $name = $file.BaseName
-    $sw = [Diagnostics.Stopwatch]::StartNew()
-    try {
-      # Every case starts from the same place; the reset has its own wait, outside the case's budget.
-      # A minimized window draws no frames and could never answer: bring it up first.
-      Activate-App $app | Out-Null
-      Invoke-InteractiveReset
-      $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
-      $sw.Restart()
-      Activate-App $app | Out-Null
-      $hwnd = $app.MainWindowHandle
-      $uiaRoot = Get-UiaRoot $hwnd
-      Remove-Item Function:Run-Case -ErrorAction SilentlyContinue
-      . $file.FullName
-      Run-Case -App $app -Hwnd $hwnd -Root $uiaRoot
-      Assert-CaseTimeLeft
-      Write-CaseResult $name $true $sw.ElapsedMilliseconds
-    } catch {
-      $failed++
-      Write-CaseResult $name $false $sw.ElapsedMilliseconds $_.Exception.Message
-    } finally {
-      $global:InteractiveCaseDeadline = $null
-    }
-  }
-} finally {
-  if ($null -ne $app -and -not $app.HasExited) {
-    [void][OpsInteractive]::PostMessage($app.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
-    if (-not $app.WaitForExit(5000)) { $app.Kill() }
-  }
-  $env:APPDATA = $prevAppData
-  try { Remove-Item -Recurse -Force $work -ErrorAction SilentlyContinue } catch {}
+  return $app
 }
 
-if ($failed -gt 0) {
-  Write-Host ("{0} case(s) failed" -f $failed)
+function Stop-CaseApp($app) {
+  if ($null -eq $app -or $app.HasExited) { return }
+  [void][OpsInteractive]::PostMessage($app.MainWindowHandle, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero)
+  if (-not $app.WaitForExit(5000)) {
+    $app.Kill($true)
+    [void]$app.WaitForExit(5000)
+  }
+}
+
+# Returns the number of cases that failed.
+function Invoke-PlainCases([object[]]$files) {
+  $dir = Join-Path $work 'plain'
+  $repo = Join-Path $dir 'repo'
+  $failures = 0
+  $app = $null
+  try {
+    New-FixtureRepo $repo
+    New-Item -ItemType Directory -Force -Path (Join-Path $repo 'alpha'), (Join-Path $repo 'beta') | Out-Null
+    Set-FixtureFile $repo 'README.md' 'interactive'
+    Invoke-Git $repo add README.md | Out-Null
+    Invoke-Git $repo commit -q -m 'start' | Out-Null
+    Invoke-Git $repo branch -q other | Out-Null
+    $app = Start-CaseApp $dir $repo
+    Activate-App $app | Out-Null
+    Wait-Idle 800
+
+    foreach ($file in $files) {
+      $name = $file.BaseName
+      $sw = [Diagnostics.Stopwatch]::StartNew()
+      try {
+        # Every case starts from the same place; the reset has its own wait, outside the case's budget.
+        # A minimized window draws no frames and could never answer: bring it up first.
+        Activate-App $app | Out-Null
+        Invoke-InteractiveReset
+        $global:InteractiveCaseTimeoutSeconds = $CaseTimeoutSeconds
+        $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($CaseTimeoutSeconds)
+        $sw.Restart()
+        Activate-App $app | Out-Null
+        $hwnd = $app.MainWindowHandle
+        $uiaRoot = Get-UiaRoot $hwnd
+        Remove-Item Function:Run-Case -ErrorAction SilentlyContinue
+        . $file.FullName
+        Run-Case -App $app -Hwnd $hwnd -Root $uiaRoot | Out-Host
+        Assert-CaseTimeLeft
+        Write-CaseResult $name $true $sw.ElapsedMilliseconds
+      } catch {
+        $failures++
+        Write-CaseResult $name $false $sw.ElapsedMilliseconds $_.Exception.Message
+      } finally {
+        $global:InteractiveCaseDeadline = $null
+      }
+    }
+  } catch {
+    # No window for them: every plain case counts, and the verify cases still run.
+    $failures = $files.Count
+    foreach ($file in $files) { Write-CaseResult $file.BaseName $false -1 $_.Exception.Message }
+  } finally {
+    try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
+  }
+  return $failures
+}
+
+function Invoke-VerifyCase([System.IO.FileInfo]$file) {
+  $name = $file.BaseName
+  $CaseInfo = $null
+  $app = $null
+  $problem = ''
+  $sw = [Diagnostics.Stopwatch]::StartNew()
+  Reset-Checks
+  $global:VerifyShots.Clear()
+  $global:VerifyShotPrefix = $name
+  try {
+    Remove-Item Function:Run-Case, Function:Setup-Case -ErrorAction SilentlyContinue
+    . $file.FullName
+    $dir = Join-Path $work $name
+    $repo = Join-Path $dir 'repo'
+    Setup-Case -Repo $repo | Out-Host
+    $app = Start-CaseApp $dir $repo
+    Activate-App $app | Out-Null
+    # An older build answers the reset too, but without the fields: say that, not "timed out".
+    Invoke-InteractiveReset 30000
+    $probe = (Read-InteractiveStatus).probe
+    if ($probe -ne $global:InteractiveProbeVersion) {
+      throw "this ops.exe writes status version '$probe', the harness needs $($global:InteractiveProbeVersion): run make dev"
+    }
+    $budget = [Math]::Max($CaseTimeoutSeconds, [int]$CaseInfo.timeout)
+    $global:InteractiveCaseTimeoutSeconds = $budget
+    $global:InteractiveCaseDeadline = (Get-Date).AddSeconds($budget)
+    $sw.Restart()
+    Activate-App $app | Out-Null
+    Run-Case -App $app -Repo $repo | Out-Host
+  } catch {
+    $problem = $_.Exception.Message
+    $global:InteractiveCaseDeadline = $null
+    if ($app -and -not $app.HasExited) { Save-Shot $app 'stopped' }
+  } finally {
+    $global:InteractiveCaseDeadline = $null
+    try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
+  }
+  if ($null -eq $CaseInfo) {
+    $CaseInfo = @{ task = '?'; box = $name; checks = @(); did = '-'; expected = '-'; notCovered = '-'; keep = '-' }
+  }
+  return New-CaseResult $name $CaseInfo $global:VerifyRecords.ToArray() $problem $sw.ElapsedMilliseconds $global:VerifyShots.ToArray()
+}
+
+# The report is written after every case, so a run stopped halfway still says what it did.
+# Returns the number of checks that are not verified.
+function Invoke-VerifyCases([object[]]$files) {
+  $out = Join-Path $root 'out\verify'
+  New-Item -ItemType Directory -Force -Path $out | Out-Null
+  Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -eq 'report.md' -or $_.Name -like 'verify-*.png' } |
+    Remove-Item -Force
+  $global:VerifyShotDir = $out
+  $report = Join-Path $out 'report.md'
+  $head = & git -C $root log -1 '--format=%h %s' 2>$null
+  $header = @(
+    "run: $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
+    "exe: $Exe"
+    "checkout: $head"
+    'repositories, APPDATA and git global config: throwaway, under %TEMP%'
+  )
+  if ($stale) { $header += "WARNING, stale build: $stale" }
+
+  $results = [System.Collections.Generic.List[object]]::new()
+  Set-Content -LiteralPath $report -Value (Format-Report @() $header $files.Count) -NoNewline
+  foreach ($file in $files) {
+    $r = Invoke-VerifyCase $file
+    $results.Add($r)
+    Set-Content -LiteralPath $report -Value (Format-Report $results.ToArray() $header $files.Count) -NoNewline
+    Write-Host ("{0,13} {1,6}ms {2} {3}" -f $r.verdict, $r.ms, $r.name, $r.problem)
+  }
+  Write-Host "report $report"
+  return @($results | Where-Object { $_.verdict -ne 'verified' }).Count
+}
+
+$bad = 0
+try {
+  Set-RunEnvironment
+  if ($plainCases.Count) { $bad += Invoke-PlainCases $plainCases }
+  if ($verifyCases.Count) { $bad += Invoke-VerifyCases $verifyCases }
+} finally {
+  foreach ($name in $changedEnv) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) }
+  # The app or git may hold a file for a moment after closing.
+  for ($try = 1; $try -le 5 -and (Test-Path -LiteralPath $work); $try++) {
+    try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Seconds 1 }
+  }
+  if (Test-Path -LiteralPath $work) { Write-Host "left behind, delete by hand: $work" }
+}
+
+if ($bad -gt 0) {
+  Write-Host ("{0} case(s) not passed" -f $bad)
   exit 1
 }
 Write-Host 'all interactive cases passed'

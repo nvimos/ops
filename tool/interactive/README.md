@@ -5,19 +5,54 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 
 - **Not** part of `make test`, `make test-maintain`, or CI for now.
 - Run: `make test-interactive` (needs `make dev` first, or pass `exe=`).
+  - `case=dirs-gi` runs one file, `case=verify-*` only the verify checks (a wildcard)
+  - with no exe or a build older than `lib/`, `packages/`, `windows/runner/` or `pubspec.yaml` it
+    stops before any window and says `make dev`; `exe=` runs a build anyway (the report says it is
+    stale)
 - Per-case timeout: **20s** default (`interactive_timeout=30` to raise). Startup wait is separate (45s).
-- Takes the keyboard for a few seconds; run from a console you can leave alone.
+- Takes the keyboard for a few minutes; run from a console you can leave alone. Keys are sent only
+  while the app's window is the active one.
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
   status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
-- One process runs every case. Before each, the runner does a **soft reset**: it writes
+- One process runs every plain case. Before each, the runner does a **soft reset**: it writes
   `{"op":"reset","id":N}` to the command file (`OPS_INTERACTIVE_COMMAND`) and waits until the status
   says `done: N`, `mode: pullRequest`, `focus: shell`. The app closes dialogs and menus, empties
   the back trail and goes to Pull request; same folder, no restart. It does not undo changes to the
   repository or clear filter text.
 - Timings measured before the reset existed: startup about 7–8 s once, `dirs-gi` about 10–13 s,
   `escape-alt-bracket` about 3 s.
+
+## Verify checks
+
+`cases/verify-*.ps1` work through `## Verify` boxes (TASK-298). Each has its own window, throwaway
+repository, `APPDATA` and git global config, and writes a line to `out/verify/report.md` with
+screenshots beside it. The run ticks no box: the user reads the report and does that.
+
+| case                        | task     | box                                          | keep    |
+|-----------------------------|----------|----------------------------------------------|---------|
+| verify-commit-question-mark | TASK-242 | a commit message accepts `?`                 | keep    |
+| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch    | keep    |
+| verify-switch-untracked     | TASK-290 | losing work, case 4: untracked file, switch  | one-off |
+| verify-untrack-staged       | TASK-291 | losing work, case 7: staged version, untrack | one-off |
+| verify-outside-commit       | TASK-186 | `git commit` in a terminal shows in Changes  | one-off |
+
+- Verdicts
+  - `verified`: every check the case declares ran and held, and nothing else went wrong
+  - `failed`: a check did not hold
+  - `could not run`: anything else (no window, keys that did nothing visible, a timeout)
+- Not picked: losing work case 1 (merge again after a restart), because Merge has no key
+- A case file
+  - `$CaseInfo`: `task`, `box`, `did`, `expected`, `checks` (the ids that must all hold),
+    `notCovered`, `keep`, `timeout` (seconds; `interactive_timeout=` can only raise it)
+  - `Setup-Case -Repo <path>` makes the repository; no window needed
+  - `Run-Case -App <process> -Repo <path>`: `Assert-Ready` for what must be so before judging,
+    `Assert-Check` for what the app must do
+- The status file also has `probe` (its version), `dialogOpen`, `dialog` (the words), `focusLabel`
+  (the dialog button with the keyboard), `input` (the focused field), `branch`, `statusRead` and
+  `files` (`lib/ui/interactive_snapshot.dart`)
+- Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of
 narrower packs + this suite + `make test-widgets`.

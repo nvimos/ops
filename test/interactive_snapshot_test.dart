@@ -1,0 +1,59 @@
+// The fields `make test-interactive`'s verify cases read from the status file: a dialog's words and
+// the button with the keyboard, the focused field's text, and the repository status.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/backend/models.dart';
+import 'package:nvimos_poc/ui/confirm_dialog.dart';
+import 'package:nvimos_poc/ui/interactive_snapshot.dart';
+
+void main() {
+  testWidgets('a dialog: its words, and the button with the keyboard', (t) async {
+    late BuildContext context;
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      context = c;
+      return const Scaffold(body: Text('behind'));
+    })));
+    expect(interactiveSnapshot(null)['dialogOpen'], isFalse);
+
+    confirm(context, title: 'Switch to feature?', text: 'local.cfg', okLabel: 'Switch', keep: true);
+    await t.pumpAndSettle();
+    final open = interactiveSnapshot(null);
+    expect(open['dialogOpen'], isTrue);
+    expect(open['dialog'], containsAll(<String>['Switch to feature?', 'local.cfg', 'Cancel', 'Switch']));
+    expect(open['dialog'], isNot(contains('behind')));
+    expect(open['focusLabel'], 'Cancel');
+  });
+
+  testWidgets('a dialog without a default button names none', (t) async {
+    late BuildContext context;
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (c) {
+      context = c;
+      return const SizedBox();
+    })));
+    confirm(context, title: 'Drop?', text: 'a.txt', okLabel: 'Drop');
+    await t.pumpAndSettle();
+    expect(interactiveSnapshot(null)['focusLabel'], '');
+  });
+
+  testWidgets('the focused field and the status', (t) async {
+    final controller = TextEditingController(text: 'why?');
+    addTearDown(controller.dispose);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: TextField(controller: controller, autofocus: true))));
+    await t.pump();
+    final status = Status({
+      'branch': 'main',
+      'files': [
+        {'path': 'a.txt', 'staged': true},
+      ],
+    });
+    final s = interactiveSnapshot(status);
+    expect(s['probe'], interactiveProbeVersion);
+    expect(s['input'], 'why?');
+    expect(s['branch'], 'main');
+    expect(s['statusRead'], isTrue);
+    expect(s['files'], [
+      {'path': 'a.txt', 'staged': true, 'unstaged': false, 'untracked': false},
+    ]);
+    expect(interactiveSnapshot(null)['statusRead'], isFalse);
+  });
+}

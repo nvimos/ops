@@ -154,15 +154,26 @@ function Get-AutoHotkey {
   throw 'AutoHotkey v2 not found (expected under C:\Program Files\AutoHotkey\v2\)'
 }
 
-# Tokens: alt+6 enter down gi shift+c escape alt+] …
+# Tokens: alt+6 enter down gi shift+c escape alt+] type:why? …
 function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
   Assert-CaseTimeLeft
-  $ahk = Get-AutoHotkey
-  $script = Join-Path $PSScriptRoot 'ahk\keys.ahk'
-  # Call operator keeps args as separate argv (Start-Process ArgumentList quoting is messy).
-  $output = & $ahk $script "$($app.Id)" @tokens 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    throw "ahk keys failed (exit $LASTEXITCODE): $($tokens -join ' ') $output"
+  $start = [System.Diagnostics.ProcessStartInfo]::new((Get-AutoHotkey))
+  # /ErrorStdOut: a script error is text here, not a dialog that waits for someone.
+  $start.ArgumentList.Add('/ErrorStdOut')
+  $start.ArgumentList.Add((Join-Path $PSScriptRoot 'ahk\keys.ahk'))
+  $start.ArgumentList.Add("$($app.Id)")
+  foreach ($t in $tokens) { $start.ArgumentList.Add($t) }
+  $start.UseShellExecute = $false
+  $start.RedirectStandardOutput = $true
+  $start.RedirectStandardError = $true
+  $keys = [System.Diagnostics.Process]::Start($start)
+  if (-not $keys.WaitForExit(20000)) {
+    $keys.Kill()
+    throw "ahk keys hung: $($tokens -join ' ')"
+  }
+  if ($keys.ExitCode -ne 0) {
+    $output = $keys.StandardOutput.ReadToEnd() + $keys.StandardError.ReadToEnd()
+    throw "ahk keys failed (exit $($keys.ExitCode)): $($tokens -join ' ') $output"
   }
   Wait-Idle 200
   Assert-CaseTimeLeft
@@ -272,4 +283,77 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
   }
   $s = Read-InteractiveStatus
   throw "reset $id not done in ${waitMs}ms (done=$($s.done) mode='$($s.mode)' focus='$($s.focus)' error='$($s.error)')"
+}
+
+# Verify cases (cases/verify-*.ps1) ----------------------------------------------------------------
+
+# The status fields they read; the app writes its own number (lib/ui/interactive_snapshot.dart).
+$global:InteractiveProbeVersion = 2
+
+# Poll until $test, given the status, says true; the status then, or $null after $waitMs. A status
+# that could not be read (no probe field) is never handed to $test.
+function Wait-Status([scriptblock]$test, [int]$waitMs = 8000) {
+  $waitDeadline = (Get-Date).AddMilliseconds((Get-CaseWaitMs $waitMs))
+  while ($true) {
+    $waitStatus = Read-InteractiveStatus
+    if ($waitStatus.probe -and (& $test $waitStatus)) { return $waitStatus }
+    if ((Get-Date) -ge $waitDeadline) { return $null }
+    Start-Sleep -Milliseconds 120
+  }
+}
+
+# The status as it is now, waiting out a half-written file.
+function Get-Status {
+  $s = Wait-Status { $true } 3000
+  Assert-Ready ($null -ne $s) 'the status file could not be read'
+  return $s
+}
+
+# Alt+<digit>; Enter only when that left the keyboard somewhere else than the mode's pane.
+function Enter-Mode([System.Diagnostics.Process]$app, [int]$digit, [string]$mode, [string]$focus) {
+  Send-AhkKeys $app @("alt+$digit")
+  Wait-InteractiveMode $mode
+  if ($null -eq (Wait-Status { param($s) $s.focus -eq $focus } 2000)) { Send-AhkKeys $app @('enter') }
+  Wait-InteractiveFocus $focus
+}
+
+# The window as a PNG in the report's folder (PrintWindow, as tool/shots_live.ps1). A shot that
+# fails is not a failed check.
+$global:VerifyShotDir = ''
+$global:VerifyShotPrefix = ''
+$global:VerifyShots = [System.Collections.Generic.List[string]]::new()
+
+function Save-Shot([System.Diagnostics.Process]$app, [string]$label) {
+  if (-not $global:VerifyShotDir) { return }
+  try {
+    Add-Type -AssemblyName System.Drawing
+    if (-not ('OpsShot' -as [type])) {
+      Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public class OpsShot {
+  [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+}
+'@
+    }
+    Wait-Idle 400
+    $rect = New-Object OpsShot+RECT
+    [void][OpsShot]::GetWindowRect($app.MainWindowHandle, [ref]$rect)
+    $bmp = New-Object System.Drawing.Bitmap ($rect.Right - $rect.Left), ($rect.Bottom - $rect.Top)
+    try {
+      $g = [System.Drawing.Graphics]::FromImage($bmp)
+      $hdc = $g.GetHdc()
+      try { $drawn = [OpsShot]::PrintWindow($app.MainWindowHandle, $hdc, 2) } finally { $g.ReleaseHdc($hdc); $g.Dispose() }
+      if (-not $drawn) { throw 'PrintWindow failed' }
+      $name = "$($global:VerifyShotPrefix)-$label.png"
+      $bmp.Save((Join-Path $global:VerifyShotDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+      $global:VerifyShots.Add($name)
+    } finally {
+      $bmp.Dispose()
+    }
+  } catch {
+    Write-Host "  no screenshot '$label': $($_.Exception.Message)"
+  }
 }

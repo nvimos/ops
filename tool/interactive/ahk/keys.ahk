@@ -3,12 +3,14 @@
 ; sequence tokens separated by spaces, e.g.:
 ;   alt+6 enter down down gi
 ;   shift+c escape escape alt+]
+;   cc type:why? ctrl+enter      (type: sends each character as its own key)
+; Nothing is sent unless the window is the active one, so keys never land elsewhere.
 #Requires AutoHotkey v2.0
 #SingleInstance Force
 Persistent false
 
 if A_Args.Length < 2 {
-  MsgBox "usage: keys.ahk <pid> <token>..."
+  FileAppend "usage: keys.ahk <pid> <token>...`n", "*"
   ExitApp 2
 }
 
@@ -29,7 +31,26 @@ if !WinWaitActive("ahk_pid " pid, , 5) {
 }
 Sleep 200
 
+; Stop at once when another window took the foreground.
+CheckActive(upcoming) {
+  global pid
+  if !WinActive("ahk_pid " pid) {
+    FileAppend "the window lost the foreground before: " upcoming "`n", "*"
+    ExitApp 1
+  }
+}
+
 for token in tokens {
+  CheckActive(token)
+  if SubStr(token, 1, 5) = "type:" {
+    for ch in StrSplit(SubStr(token, 6)) {
+      CheckActive(token)
+      Send "{" ch "}"
+      Sleep 60
+    }
+    Sleep 120
+    continue
+  }
   t := StrLower(token)
   switch t {
     case "enter": Send "{Enter}"
@@ -37,6 +58,9 @@ for token in tokens {
     case "down": Send "{Down}"
     case "up": Send "{Up}"
     case "tab": Send "{Tab}"
+    case "space": Send "{Space}"
+    case "ctrl+enter": Send "^{Enter}"
+    case "shift+i": Send "+i"
     case "gi":
       Send "g"
       Sleep 40
