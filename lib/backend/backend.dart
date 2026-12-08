@@ -263,6 +263,9 @@ class NvimBackend implements RepoBackend, EditorSession {
   Future<void> stageHunk(String path, Hunk h) => _git('stage_hunk', [path, h.ref]);
   @override
   Future<void> unstageHunk(String path, Hunk h) => _git('unstage_hunk', [path, h.ref]);
+  // [Hunk.shownRef] adds a `lines` list to the old `ref` payload, so the relay must read it: an
+  // older relay ignores the lines and discards the hunk by position. The relay is `nvimos/nvim`,
+  // outside this repository, so version-gate the payload there if it lands before the relay does.
   @override
   Future<void> discardHunk(String path, Hunk h) => _git('discard_hunk', [path, h.shownRef]);
   @override

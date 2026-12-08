@@ -44,6 +44,25 @@ void main() {
     await expectLater(backend.mergeAdd(temp.path, 'c.txt'), throwsA(predicate((e) => '$e'.contains('conflict marker'))));
   });
 
+  test('a pick keeps a missing final newline on the line after the hunk', () async {
+    final (temp, backend) = await _open();
+    final file = await temp.write('c.txt', '<<<<<<< HEAD\nours\n=======\ntheirs\n>>>>>>> feature\ntail');
+    await backend.mergePick(temp.path, 'c.txt', 0, 'theirs');
+    expect(await file.readAsBytes(), utf8.encode('theirs\ntail'));
+  });
+
+  test('a pick leaves an unterminated conflict with a base section as it was', () async {
+    final (temp, backend) = await _open();
+    final text = 'before\n<<<<<<< HEAD\nours\n||||||| 1a2b3c4\nbase\n=======\ntheirs\nafter\n';
+    final file = await temp.write('c.txt', text);
+    final before = await file.readAsBytes();
+
+    await backend.mergePick(temp.path, 'c.txt', 0, 'theirs');
+
+    expect(await file.readAsBytes(), before, reason: 'a hunk whose end marker is missing is kept whole');
+    expect(await file.readAsString(), text);
+  });
+
   test('a hunk that gained lines since it was shown is not discarded', () async {
     final (temp, backend) = await _open();
     await temp.write('a.txt', 'one\ntwo\n');
