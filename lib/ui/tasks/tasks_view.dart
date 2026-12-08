@@ -21,6 +21,7 @@ import '../widgets.dart';
 import 'change_detail.dart';
 import 'detail_parts.dart';
 import 'dialogs.dart';
+import 'due_actions.dart';
 import 'legacy_detail.dart';
 import 'milestone_detail.dart';
 import 'rows.dart';
@@ -51,8 +52,9 @@ class TasksView extends StatefulWidget {
   State<TasksView> createState() => TasksViewState();
 }
 
-class TasksViewState extends State<TasksView> implements TaskActions {
+class TasksViewState extends State<TasksView> with TaskDueActions implements TaskActions {
   final prefs = Prefs.load();
+  @override
   late final browser = TaskBrowser(widget.ws, lastSeen: lastSeen);
   Session? _session;
 
@@ -344,7 +346,8 @@ class TasksViewState extends State<TasksView> implements TaskActions {
       PaletteEntry('New change (an agent drafts it)', 'agent', Icons.auto_awesome, newChange),
       PaletteEntry('Read every planning file again', 'r', Icons.refresh, refresh),
       for (final n in browser.navTasks()) PaletteEntry(n.label, 'view', Icons.task_alt, () => browser.go(n)),
-      for (final n in browser.navSources()) PaletteEntry(n.label, 'view', Icons.description_outlined, () => browser.go(n)),
+      for (final n in [browser.navDeadlines(), ...browser.navSources()])
+        PaletteEntry(n.label, 'view', Icons.description_outlined, () => browser.go(n)),
       if (t != null) ...[
         for (final s in ws.statuses) PaletteEntry('Set status: $s', t.id, Icons.flag_outlined, () => setStatus(t, s)),
         if (hasEditor)
@@ -691,6 +694,8 @@ class TasksViewState extends State<TasksView> implements TaskActions {
               headerIcons:
                   browser.view == TView.changes || (browser.view == TView.tasks && browser.groupBy == 'status'),
               onTap: _tapRow,
+              today: browser.today,
+              empty: browser.emptyText,
             ),
           ),
         ),

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 
 import '../../tasks/browser.dart';
+import '../../tasks/deadlines.dart';
 import '../../tasks/inbox.dart';
 import '../../tasks/markdown.dart';
 import '../../tasks/model.dart';
@@ -9,7 +10,9 @@ import '../../tasks/sorter.dart';
 import '../../tasks/workspace.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import 'deadline_row.dart';
 import 'detail_parts.dart';
+import 'due_label.dart';
 import 'icons.dart';
 import 'rich.dart';
 import '../pointer_tooltip.dart';
@@ -27,7 +30,15 @@ class TaskRows extends StatefulWidget {
     this.scrolls = true,
     required this.headerIcons,
     required this.onTap,
+    required this.today,
+    this.empty = 'Nothing here.',
   });
+
+  /// For the colours of the due dates.
+  final DateTime today;
+
+  /// What a list with no rows says.
+  final String empty;
 
   static const rowHeight = 36.0;
 
@@ -70,21 +81,32 @@ class _TaskRowsState extends State<TaskRows> {
   var _kept = <Object, _Kept>{};
   var _used = <Object, _Kept>{};
 
+  Widget _row(Object data) => SizedBox(height: TaskRows.rowHeight, child: rowContent(data, widget.ws, widget.today));
+
   /// The content of the row for [data]; the same instance as last time while nothing it shows changed.
   Widget _content(Object key, Object data) {
     final deps = _rowDeps(data, widget.ws);
-    if (deps == null) return SizedBox(height: TaskRows.rowHeight, child: rowContent(data, widget.ws));
+    if (deps == null) return _row(data);
     final old = _used[key] ?? _kept[key];
     if (old != null && identical(old.data, data) && old.deps == deps) return (_used[key] = old).content;
-    final content = SizedBox(height: TaskRows.rowHeight, child: rowContent(data, widget.ws));
+    final content = _row(data);
     _used[key] = (data: data, deps: deps, content: content);
     return content;
+  }
+
+  /// A new day recolours the due dates: no row may be kept over it.
+  @override
+  void didUpdateWidget(TaskRows old) {
+    super.didUpdateWidget(old);
+    if (old.today == widget.today) return;
+    _kept = {};
+    _used = {};
   }
 
   @override
   Widget build(BuildContext context) {
     final rows = widget.rows;
-    if (rows.isEmpty) return const Empty('Nothing here.');
+    if (rows.isEmpty) return Empty(widget.empty);
     // A new build of the list: what the last one used is what may be kept.
     _kept = _used;
     _used = {};
@@ -112,7 +134,8 @@ class _TaskRowsState extends State<TaskRows> {
 }
 
 /// The row widget for what a list item holds.
-Widget rowContent(Object data, Workspace ws) => switch (data) {
+Widget rowContent(Object data, Workspace ws, DateTime today) => switch (data) {
+  Deadline d => DeadlineRow(d, today),
   Task t => TaskRow(t, ws),
   Change c => ChangeRow(c, ws),
   InboxItem i => InboxRow(i),
@@ -217,6 +240,15 @@ class _SortLabel extends StatelessWidget {
 
 /// The column labels of a view, matching the cells its rows lay out (see each row below).
 Widget listColumns(TaskBrowser b) => switch (b.view) {
+  TView.deadlines => ListColumns(
+    sorter: b.deadlineSort,
+    columns: (w) => [
+      const ColumnLabel('', width: DeadlineRow.iconWidth),
+      ColumnLabel('ID', mode: b.deadlineCols.id, width: DeadlineRow.idWidth),
+      ColumnLabel('Title', mode: b.deadlineCols.title),
+      ColumnLabel('Due', mode: b.deadlineCols.due, width: DueLabel.width, right: true),
+    ],
+  ),
   TView.tasks => ListColumns(
     sorter: b.taskSort,
     columns: (w) => [

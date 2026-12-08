@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
+import 'day_clock.dart';
+import 'deadlines.dart';
 import 'inbox.dart';
 import 'markdown.dart' show Check;
 import 'milestones.dart';
@@ -12,7 +14,7 @@ import '../timing/ui_timing.dart';
 export 'milestones.dart' show openMilestone;
 
 /// What the Tasks mode's main list shows.
-enum TView { inbox, tasks, changes, specs, legacy, milestones }
+enum TView { inbox, deadlines, tasks, changes, specs, legacy, milestones }
 
 // Selection keys: what the detail panel shows. A task is selected by its id (String).
 
@@ -154,7 +156,7 @@ extension LegacyLookup on Workspace {
 );
 
 /// A row of the main list: a group header, or an item with its selection key and what it shows
-/// (a Task, Change, InboxItem, LegacyItem, Requirement or milestone name).
+/// (a Task, Change, Deadline, InboxItem, LegacyItem, Requirement or milestone name).
 class ListRow {
   ListRow.header(String this.title, int this.count) : key = null, data = null;
   ListRow.item(this.key, Object this.data) : title = null, count = null;
@@ -183,7 +185,15 @@ class NavTarget {
 
 /// What the Tasks mode shows: view, filters, grouping, the rows, the selection and J/K movement.
 class TaskBrowser extends ChangeNotifier {
-  TaskBrowser(this.ws, {required this.lastSeen});
+  TaskBrowser(this.ws, {required this.lastSeen, this.now});
+
+  /// The time (tests); the machine's when null.
+  final DateTime Function()? now;
+
+  /// Today, for the deadlines: the day changing is a notice like any other. The view starts it.
+  late final clock = DayClock(now: now)..addListener(notifyListeners);
+
+  DateTime get today => clock.value;
 
   final _sorters = <Sorter<dynamic>>[];
 
@@ -201,6 +211,7 @@ class TaskBrowser extends ChangeNotifier {
       s.dispose();
     }
     if (_wsHooked) ws.removeListener(_wsChanged);
+    clock.dispose();
     selection.dispose();
     selectedRow.dispose();
     super.dispose();
@@ -243,7 +254,7 @@ class TaskBrowser extends ChangeNotifier {
 
   T _navCached<T extends Object>(String name, T Function() compute) {
     _hook();
-    final key = (ws.tasks, ws.changes, ws.branches, lastSeen());
+    final key = (ws.tasks, ws.changes, ws.branches, lastSeen(), today);
     if (_navStale || _navKey != key) {
       _nav.clear();
       _navKey = key;
@@ -344,10 +355,23 @@ class TaskBrowser extends ChangeNotifier {
 
   int get inboxCount => _navCached('inbox', () => inbox(ws, lastSeen()).length);
 
-  /// Every sidebar entry in the order shown: Inbox, the task views by status, the sources, and the
-  /// labels when they are open.
+  /// Everything with a date, soonest first; worked out once per change of the planning or the day.
+  List<Deadline> get deadlines => _navCached('deadlines', () => deadlinesOf(ws));
+
+  /// The Deadlines entry, counting what is overdue or due within a week.
+  NavTarget navDeadlines() {
+    final all = deadlines; // outside the closure below: one cached value must not compute another
+    return _navCached(
+      'deadlineEntry',
+      () => NavTarget('Deadlines', TView.deadlines, count: all.where((d) => dueSoon(daysUntil(d.day, today))).length),
+    );
+  }
+
+  /// Every sidebar entry in the order shown: Inbox, Deadlines, the task views by status, the
+  /// sources, and the labels when they are open.
   List<NavTarget> navAll() => [
     NavTarget('Inbox', TView.inbox, count: inboxCount),
+    navDeadlines(),
     ...navTasks(),
     ...navSources(),
     if (labelsOpen) ...navLabels(),
@@ -524,6 +548,15 @@ class TaskBrowser extends ChangeNotifier {
   late final milestoneSort =
       _sorter<String>([Sorter.asListed(), milestoneCols.name, milestoneCols.due, milestoneCols.changes, milestoneCols.done]);
 
+  late final deadlineCols = (
+    id: SortMode<Deadline>('By id', 'id', Icons.tag, (a, b) => _byText(a.id, b.id)),
+    title: SortMode<Deadline>('By name', 'name', Icons.sort_by_alpha, (a, b) => _byText(a.title, b.title)),
+    due: SortMode<Deadline>('By date', 'date', Icons.event, (a, b) => a.day.compareTo(b.day)),
+  );
+
+  /// "As listed" is soonest first.
+  late final deadlineSort = _sorter<Deadline>([Sorter.asListed(), deadlineCols.id, deadlineCols.title, deadlineCols.due]);
+
   bool _byHint = false;
 
   /// Most tasks share one creation time (over 80%, from 5 tasks up): the date is no use, it was
@@ -605,7 +638,7 @@ class TaskBrowser extends ChangeNotifier {
   /// The list's rows for the current view, filters and sort; cached (see above).
   List<ListRow> rows() {
     _hook();
-    final key = (ws.tasks, lastSeen());
+    final key = (ws.tasks, lastSeen(), today);
     if (_rows == null || _rowsStale || _rowsKey != key) {
       _rows = _buildRows();
       _rowsKey = key;
@@ -616,6 +649,7 @@ class TaskBrowser extends ChangeNotifier {
 
   List<ListRow> _buildRows() => switch (view) {
     TView.inbox => _inboxRows(),
+    TView.deadlines => _deadlineRows(),
     TView.tasks => _taskRows(),
     TView.legacy => _legacyRows(),
     TView.milestones => _milestoneRows(),
@@ -654,6 +688,17 @@ class TaskBrowser extends ChangeNotifier {
         .where((i) => _matches('${i.task?.title ?? ''} ${i.change?.title ?? ''} ${i.legacy?.text ?? ''} ${i.why}')));
     return grouped([sinceSection, ...attentionSections], groupBy_(items, (i) => [i.section]), _inboxKey);
   }
+
+  List<ListRow> _deadlineRows() {
+    final items = deadlineSort.sorted(deadlines.where((d) => _matchesLower(d.searchText)));
+    return grouped(dueGroups, groupBy_(items, (d) => [dueGroup(daysUntil(d.day, today))]), (d) => d.key);
+  }
+
+  /// What an empty list says.
+  String get emptyText => view == TView.deadlines && deadlines.isEmpty
+      ? 'Nothing open has a date.\n\nSet one with the Due menu in the detail of a task or a proposal. It is written as '
+            "due_date: 'YYYY-MM-DD' in a task, or a Due: YYYY-MM-DD line in a proposal.\nA milestone's due date shows here too."
+      : 'Nothing here.';
 
   List<ListRow> _taskRows() {
     final tasks = visibleTasks;
@@ -706,6 +751,7 @@ class TaskBrowser extends ChangeNotifier {
 
   String get title => switch (view) {
     TView.inbox => 'Inbox',
+    TView.deadlines => 'Deadlines',
     TView.changes => 'Changes',
     TView.specs => 'Specs',
     TView.legacy => 'Legacy notes',
