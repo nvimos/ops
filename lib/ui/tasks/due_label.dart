@@ -51,7 +51,7 @@ class DueLabel extends StatelessWidget {
   final bool open;
 
   /// Room for `24 Sep 2027`.
-  static const width = 74.0;
+  static const width = 76.0;
 
   @override
   Widget build(BuildContext context) => SizedBox(

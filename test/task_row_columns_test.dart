@@ -34,7 +34,9 @@ void main() {
       MaterialApp(
         theme: buildTheme(),
         home: Scaffold(
-          body: Column(children: [for (final x in tasks) SizedBox(width: 800, height: 30, child: TaskRow(x, ws))]),
+          body: Column(
+            children: [for (final x in tasks) SizedBox(width: 800, height: 30, child: TaskRow(x, ws, DateTime(2026)))],
+          ),
         ),
       ),
     );

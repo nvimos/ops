@@ -136,9 +136,9 @@ class _TaskRowsState extends State<TaskRows> {
 /// The row widget for what a list item holds.
 Widget rowContent(Object data, Workspace ws, DateTime today) => switch (data) {
   Deadline d => DeadlineRow(d, today),
-  Task t => TaskRow(t, ws),
-  Change c => ChangeRow(c, ws),
-  InboxItem i => InboxRow(i),
+  Task t => TaskRow(t, ws, today),
+  Change c => ChangeRow(c, ws, today),
+  InboxItem i => InboxRow(i, today),
   LegacyItem l => LegacyRow(l, ws.promotedAs(l)),
   Requirement r => SpecRow(r, ws),
   String name => MilestoneRow(name, ws),
@@ -363,11 +363,26 @@ class HintIcon extends StatelessWidget {
   );
 }
 
+/// The date of a dated task or proposal, before the row's last columns; nothing without one.
+class _Due extends StatelessWidget {
+  const _Due(this.day, this.today, {required this.open});
+
+  final DateTime? day;
+  final DateTime today;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context) => day == null
+      ? const SizedBox.shrink()
+      : Padding(padding: const EdgeInsets.only(left: 6), child: DueLabel(day!, today: today, open: open));
+}
+
 class TaskRow extends StatelessWidget {
-  const TaskRow(this.t, this.ws, {super.key});
+  const TaskRow(this.t, this.ws, this.today, {super.key});
 
   final Task t;
   final Workspace ws;
+  final DateTime today;
 
   @override
   Widget build(BuildContext context) {
@@ -387,6 +402,7 @@ class TaskRow extends StatelessWidget {
           if (change != null) HintIcon(Icons.description_outlined, change.title, color: statusColor(change.stage)),
           if (box.maxWidth > 640)
             for (final l in t.labels.take(2)) Padding(padding: const EdgeInsets.only(left: 6), child: labelPill(l)),
+          _Due(t.due, today, open: TaskBrowser.isOpen(t)),
           if (box.maxWidth > 420) _Checks(checks),
         ],
       ),
@@ -417,10 +433,11 @@ class _Checks extends StatelessWidget {
 }
 
 class ChangeRow extends StatelessWidget {
-  const ChangeRow(this.c, this.ws, {super.key});
+  const ChangeRow(this.c, this.ws, this.today, {super.key});
 
   final Change c;
   final Workspace ws;
+  final DateTime today;
 
   /// From this width the task, date and checks show; each in a cell of its own width, so they line
   /// up under their column labels.
@@ -439,6 +456,7 @@ class ChangeRow extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(child: RichLine(c.title, maxLines: 1)),
             if (c.deltas.isNotEmpty) ...[const SizedBox(width: 8), Pill('${c.deltas.length} req', color: C.purple)],
+            _Due(c.due, today, open: proposalOpen(c)),
             if (wide) SizedBox(width: taskWidth, child: t == null ? null : _Trailing(t.id, code: true)),
             if (wide) SizedBox(width: dateWidth, child: date == null ? null : _Trailing(fmtDate(date))),
             if (wide) _Checks(c.allChecks),
@@ -464,9 +482,17 @@ class _Trailing extends StatelessWidget {
 }
 
 class InboxRow extends StatelessWidget {
-  const InboxRow(this.i, {super.key});
+  const InboxRow(this.i, this.today, {super.key});
 
   final InboxItem i;
+  final DateTime today;
+
+  /// The date of the task or proposal the line is about.
+  Widget _due() => switch (i) {
+    InboxItem(task: final t?) => _Due(t.due, today, open: TaskBrowser.isOpen(t)),
+    InboxItem(change: final c?) => _Due(c.due, today, open: proposalOpen(c)),
+    _ => const SizedBox.shrink(),
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -483,6 +509,7 @@ class InboxRow extends StatelessWidget {
         const SizedBox(width: 10),
         IdText(id),
         Expanded(child: RichLine(title, maxLines: 1)),
+        _due(),
         const SizedBox(width: 10),
         Flexible(child: Text(i.why, style: T.tiny, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right)),
       ],
