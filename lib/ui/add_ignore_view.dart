@@ -8,7 +8,6 @@ import 'package:ops_markdown/ops_markdown.dart' show markdownBuiltIn;
 
 import '../state/action_queue.dart';
 import '../state/add_ignore.dart';
-import '../backend/models.dart';
 import '../local/file_manager.dart';
 import '../state/ignore_pane.dart';
 import '../state/prefs.dart';
@@ -20,6 +19,7 @@ import 'add_ignore/header.dart';
 import 'add_ignore/list.dart';
 import 'add_ignore/row.dart';
 import 'add_ignore/side_switch.dart';
+import 'add_ignore/untrack_question.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'ignore_dialog.dart';
@@ -473,8 +473,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   /// The row's eye and `I`: ignore every highlighted row, and untrack the tracked ones too, so the
   /// file leaves the list (the rule goes into the project `.gitignore`; the file itself stays on
   /// disk).
-  Future<void> _hide() async =>
-      _report(await st.ignoreAndUntrackSelected(const IgnoreFileRef.gitignore('.gitignore')));
+  Future<void> _hide() async => _report(await ignoreAndUntrack(context, st));
 
   /// Delete (the key or the menu): to the trash or for good, after asking only when Settings says so.
   Future<void> _delete() async {

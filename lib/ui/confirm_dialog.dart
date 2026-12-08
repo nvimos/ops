@@ -28,6 +28,7 @@ class ConfirmDialog extends StatelessWidget {
   Widget build(BuildContext context) => SelectionArea(
     child: AlertDialog(
       backgroundColor: C.surface,
+      scrollable: true, // a text that names many files
       title: Text(title, style: T.title),
       content: Text(text, style: T.body),
       actions: [

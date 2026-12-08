@@ -19,6 +19,10 @@ import 'status_store.dart';
 /// The sections of the file-first list; [tracked] (clean tracked files) only while all files show.
 enum AddIgnoreSection { conflicts, staged, changed, untracked, tracked }
 
+/// What Ignore and untrack was asked about: the rows, and the files whose staged version untracking
+/// drops (`Repo.stagedOnly`).
+typedef UntrackTarget = ({List<AddIgnoreRow> rows, Map<String, String> staged});
+
 /// One row of the Add and Ignore list: a file side, not a whole status entry.
 class AddIgnoreRow {
   AddIgnoreRow(this.file, this.section);
@@ -511,12 +515,28 @@ class AddIgnoreState extends ChangeNotifier {
   /// The row's eye: [ignoreSelected] for every selected row, and a tracked one is stopped as well
   /// (`git rm --cached`; the file stays on disk), so it leaves the list - an untracked row at once,
   /// a tracked one as a staged deletion until the commit that stops tracking it.
-  Future<ActionResult> ignoreAndUntrackSelected(IgnoreFileRef target) => _ignoreRows(target, untrack: true);
+  /// A staged version that untracking would drop is dropped only when [asked] names it as it is
+  /// now ([untrackTarget]); else nothing happens and the error says so.
+  Future<ActionResult> ignoreAndUntrackSelected(IgnoreFileRef target, [UntrackTarget? asked]) =>
+      _ignoreRows(target, untrack: true, asked: asked);
 
-  Future<ActionResult> _ignoreRows(IgnoreFileRef target, {required bool untrack}) async {
-    final rows = actionRows.where((row) => row.untracked || (untrack && !row.conflicted)).toList();
+  /// What [ignoreAndUntrackSelected] is about; take it before asking.
+  Future<UntrackTarget> untrackTarget() async {
+    final rows = _ignorable(untrack: true);
+    final tracked = _trackedPaths(rows);
+    final r = tracked.isEmpty ? null : await ensureRepo();
+    return (rows: rows, staged: await r?.stagedOnly(tracked) ?? const <String, String>{});
+  }
+
+  List<AddIgnoreRow> _ignorable({required bool untrack}) =>
+      actionRows.where((row) => row.untracked || (untrack && !row.conflicted)).toList();
+
+  static List<String> _trackedPaths(List<AddIgnoreRow> rows) => {for (final row in rows) if (!row.untracked) row.path}.toList();
+
+  Future<ActionResult> _ignoreRows(IgnoreFileRef target, {required bool untrack, UntrackTarget? asked}) async {
+    final rows = asked?.rows ?? _ignorable(untrack: untrack);
     if (rows.isEmpty) return const ActionResult('ignore', 'nothing to ignore');
-    final tracked = untrack ? {for (final row in rows) if (!row.untracked) row.path}.toList() : const <String>[];
+    final tracked = untrack ? _trackedPaths(rows) : const <String>[];
     final r = tracked.isEmpty ? null : await ensureRepo();
     if (tracked.isNotEmpty && r == null) {
       return const ActionResult('ignore', 'untracking a tracked row needs a local repository');
@@ -527,6 +547,11 @@ class AddIgnoreState extends ChangeNotifier {
     final result = await actions.run(
       'ignore',
       (b) async {
+        final staged = tracked.isEmpty ? const <String, String>{} : await r!.stagedOnly(tracked);
+        final unasked = [for (final e in staged.entries) if (asked?.staged[e.key] != e.value) e.key];
+        if (unasked.isNotEmpty) {
+          throw GitException('Nothing ignored: untracking would drop the staged version of ${unasked.join(', ')}.');
+        }
         appends = await b.appendIgnoreLines(target, paths);
         // The rule first, then the untrack, so the file stops showing as tracked and starts to be
         // ignored in the same trip; `git rm --cached` leaves the file where it is.

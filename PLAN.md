@@ -1783,6 +1783,10 @@ keyboard J/K/Enter/Esc/C and /.
     row `git rm --cached` as well, since a rule alone does not untrack (the file stays on disk; the
     row leaves the list as a staged deletion until that commit) — so the name column is the same on
     every row; there are no hover-only buttons
+    - a file whose staged version differs from both the last commit and the disk (changed again or
+      deleted there) loses that version by untracking: Ops asks first and names the files; Cancel
+      changes nothing, not the ignore file either; if the staged version changes while the question
+      is open, nothing happens and an error says so
   - a directory's base name is amber (`C.folder`) and keeps its trailing slash, so it reads as a
     folder
   - a section heading reads `Staged (3)` in `T.section`, at the bottom of its 28 px strip

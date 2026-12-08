@@ -2,9 +2,12 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
+import 'package:nvimos_poc/state/add_ignore.dart';
 import 'package:nvimos_poc/state/session.dart';
 
+import 'session_test.dart' show until;
 import 'support/local_temp_repo.dart';
 import 'support/temp_dirs.dart';
 
@@ -70,5 +73,42 @@ void main() {
 
     expect((await again.conflicts.merge('main', 'feature', over: kept)).conflict, isNotNull);
     expect(a.readAsStringSync(), contains('<<<<<<<'));
+  });
+
+  test('Ignore and untrack drops a staged version only when asked about it', () async {
+    final temp = await TempRepo.make();
+    await _commit(temp, {'a.txt': 'committed\n', 'gone.txt': 'committed\n', 'plain.txt': 'committed\n'});
+    for (final f in ['a.txt', 'gone.txt', 'new.txt']) {
+      await temp.write(f, 'staged\n');
+      await temp.git(['add', f]);
+    }
+    await temp.write('a.txt', 'on disk\n');
+    await temp.write('new.txt', 'on disk\n');
+    File('${temp.path}/gone.txt').deleteSync();
+    await temp.write('plain.txt', 'only on disk\n');
+    final state = AddIgnoreState((await _open(temp)).$2);
+    addTearDown(state.dispose);
+    await until(() => state.visible.isNotEmpty);
+    state.selectAll();
+    const rules = IgnoreFileRef.gitignore('.gitignore');
+
+    final refused = await state.ignoreAndUntrackSelected(rules);
+    expect(refused.error, contains('Nothing ignored'));
+    expect((await temp.git(['show', ':a.txt'])).stdout, 'staged\n');
+    expect(File('${temp.path}/.gitignore').readAsStringSync(), 'build/\n');
+
+    final asked = await state.untrackTarget();
+    expect(asked.staged.keys.toList()..sort(), ['a.txt', 'gone.txt', 'new.txt']);
+
+    // staged again while the question is open
+    await temp.git(['add', 'a.txt']);
+    await temp.write('a.txt', 'on disk, later\n');
+    expect((await state.ignoreAndUntrackSelected(rules, asked)).error, contains('a.txt'));
+    expect((await temp.git(['show', ':a.txt'])).stdout, 'on disk\n');
+
+    state.selectAll();
+    expect((await state.ignoreAndUntrackSelected(rules, await state.untrackTarget())).error, isNull);
+    expect((await temp.git(['ls-files', 'a.txt', 'new.txt', 'plain.txt'])).stdout, '');
+    expect(File('${temp.path}/a.txt').readAsStringSync(), 'on disk, later\n');
   });
 }

@@ -91,6 +91,21 @@ class Repo {
     }
   }
 
+  /// Of [paths], those whose staged version is neither HEAD's nor the one on disk (changed again
+  /// or deleted there): [untrack] drops it. Each with git's line for it, which names the staged blob.
+  Future<Map<String, String>> stagedOnly(Iterable<String> paths) async {
+    final out = <String, String>{};
+    for (final batch in argumentBatches(paths)) {
+      final unstaged = (await _git(['diff', '--name-only', '--no-renames', '-z', '--', ...batch])).stdout.split('\x00').toSet();
+      final staged = await _git(['diff', '--cached', '--raw', '--no-abbrev', '--no-renames', '--diff-filter=d', '-z', '--', ...batch]);
+      final fields = staged.stdout.split('\x00'); // ':modes blobs letter', path, ...
+      for (var i = 0; i + 1 < fields.length; i += 2) {
+        if (unstaged.contains(fields[i + 1])) out[fields[i + 1]] = fields[i];
+      }
+    }
+    return out;
+  }
+
   /// Stop tracking [paths] but leave them on disk: one `git rm --cached` per
   /// batch of arguments, usually one for the whole selection.
   Future<void> untrack(Iterable<String> paths) async {
