@@ -7,10 +7,13 @@ import 'package:nvimos_poc/tasks/workspace.dart';
 
 import 'session_test.dart' show until;
 import 'support/nvim.dart';
+import 'support/repo_template.dart';
 
-/// A repo with a tiny planning layout, like nvimos-meta.
-Future<Directory> planRepo() async {
-  final d = await makeRepo();
+/// A repo with a tiny planning layout, like nvimos-meta: a copy of one built per test file.
+Future<Directory> planRepo() async => (await copiesOf('plan', ['nvimos_repo_'], (d) => _fillPlanRepo(d.single))).single;
+
+Future<void> _fillPlanRepo(Directory d) async {
+  await fillRepo(d);
   Future<void> w(String p, String s) async {
     await File('${d.path}/$p').create(recursive: true);
     await File('${d.path}/$p').writeAsString(s);
@@ -30,7 +33,6 @@ Future<Directory> planRepo() async {
   await w('legacy/todo-2027.md', '# 2027\n\n- [x] old thing; untested\n');
   await git(d, ['add', '.']);
   await git(d, ['commit', '-q', '-m', 'plan']);
-  return d;
 }
 
 void main() {

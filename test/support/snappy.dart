@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data' show BytesBuilder;
 
 import 'nvim.dart';
+import 'repo_template.dart';
 import 'temp_dirs.dart';
 
 /// The snappy UI checks' fixture (`test/fixtures/tasks_snappy.json`, refreshed by
@@ -38,9 +39,7 @@ class SnappyFixture {
   Future<Directory> unpack() async {
     final d = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_snappy_'));
     await git(d, ['init', '-q', '-b', defaultBranch]);
-    for (final kv in {'core.autocrlf': 'false', 'core.fsmonitor': 'false'}.entries) {
-      await git(d, ['config', kv.key, kv.value]);
-    }
+    writeConfig(d, {'core.autocrlf': 'false', 'core.fsmonitor': 'false'});
     for (final f in files) {
       final file = File('${d.path}/${f.path}');
       file.parent.createSync(recursive: true);

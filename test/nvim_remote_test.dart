@@ -6,21 +6,15 @@ import 'package:nvimos_poc/backend/repo_backend.dart';
 import 'package:nvimos_poc/rpc/client.dart';
 
 import 'support/nvim.dart';
-import 'support/temp_dirs.dart';
+import 'support/remote_repo.dart';
 
 // The relay's remote calls (remote_branches, fetch_start / fetch_poll, fast_forward) through
 // NvimBackend, against real Neovim: a repo with a bare `origin`, a second bare remote `m1`, and a
 // clone (`other`) that pushes what the repo then fetches.
 void main() {
-  late Directory repo, origin, m1, other;
+  late Directory repo, m1, other;
   late TestNvim nvim;
   late NvimBackend b;
-
-  Future<Directory> bare(String name) async {
-    final d = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_$name'));
-    await git(d, ['init', '-q', '--bare', '-b', 'main']);
-    return d;
-  }
 
   /// A commit in the clone, pushed to origin [branch].
   Future<void> pushFromOther(String file, {String branch = 'main'}) async {
@@ -31,16 +25,9 @@ void main() {
   }
 
   setUp(() async {
-    repo = await makeRepo();
-    origin = await bare('origin_');
-    m1 = await bare('m1_');
-    await git(repo, ['remote', 'add', 'origin', origin.path]);
-    await git(repo, ['remote', 'add', 'm1', m1.path]);
-    await git(repo, ['push', '-q', '-u', 'origin', 'main']);
-    await git(repo, ['push', '-q', 'm1', 'main', 'main:refs/heads/mac-run/main']);
-    await git(repo, ['fetch', '-q', 'm1']);
-    other = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_other_'));
-    await git(other, ['clone', '-q', origin.path, '.']);
+    final fixture = await RemoteRepo.make();
+    (repo, m1) = (fixture.work, fixture.m1);
+    other = await fixture.peer();
     nvim = await TestNvim.start(cwd: repo);
     b = await NvimBackend.connect('127.0.0.1', nvim.port);
     b.fetchPoll = const Duration(milliseconds: 50);

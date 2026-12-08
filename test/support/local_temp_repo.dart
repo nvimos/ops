@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/local/repo.dart';
 
-import 'temp_dirs.dart';
+import 'repo_template.dart';
 
 /// A throwaway repository for one test, deleted when the test ends.
 ///
@@ -24,8 +24,8 @@ class TempRepo {
   /// folder goes. A folder still locked is left; `temp_dirs` tries once more
   /// when the test file is done.
   static Future<TempRepo> make({bool withGitignore = true}) async {
-    final dir = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_repo_'));
-    final repo = TempRepo._(dir);
+    final copies = await copiesOf('temp $withGitignore', ['nvimos_repo_'], (d) => _fill(TempRepo._(d.single), withGitignore));
+    final dir = copies.single;
     addTearDown(() async {
       try {
         await dir.delete(recursive: true);
@@ -33,19 +33,17 @@ class TempRepo {
         // locked by a process still holding the folder; leave it to the OS
       }
     });
+    return TempRepo._(dir);
+  }
+
+  static Future<void> _fill(TempRepo repo, bool withGitignore) async {
     await repo.git(['init', '-b', 'main']);
-    await repo.git(['config', 'user.email', 'testies@example.com']);
-    await repo.git(['config', 'user.name', 'Testies Cohones']);
-    await repo.git(['config', 'core.fsmonitor', 'false']);
-    // Files come back from git as the test wrote them: the GitHub Windows runner sets
-    // core.autocrlf=true system-wide, and a checkout or restore there wrote CRLF.
-    await repo.git(['config', 'core.autocrlf', 'false']);
+    writeConfig(repo.dir, testRepoConfig);
     if (withGitignore) {
       await repo.write('.gitignore', 'build/\n');
       await repo.git(['add', '.gitignore']);
       await repo.git(['commit', '-m', 'create: initial']);
     }
-    return repo;
   }
 
   /// A repository of its own at [relative] inside [outer]; it goes away with
@@ -55,10 +53,7 @@ class TempRepo {
     await dir.create(recursive: true);
     final repo = TempRepo._(dir);
     await repo.git(['init', '-q', '-b', 'main']);
-    await repo.git(['config', 'user.email', 'testies@example.com']);
-    await repo.git(['config', 'user.name', 'Testies Cohones']);
-    await repo.git(['config', 'core.fsmonitor', 'false']);
-    await repo.git(['config', 'core.autocrlf', 'false']);
+    writeConfig(repo.dir, testRepoConfig);
     return repo;
   }
 

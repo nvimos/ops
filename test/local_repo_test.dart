@@ -8,6 +8,7 @@ import 'package:nvimos_poc/local/system.dart';
 
 import 'support/fake_system.dart';
 import 'support/local_temp_repo.dart';
+import 'support/repo_template.dart';
 
 void main() {
   group('Repo', () {
@@ -419,9 +420,11 @@ Future<Directory> _innerRepo(TempRepo temp, String relative) async {
   final inner = Directory('${temp.dir.path}/$relative');
   await inner.create(recursive: true);
   await _innerGit(inner, ['init', '-q', '-b', 'main']);
-  await _innerGit(inner, ['config', 'user.email', 'testies@example.com']);
-  await _innerGit(inner, ['config', 'user.name', 'Testies Cohones']);
-  await _innerGit(inner, ['config', 'core.fsmonitor', 'false']);
+  writeConfig(inner, {
+    'user.email': 'testies@example.com',
+    'user.name': 'Testies Cohones',
+    'core.fsmonitor': 'false',
+  });
   await _innerCommit(inner, 'one');
   return inner;
 }
