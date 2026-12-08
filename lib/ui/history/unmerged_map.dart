@@ -167,8 +167,7 @@ class _Node extends StatelessWidget {
       width: reach,
       height: reach,
       child: Center(
-        child: Tooltip(
-          positionDelegate: pointerTooltipPosition,
+        child: Tooltip(positionDelegate: pointerTooltipPosition,
           message: tip,
           child: Semantics(
             container: true,
