@@ -5,6 +5,7 @@ import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import 'git_command.dart';
 import 'git_repo.dart';
+import 'repo.dart';
 import 'system.dart';
 
 /// Merging beside the main checkout, for the local backend: the same flow as the relay's
@@ -122,8 +123,39 @@ class LocalMerge {
     // Where the file system ignores case, my Notes.txt is the merge's notes.txt.
     final ignorecase = await _git.run(['config', '--type=bool', '--get', 'core.ignorecase'], cwd: root);
     final magic = ignorecase.stdout.trim() == 'true' ? ':(icase,literal)' : ':(literal)';
-    final out = (await _run(['ls-files', '--others', '-z', '--', for (final s in specs) '$magic$s'])).stdout;
-    return out.split('\u0000').where((e) => e.isNotEmpty).toList();
+    final out = <String>[];
+    for (final batch in Repo.argumentBatches([for (final s in specs) '$magic$s'])) {
+      out.addAll(_names((await _run(['ls-files', '--others', '-z', '--', ...batch])).stdout));
+    }
+    return out;
+  }
+
+  static Iterable<String> _names(String z) => z.split('\u0000').where((e) => e.isNotEmpty);
+
+  /// The untracked files, ignored ones too, that a forced checkout of [ref] writes over or removes:
+  /// where [ref] has a path that the index lacks.
+  Future<List<String>> checkoutOverwrites(String ref) async => _inTheWay(
+    _names((await _run(['diff', '--cached', '--name-only', '--no-renames', '--diff-filter=D', '-z', ref, '--'])).stdout).toList(),
+  );
+
+  /// The merge that waits in [head]'s folder, which [start] would delete; null when there is none.
+  /// A folder git cannot read throws: nothing is deleted then.
+  Future<MergeWaiting?> waiting(String base, String head) async {
+    final path = pathFor(head);
+    if (FileSystemEntity.typeSync('$path/.git') == FileSystemEntityType.notFound) return null;
+    final at = await _out(['rev-parse', 'HEAD'], cwd: path);
+    var sides = ['HEAD', 'MERGE_HEAD'];
+    if (!await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
+      // committed already (a refused finish keeps it): it waits while base lacks it
+      if (!await _ok(['rev-parse', '-q', '--verify', 'HEAD^2'], cwd: path)) return null;
+      if (await _ok(['merge-base', '--is-ancestor', at, 'refs/heads/$base'])) return null;
+      sides = ['HEAD^1', 'HEAD^2'];
+    }
+    final [ours, theirs] = _lines(await _out(['rev-parse', ...sides], cwd: path));
+    final unresolved = await unmerged(path);
+    final files = {...await preflight(ours, theirs), ...unresolved}.toList();
+    final now = _lines(await _out(['rev-parse', 'refs/heads/$base', head]));
+    return MergeWaiting(path: path, files: files, unresolved: unresolved, canGoOn: files.isNotEmpty && '$now' == '${[ours, theirs]}');
   }
 
   // Of [paths]: the ones with uncommitted changes to tracked files.

@@ -33,11 +33,14 @@ class MergeConflict {
 /// What a merge did: an error, a note for the user, and the conflict it stopped on (the conflict
 /// view is then open).
 class MergeResult {
-  const MergeResult({this.error, this.note, this.conflict});
+  const MergeResult({this.error, this.note, this.conflict, this.waiting});
 
   final String? error;
   final String? note;
   final MergeConflict? conflict;
+
+  /// A merge is waiting already and nothing was done: ask before it is thrown away.
+  final MergeWaiting? waiting;
 
   /// Base moved while the merge ran (the backends' move_base): nothing was saved, a rebase helps.
   bool get baseMoved => error?.contains(baseMovedText) ?? false;
@@ -79,13 +82,20 @@ class ConflictController extends ChangeNotifier {
 
   /// Merge head into base. The pre-flight looks for conflicts first: without one the merge runs at
   /// once; with one, the merge is started in its worktree and the conflict layout opens. [how]
-  /// says what happens to my edits in the merged files when base is checked out here.
-  Future<MergeResult> merge(String base, String head, {MergeHow how = MergeHow.refuse}) async {
+  /// says what happens to my edits in the merged files when base is checked out here. A merge that
+  /// waits already is thrown away only when [over] is what is there; else it comes back unharmed.
+  Future<MergeResult> merge(String base, String head, {MergeHow how = MergeHow.refuse, MergeWaiting? over}) async {
     String? note;
     MergeConflict? stopped;
+    MergeWaiting? waiting;
     final err = await _run((x) async {
       if ((await x.mergePreflight(base, head)).isEmpty) {
         note = mergedNote(head, base, await x.merge(base, head, how: how));
+        return;
+      }
+      final there = await x.mergeWaiting(base, head);
+      if (there != null && !there.isStill(over)) {
+        waiting = there;
         return;
       }
       final s = await x.mergeStart(base, head);
@@ -97,12 +107,23 @@ class ConflictController extends ChangeNotifier {
       stopped = current = MergeConflict(base: base, head: head, path: s.path, files: s.files);
     });
     if (stopped != null) {
-      _prefs.setLayout(DiffLayout.conflict);
-      await openFile(stopped!.files.first);
+      await _show(stopped!.files.first);
       note = conflictNote(stopped!);
     }
     notifyListeners();
-    return MergeResult(error: err, note: note, conflict: stopped);
+    return MergeResult(error: err, note: note, conflict: stopped, waiting: waiting);
+  }
+
+  Future<String?> _show(String file) {
+    _prefs.setLayout(DiffLayout.conflict);
+    return openFile(file);
+  }
+
+  /// Open the merge that [waiting] describes, as it was left.
+  Future<String?> goOn(String base, String head, MergeWaiting waiting) {
+    current = MergeConflict(base: base, head: head, path: waiting.path, files: waiting.files)
+      ..unresolved = List.of(waiting.unresolved);
+    return _show(waiting.unresolved.firstOrNull ?? waiting.files.first);
   }
 
   /// What merging head into base (or finishing the open merge, with [path]) would run into in the

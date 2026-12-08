@@ -9,6 +9,7 @@ import 'package:nvimos_poc/state/diff_prefs.dart';
 import 'package:nvimos_poc/state/merge_conflict.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/ui/merge_dialogs.dart';
+import 'package:nvimos_poc/ui/merge_waiting_dialog.dart';
 import 'package:nvimos_poc/ui/pr_view.dart' show ConflictCheckFailed;
 import 'package:nvimos_poc/ui/theme.dart';
 
@@ -132,6 +133,23 @@ void main() {
     expect(find.text('open'), findsOneWidget);
     expect(find.text('throw away'), findsOneWidget);
     await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('a waiting merge is asked about first; Enter cancels and nothing happens', (t) async {
+    const w = MergeWaiting(path: 'C:/Temp/m', files: ['a.txt', 'b.txt'], unresolved: ['b.txt'], canGoOn: true);
+    final s = _Stub()..results = [const MergeResult(waiting: w)];
+    await _pumpMerge(t, s);
+    expect(find.text('A merge of feature is already waiting'), findsOneWidget);
+    expect(find.textContaining('Resolved: a.txt\nUnresolved: b.txt'), findsOneWidget);
+    expect(find.text('Go on with it'), findsOneWidget);
+    expect(find.text('Start over'), findsOneWidget);
+    await expectTooltipsInSemantics(t);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(s.backendCalls, 0);
+
+    // an older relay: nothing to go on with, and the words say what may be lost
+    expect(waitingText('main', 'feature', const MergeWaiting.unknown()), contains('too old to say'));
   });
 
   testWidgets('a failed conflict check shows its short text, with details', (t) async {

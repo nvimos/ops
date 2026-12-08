@@ -5,6 +5,7 @@ import '../backend/repo_backend.dart';
 import '../state/merge_conflict.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
+import 'merge_waiting_dialog.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -53,6 +54,23 @@ Future<void> mergeWithChoices(BuildContext context, MergeFlow f) async {
   final r = await f.run(how);
   if (!context.mounted) return;
   if (r.baseMoved) return _offerRebase(context, f, how);
+  if (r.waiting != null) return _waiting(context, f, how, r.waiting!);
+  _report(context, f.controller, r);
+}
+
+/// A merge waits already: go on with it, throw it away and start over, or leave everything.
+Future<void> _waiting(BuildContext context, MergeFlow f, MergeHow how, MergeWaiting w) async {
+  final choice = await askWaiting(context, base: f.base, head: f.head, waiting: w);
+  if (choice == null || !context.mounted) return;
+  if (choice == WaitingChoice.goOn) {
+    final err = await f.controller.goOn(f.base, f.head, w);
+    if (context.mounted) showActionError(context, err);
+    return;
+  }
+  final r = await f.controller.merge(f.base, f.head, how: how, over: w);
+  if (!context.mounted) return;
+  // it changed while the question was open: ask about what is there now
+  if (r.waiting != null) return _waiting(context, f, how, r.waiting!);
   _report(context, f.controller, r);
 }
 
@@ -91,6 +109,7 @@ Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async
   if (err != null) return showActionError(context, err);
   final r = await f.again(how);
   if (!context.mounted) return;
+  if (r.waiting != null) return _waiting(context, f, how, r.waiting!);
   if (r.error == null && r.conflict == null) return _note(context, 'Rebased ${f.head} onto ${f.base}; ${r.note}');
   _report(context, f.controller, r);
 }

@@ -183,6 +183,30 @@ class MergeOutcome {
   final bool behind;
 }
 
+/// A merge that waits in a head's folder, which starting the merge again would delete: the folder,
+/// its conflicted files, those still unresolved, and whether it is of the commits base and head have
+/// now. [unknown]: a relay too old to say whether there is one.
+class MergeWaiting {
+  const MergeWaiting({this.path = '', this.files = const [], this.unresolved = const [], this.canGoOn = false});
+  const MergeWaiting.unknown() : this();
+  MergeWaiting.from(Map<String, Object?> m)
+    : path = str(m['path']),
+      files = asList(m['files']).map(str).toList(),
+      unresolved = asList(m['unresolved']).map(str).toList(),
+      canGoOn = m['can_go_on'] == true;
+
+  final String path;
+  final List<String> files, unresolved;
+  final bool canGoOn;
+
+  bool get unknown => path.isEmpty;
+  List<String> get resolved => [for (final f in files) if (!unresolved.contains(f)) f];
+
+  /// Whether [asked] describes what is here now: then it may be thrown away.
+  bool isStill(MergeWaiting? asked) =>
+      asked != null && asked.path == path && '${asked.files} ${asked.unresolved}' == '$files $unresolved';
+}
+
 /// One conflict hunk of a file: the lines of each side, between the markers.
 class ConflictHunk {
   ConflictHunk(Map<String, Object?> m)

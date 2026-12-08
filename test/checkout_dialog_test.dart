@@ -12,13 +12,14 @@ void main() {
     StatusFile({'path': 'src/a.txt', 'index': ' ', 'worktree': 'M', 'unstaged': true}),
   ];
 
-  Future<List<CheckoutHow?>> open(WidgetTester tester) async {
+  Future<List<CheckoutHow?>> open(WidgetTester tester, {List<String>? overwritten = const []}) async {
     final answers = <CheckoutHow?>[];
     await tester.pumpWidget(
       MaterialApp(
         home: Builder(
           builder: (context) => TextButton(
-            onPressed: () async => answers.add(await askCheckout(context, branch: 'other', files: files)),
+            onPressed: () async =>
+                answers.add(await askCheckout(context, branch: 'other', files: files, overwritten: overwritten)),
             child: const Text('open'),
           ),
         ),
@@ -50,6 +51,17 @@ void main() {
       expect(find.ancestor(of: find.text(label), matching: find.byType(Tooltip)), findsOneWidget, reason: label);
     }
     await expectTooltipsInSemantics(tester);
+  });
+
+  testWidgets('lists the untracked files a discard overwrites, or says it cannot', (tester) async {
+    await open(tester, overwritten: ['notes.txt']);
+    expect(find.textContaining('1 untracked file that other has too: discarding overwrites it'), findsOneWidget);
+    expect(find.text('notes.txt'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpWidget(const SizedBox());
+
+    await open(tester, overwritten: null);
+    expect(find.textContaining('Could not check which untracked files'), findsOneWidget);
   });
 
   testWidgets('the other buttons answer stash and force', (tester) async {

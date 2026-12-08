@@ -168,9 +168,11 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<List<String>> tags() async => asList(await _git('tags')).map(str).toList();
   /// A relay older than the call answers a Lua error ("a nil value"); that becomes [RelayLacks].
-  Future<Object?> _newGit(String fn, [List<Object?> args = const []]) async {
+  Future<Object?> _newGit(String fn, [List<Object?> args = const []]) => _newLua('nvimos.git', fn, args);
+
+  Future<Object?> _newLua(String module, String fn, List<Object?> args) async {
     try {
-      return await _git(fn, args);
+      return await _lua(module, fn, args);
     } on NvimError catch (e) {
       if (e.message.contains('a nil value') && e.message.contains(fn)) throw RelayLacks(fn);
       rethrow;
@@ -304,6 +306,28 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<MergeStart> mergeStart(String base, String head) async =>
       MergeStart(asMap(await _lua('nvimos.merge', 'start', [base, head])));
+
+  /// A relay without it cannot tell: the user is asked before every start.
+  @override
+  Future<MergeWaiting?> mergeWaiting(String base, String head) async {
+    try {
+      final r = await _newLua('nvimos.merge', 'waiting', [base, head]);
+      return r is Map ? MergeWaiting.from(asMap(r)) : null;
+    } on RelayLacks {
+      return const MergeWaiting.unknown();
+    }
+  }
+
+  /// Null on a relay without it: the dialog says it cannot list them.
+  @override
+  Future<List<String>?> checkoutOverwrites(String ref) async {
+    try {
+      return asList(await _newGit('checkout_overwrites', [ref])).map(str).toList();
+    } on RelayLacks {
+      return null;
+    }
+  }
+
   @override
   Future<List<String>> mergeUnmerged(String path) async =>
       asList(await _lua('nvimos.merge', 'unmerged', [path])).map(str).toList();

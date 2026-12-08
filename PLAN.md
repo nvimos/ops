@@ -1212,8 +1212,16 @@ Decisions to make and proposals, drawn from the findings above. None of it is de
           - `%TEMP%\nvimos-ops\merge.<repo>.<branch>` (`<branch>` is head, `/` becomes `-`; the
             system's temp folder when `TEMP` is unset), one per head branch
           - made detached at base's commit with the merge in progress (`merge --no-commit --no-ff`);
-            one left from before, or its record after the folder was deleted by hand, is removed and
-            pruned first, so Merge makes it anew
+            the record of a folder deleted by hand is pruned first, so Merge makes it anew
+          - a merge that waits there (in progress, or committed and not yet in base) is never thrown
+            away unasked: Merge shows "A merge of <head> is already waiting" with the folder and the
+            resolved and unresolved files
+            - Cancel (default): nothing changes
+            - Start over (red): deletes the folder and starts anew; if more was resolved while the
+              question was open, it asks again
+            - Go on with it: opens it in the conflict view as it was left; offered only when it was
+              made from the commits base and head have now
+            - a relay without `merge.waiting` cannot tell, so Ops asks before every conflicted merge
           - a note names the files and the worktree, says base and the folder are as before, and has
             "open" (the first file in nvim-qt) and "throw away" (abort)
           - removed after the merge is committed, and by abort; a refused finish keeps it
@@ -1433,7 +1441,13 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - it only takes a listed local branch (no sha or tag); Enter or a click on a branch checks it out,
     typing alone never does (no pick after a pause, unlike the pickers)
   - uncommitted changes to tracked files would be overwritten: a modal lists those files first, before
-    anything happens (untracked files stay and are not listed)
+    anything happens
+    - below them, the untracked files (ignored ones too, also those differing only in case on
+      Windows) that the target has: Checkout and discard writes over or removes them, and a stash
+      does not keep them; other untracked files stay and are not listed
+      - if one appears while the question is open, the discard does not run and an error names it
+      - when they cannot be listed (a relay without `git.checkout_overwrites`), the modal says so
+      - not in the Fast-forward modal, and not asked when no tracked file is changed
     - Cancel is the default button: Enter and Space (and Esc) leave everything as it is
     - Stash and checkout: stashes the changes (`nvimos: before switching to <branch>`), then switches;
       when the switch fails the stash is put back
@@ -1775,6 +1789,10 @@ keyboard J/K/Enter/Esc/C and /.
     row `git rm --cached` as well, since a rule alone does not untrack (the file stays on disk; the
     row leaves the list as a staged deletion until that commit) — so the name column is the same on
     every row; there are no hover-only buttons
+    - a file whose staged version differs from both the last commit and the disk (changed again or
+      deleted there) loses that version by untracking: Ops asks first and names the files; Cancel
+      changes nothing, not the ignore file either; if the staged version changes while the question
+      is open, nothing happens and an error says so
   - a directory's base name is amber (`C.folder`) and keeps its trailing slash, so it reads as a
     folder
   - a section heading reads `Staged (3)` in `T.section`, at the bottom of its 28 px strip

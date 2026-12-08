@@ -17,6 +17,26 @@ mixin _ChangesRemotes on _ChangesActions {
     return err;
   }
 
+  /// The untracked files a discarding checkout of [ref] writes over; null when that cannot be told
+  /// (an older relay, a failed read).
+  Future<List<String>?> checkoutOverwrites(String ref) async {
+    try {
+      return await session.backend?.checkoutOverwrites(ref);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Why a discard answered with [shown] on screen must not run: it would now write over a file
+  /// that was not listed. Null: nothing new.
+  Future<String?> unshownOverwrites(String ref, List<String>? shown) async {
+    if (shown == null) return null; // the question said it could not list them
+    final now = await checkoutOverwrites(ref);
+    final fresh = now?.where((f) => !shown.contains(f)).toList();
+    if (fresh != null && fresh.isEmpty) return null;
+    return 'Not switched: ${fresh == null ? 'the untracked files could not be checked again' : '${fresh.join(', ')} appeared while you were asked'}.';
+  }
+
   // Remote branches ------------------------------------------------------------------------------
 
   /// The remotes' branches and the local branches' tracks, read after each status refresh (the
