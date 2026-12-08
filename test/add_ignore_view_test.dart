@@ -392,4 +392,28 @@ void main() {
     await t.pumpAndSettle();
     expect(state.calls.length, 2);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('Alt+letter is not the list command: Alt+X does not delete', (t) async {
+    await mount(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+    for (final (key, ch) in [(LogicalKeyboardKey.keyX, 'x'), (LogicalKeyboardKey.keyT, 't'), (LogicalKeyboardKey.keyU, 'u')]) {
+      await t.sendKeyDownEvent(key, character: ch);
+      await t.sendKeyUpEvent(key);
+    }
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+    await t.pumpAndSettle();
+    expect(state.calls, isEmpty);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('AltGr (Ctrl+Alt) still types the brace commands', (t) async {
+    await mount(t);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.digit0, character: '}');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.digit0);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(state.cursor, 3);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
