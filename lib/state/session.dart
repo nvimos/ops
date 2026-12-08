@@ -228,12 +228,17 @@ class Session extends ChangeNotifier {
     if (conn != Conn.disconnected) return;
     conn = Conn.connecting;
     final mine = ++_attempt;
+    final abort = _abort = Completer<void>();
     _notify();
     NvimBackend? b;
     try {
-      b = await NvimBackend.connect(_host, _port, timeout: limit);
+      b = await NvimBackend.connect(_host, _port, timeout: limit, cancelled: abort.future);
       final snaps = await b.attach(['buffers', 'windows', 'git', 'jobs']).timeout(limit);
-      if (mine != _attempt) return await b.close(); // cancelled meanwhile; the state is already reset
+      if (mine != _attempt) {
+        await b.close(); // cancelled meanwhile; the state is already reset
+        return;
+      }
+      _abort = null; // a connection that stands is not an attempt a cancel may close
       backend = b;
       editor = b;
       conn = Conn.connected;
@@ -253,8 +258,9 @@ class Session extends ChangeNotifier {
       }
       _bumpGit();
     } catch (e) {
-      b?.close();
-      if (mine != _attempt) return;
+      await b?.close();
+      if (mine != _attempt) return; // cancelled meanwhile; cancelConnect has already reset the state
+      _abort = null; // this attempt is over, so a later connect makes its own cancel completer
       conn = Conn.disconnected;
       error = e is TimeoutException ? 'no answer from $_host:$_port within ${limit.inSeconds} s' : (e is NvimError ? e.short : _shortError(e));
     }
@@ -330,11 +336,19 @@ class Session extends ChangeNotifier {
   int _attempt = 0;
   int _startToken = 0;
 
+  /// Completing it closes the socket of the attempt still running.
+  Completer<void>? _abort;
+
   /// Give up on the running connection attempt (and on a Neovim start waiting to connect).
   void cancelConnect() {
     if (conn != Conn.connecting && starting == null) return;
     _attempt++;
     _startToken++;
+    // Take the attempt's completer away before completing it: the next connect makes a fresh one,
+    // never inheriting a completed one from the attempt this cancel ends.
+    final abort = _abort;
+    _abort = null;
+    if (abort != null && !abort.isCompleted) abort.complete();
     if (conn == Conn.connecting) conn = Conn.disconnected;
     starting = null;
     error = null;

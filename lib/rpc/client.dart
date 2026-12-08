@@ -53,10 +53,42 @@ class NvimRpc {
   int _nextId = 1;
   bool _closed = false;
 
-  static Future<NvimRpc> connect(String host, int port, {Duration timeout = const Duration(seconds: 3)}) async {
-    final s = await Socket.connect(host, port, timeout: timeout);
+  /// [cancelled] completing ends a connect that is still pending, such as to a host that never answers.
+  static Future<NvimRpc> connect(String host, int port,
+      {Duration timeout = const Duration(seconds: 3), Future<void>? cancelled}) async {
+    final s = await _openSocket(host, port, timeout, cancelled);
     s.setOption(SocketOption.tcpNoDelay, true);
     return NvimRpc._(s);
+  }
+
+  /// `Socket.connect` that can also be given up: its own timeout is the only way out of it.
+  static Future<Socket> _openSocket(String host, int port, Duration timeout, Future<void>? cancelled) async {
+    final result = Completer<Socket>();
+    ConnectionTask<Socket>? task;
+    void giveUp(String why) {
+      if (result.isCompleted) return;
+      task?.cancel();
+      result.completeError(SocketException('$why, host: $host, port: $port'));
+    }
+
+    void started(ConnectionTask<Socket> t) {
+      task = t;
+      t.socket.then<void>((s) => result.isCompleted ? s.destroy() : result.complete(s), onError: (Object e, StackTrace st) {
+        if (!result.isCompleted) result.completeError(e, st);
+      });
+      if (result.isCompleted) t.cancel(); // given up while the host name was looked up
+    }
+
+    final timer = Timer(timeout, () => giveUp('Connection timed out'));
+    cancelled?.then((_) => giveUp('Connection attempt cancelled'));
+    Socket.startConnect(host, port).then(started, onError: (Object e, StackTrace st) {
+      if (!result.isCompleted) result.completeError(e, st);
+    });
+    try {
+      return await result.future;
+    } finally {
+      timer.cancel();
+    }
   }
 
   Stream<RpcNotification> get notifications => _notes.stream;
