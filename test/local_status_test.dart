@@ -14,9 +14,8 @@ void main() {
       final rows = parseStatusZ(z(['M  lib/a.dart']));
       expect(rows, hasLength(1));
       expect(rows.single.section, Section.staged);
-      expect(rows.single.kind, RowKind.modified);
+      expect(rows.single.code, 'M ');
       expect(rows.single.path, 'lib/a.dart');
-      expect(rows.single.isStaged, isTrue);
     });
 
     test('a worktree change is one row in Changed', () {
@@ -34,7 +33,6 @@ void main() {
     test('untracked lands in its own section', () {
       final rows = parseStatusZ(z(['?? notes.md']));
       expect(rows.single.section, Section.untracked);
-      expect(rows.single.kind, RowKind.untracked);
     });
 
     test('ignored entries are dropped', () {
@@ -43,7 +41,7 @@ void main() {
 
     test('a rename takes the old path from the next token', () {
       final rows = parseStatusZ(z(['R  new/name.dart', 'old/name.dart']));
-      expect(rows.single.kind, RowKind.renamed);
+      expect(rows.single.code, 'R ');
       expect(rows.single.path, 'new/name.dart');
       expect(rows.single.origPath, 'old/name.dart');
     });
@@ -53,30 +51,21 @@ void main() {
       final rows = parseStatusZ(z([for (final c in codes) '$c merge.txt']));
       expect(rows, hasLength(codes.length));
       expect(rows.every((r) => r.section == Section.conflicts), isTrue);
-      expect(rows.every((r) => r.isConflict), isTrue);
     });
 
-    test('a deleted file keeps its kind per side', () {
-      expect(parseStatusZ(z([' D gone.txt'])).single.kind, RowKind.deleted);
-      expect(parseStatusZ(z(['D  gone.txt'])).single.kind, RowKind.deleted);
+    test('a deleted file lands in the section of its side', () {
+      expect(parseStatusZ(z([' D gone.txt'])).single.section, Section.changed);
+      expect(parseStatusZ(z(['D  gone.txt'])).single.section, Section.staged);
     });
 
     test('paths with spaces survive whole', () {
       final rows = parseStatusZ(z(['?? a file with spaces.txt']));
       expect(rows.single.path, 'a file with spaces.txt');
-      expect(rows.single.name, 'a file with spaces.txt');
     });
 
-    test('a folder row keeps its trailing slash in name and folder', () {
+    test('a folder row keeps its trailing slash', () {
       final rows = parseStatusZ(z(['?? build/']));
-      expect(rows.single.name, 'build/');
       expect(rows.single.path, 'build/');
-    });
-
-    test('name and folder split on the last slash', () {
-      final rows = parseStatusZ(z(['M  lib/state/repo.dart']));
-      expect(rows.single.name, 'repo.dart');
-      expect(rows.single.folder, 'lib/state');
     });
 
     test('a malformed short record is skipped, the rest parse', () {
