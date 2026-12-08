@@ -145,4 +145,25 @@ void main() {
     await t.pump();
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'dirs filter');
   });
+
+  testWidgets('Ctrl, Alt or Meta with a letter does not run the plain letter command', (t) async {
+    final st = await _show(t);
+    final state = t.state<DirsViewState>(find.byType(DirsView));
+    state.focus.requestFocus();
+    await t.pump();
+
+    for (final modifier in [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altLeft, LogicalKeyboardKey.metaLeft]) {
+      await t.sendKeyDownEvent(modifier);
+      // No character, as a held modifier sends on Windows; sendKeyEvent would fill one in.
+      const down = KeyDownEvent(
+        physicalKey: PhysicalKeyboardKey.keyN,
+        logicalKey: LogicalKeyboardKey.keyN,
+        timeStamp: Duration.zero,
+      );
+      state.focus.onKeyEvent!(state.focus, down);
+      await t.sendKeyUpEvent(modifier);
+      await t.pump();
+      expect(st.newNeovim, isFalse, reason: '${modifier.keyLabel} + N');
+    }
+  });
 }
