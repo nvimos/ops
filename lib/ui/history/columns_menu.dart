@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// Builds what a [ColumnsMenu] opens from, with the columns shown now.
 typedef ColumnsMenuBuilder = Widget Function(BuildContext context, MenuController menu, Set<HistoryColumn> shown);
@@ -33,17 +32,14 @@ class ColumnsMenu extends StatelessWidget {
   Widget _item(HistoryColumn c, bool on) {
     final last = columns.isLast(c);
     final what = c.label.toLowerCase();
-    return Semantics(
-      container: true,
-      child: Tooltip(positionDelegate: pointerTooltipPosition, 
-        message: last ? 'The last column stays' : (on ? 'Hide the $what' : 'Show the $what'),
-        child: CheckboxMenuButton(
-          value: on,
-          closeOnActivate: false,
-          style: const ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable),
-          onChanged: last ? null : (_) => columns.toggle(c),
-          child: Text(c.label),
-        ),
+    return Tip(
+      last ? 'The last column stays' : (on ? 'Hide the $what' : 'Show the $what'),
+      child: CheckboxMenuButton(
+        value: on,
+        closeOnActivate: false,
+        style: const ButtonStyle(mouseCursor: WidgetStateMouseCursor.clickable),
+        onChanged: last ? null : (_) => columns.toggle(c),
+        child: Text(c.label),
       ),
     );
   }

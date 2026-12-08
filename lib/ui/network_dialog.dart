@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../rpc/stats.dart';
 import 'theme.dart';
 import 'widgets.dart';
-import 'pointer_tooltip.dart';
 
 /// The slowest requests of this run and the ones still waiting, each with what it was
 /// (`nvimos.git.diff_file`), which functions of the app asked, and its first argument (a path, a
@@ -44,20 +43,11 @@ class _NetworkDialogState extends State<NetworkDialog> {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                Semantics(
-                  container: true, // each tooltip its own node (see CLAUDE.md, tooltip semantics)
-                  child: Tooltip(positionDelegate: pointerTooltipPosition, 
-                    message: 'Read the numbers again',
-                    child: SmallButton('Refresh', onPressed: () => setState(() {})),
-                  ),
-                ),
+                Tip('Read the numbers again', child: SmallButton('Refresh', onPressed: () => setState(() {}))),
                 const SizedBox(width: 8),
-                Semantics(
-                  container: true,
-                  child: Tooltip(positionDelegate: pointerTooltipPosition, 
-                    message: 'Close this list (Esc)',
-                    child: SmallButton('Close', primary: true, onPressed: () => Navigator.pop(context)),
-                  ),
+                Tip(
+                  'Close this list (Esc)',
+                  child: SmallButton('Close', primary: true, onPressed: () => Navigator.pop(context)),
                 ),
               ],
             ),

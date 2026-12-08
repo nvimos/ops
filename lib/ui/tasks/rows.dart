@@ -194,22 +194,19 @@ class _SortLabel extends StatelessWidget {
     return OverflowBox(
       maxWidth: double.infinity,
       alignment: c.right ? Alignment.centerRight : Alignment.centerLeft,
-      child: Semantics(
-        container: true,
-        child: Tooltip(positionDelegate: pointerTooltipPosition, 
-          message: tip,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => sorter.sortBy(c.mode!),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(c.label, style: on ? T.tiny.copyWith(color: C.text, fontWeight: FontWeight.w600) : T.tiny),
-                  if (on) Icon(sorter.descending ? Icons.arrow_downward : Icons.arrow_upward, size: 11, color: C.text),
-                ],
-              ),
+      child: Tip(
+        tip,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => sorter.sortBy(c.mode!),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(c.label, style: on ? T.tiny.copyWith(color: C.text, fontWeight: FontWeight.w600) : T.tiny),
+                if (on) Icon(sorter.descending ? Icons.arrow_downward : Icons.arrow_upward, size: 11, color: C.text),
+              ],
             ),
           ),
         ),

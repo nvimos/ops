@@ -5,7 +5,6 @@ import '../../state/history_autofetch.dart';
 import '../search_field_scope.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// "7 days ▾": the label steps to the next wider range (from the full history back to 7 days),
 /// the ▾ opens a menu with all of them.
@@ -69,17 +68,14 @@ class RangeSplitButton extends StatelessWidget {
     ),
   );
 
-  Widget _part({required String tooltip, required VoidCallback onTap, required Widget child}) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: tooltip,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(widthFactor: 1, child: child)),
-        ),
+  Widget _part({required String tooltip, required VoidCallback onTap, required Widget child}) => Tip(
+    tooltip,
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(padding: const EdgeInsets.symmetric(horizontal: 7), child: Center(widthFactor: 1, child: child)),
       ),
     ),
   );
@@ -151,14 +147,11 @@ class FetchNote extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = fetch.note ?? '';
     return Flexible(
-      child: Semantics(
-        container: true,
-        child: Tooltip(positionDelegate: pointerTooltipPosition, 
-          message: fetch.tip ?? text,
-          child: Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: Text(text, style: T.tiny, maxLines: 1, overflow: TextOverflow.ellipsis),
-          ),
+      child: Tip(
+        fetch.tip ?? text,
+        child: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Text(text, style: T.tiny, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
       ),
     );

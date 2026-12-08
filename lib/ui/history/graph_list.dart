@@ -7,7 +7,6 @@ import '../../state/history.dart';
 import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
-import '../pointer_tooltip.dart';
 
 /// The colours of the lines of work: the default branch takes the accent, the others a colour from
 /// their name, so a branch keeps its colour between loads.
@@ -186,10 +185,7 @@ class GraphRowContent extends StatelessWidget {
   Widget _date(DateTime date) => LayoutBuilder(
     builder: (context, box) => box.maxWidth == 0
         ? const SizedBox.shrink()
-        : Semantics(
-            container: true,
-            child: Tooltip(positionDelegate: pointerTooltipPosition, message: dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
-          ),
+        : Tip(dateAndTime(date), child: _text(age(date), T.tiny, align: TextAlign.right)),
   );
 
   Widget _lanes() => SizedBox(
@@ -270,12 +266,9 @@ class LabelPill extends StatelessWidget {
   final String? note;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: [text, ?note].join('\n'),
-      child: Pill(text, color: color, maxLines: 1),
-    ),
+  Widget build(BuildContext context) => Tip(
+    [text, ?note].join('\n'),
+    child: Pill(text, color: color, maxLines: 1),
   );
 }
 
@@ -423,20 +416,17 @@ class StackHeadingRow extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: heading.folded ? 'Show its commits' : 'Hide its commits',
-      child: HoverRow(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        onTap: onTap,
-        child: Row(
-          children: [
-            Icon(heading.folded ? Icons.chevron_right : Icons.expand_more, size: 16, color: C.muted),
-            const SizedBox(width: 4),
-            Expanded(child: Text(heading.title, style: T.section.copyWith(color: C.text), overflow: TextOverflow.ellipsis)),
-          ],
-        ),
+  Widget build(BuildContext context) => Tip(
+    heading.folded ? 'Show its commits' : 'Hide its commits',
+    child: HoverRow(
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Icon(heading.folded ? Icons.chevron_right : Icons.expand_more, size: 16, color: C.muted),
+          const SizedBox(width: 4),
+          Expanded(child: Text(heading.title, style: T.section.copyWith(color: C.text), overflow: TextOverflow.ellipsis)),
+        ],
       ),
     ),
   );

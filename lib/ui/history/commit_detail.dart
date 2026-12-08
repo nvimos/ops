@@ -7,7 +7,6 @@ import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'graph_list.dart' show segmentColor;
-import '../pointer_tooltip.dart';
 
 /// The selected commit: who and when, the line of work it came on, its parents, the message and
 /// the files it changed. A dumb molecule: values in, callbacks out.
@@ -99,12 +98,9 @@ class MergeDiffToggle extends StatelessWidget {
   final VoidCallback onPressed;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: combined ? 'Show everything the merge brought in (m)' : 'Show only what the merge itself did (m)',
-      child: SmallButton(combined ? 'Everything brought in' : 'What the merge did', icon: Icons.call_merge, onPressed: onPressed),
-    ),
+  Widget build(BuildContext context) => Tip(
+    combined ? 'Show everything the merge brought in (m)' : 'Show only what the merge itself did (m)',
+    child: SmallButton(combined ? 'Everything brought in' : 'What the merge did', icon: Icons.call_merge, onPressed: onPressed),
   );
 }
 
@@ -208,16 +204,13 @@ class ParentLink extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    container: true,
-    child: Tooltip(positionDelegate: pointerTooltipPosition, 
-      message: 'Go to ${shortSha(sha)}',
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Text(shortSha(sha), style: T.code.copyWith(fontSize: 11.5, color: C.accent)),
-        ),
+  Widget build(BuildContext context) => Tip(
+    'Go to ${shortSha(sha)}',
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Text(shortSha(sha), style: T.code.copyWith(fontSize: 11.5, color: C.accent)),
       ),
     ),
   );
