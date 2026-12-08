@@ -266,12 +266,12 @@ class SettingsViewState extends State<SettingsView> {
       SettingId.remotePick => [
         for (final p in RemotePick.values)
           _Choice(label: p.label, query: q, hint: p.hint, on: st.remotePick == p, onTap: () => st.setRemotePick(p)),
-        _RepoOnly(value: st.remotePickOwn, onChanged: st.hasRepo ? st.setRemotePickOwn : null),
+        _CheckLine.repoOnly(value: st.remotePickOwn, onChanged: st.hasRepo ? st.setRemotePickOwn : null),
       ],
       SettingId.fetchRemotes => [
         _Choice(label: 'On', query: q, hint: 'remotes are fetched in the background', on: st.fetchRemotes, onTap: () => st.setFetchRemotes(true)),
         _Choice(label: 'Off', query: q, hint: 'only the fetch button fetches', on: !st.fetchRemotes, onTap: () => st.setFetchRemotes(false)),
-        _RepoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
+        _CheckLine.repoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
       ],
       SettingId.crawlLimit => [
         _NumberField(
@@ -330,7 +330,7 @@ class SettingsViewState extends State<SettingsView> {
       const _Note('No mode is hidden.')
     else
       for (final m in _layout.order.where(_layout.hidden.contains)) _HiddenMode(mode: m, onShow: () => _layout.show(m)),
-    _TrackRail(value: _layout.tracked, onChanged: _layout.project == null ? null : _layout.setTracked),
+    _CheckLine.trackRail(value: _layout.tracked, onChanged: _layout.project == null ? null : _layout.setTracked),
     _ResetRail(onPressed: _layout.reset),
   ];
 
@@ -449,85 +449,44 @@ class _TabButton extends StatelessWidget {
   );
 }
 
-/// "Track the rail arrangement for this project separately": the box and its text are one tap
-/// target. Disabled ([onChanged] null) without a project.
-class _TrackRail extends StatelessWidget {
-  const _TrackRail({required this.value, required this.onChanged});
+/// A checkbox line under a setting's choices: the box and its text are one tap target. Disabled
+/// ([onChanged] null) without a project or repository, and [tip] then says so.
+class _CheckLine extends StatelessWidget {
+  /// "Track the rail arrangement for this project separately".
+  const _CheckLine.trackRail({required this.value, required this.onChanged})
+    : label = 'Track the rail arrangement for this project separately',
+      tip = onChanged != null
+          ? 'This project keeps its own order and hidden modes; off: the one arrangement of every project'
+          : 'Open a project to give it its own rail',
+      top = 6;
 
+  /// Ticked, the open repository keeps its own value; unticked, it follows the global one.
+  const _CheckLine.repoOnly({required this.value, required this.onChanged})
+    : label = 'for this repository only',
+      tip = onChanged != null
+          ? 'Ticked: this repository keeps its own choice; unticked: it follows the one for every repository'
+          : 'Open a repository to give it its own choice',
+      top = 4;
+
+  final String label, tip;
+  final double top;
   final bool value;
   final ValueChanged<bool>? onChanged;
-
-  static const label = 'Track the rail arrangement for this project separately';
 
   @override
   Widget build(BuildContext context) {
     final enabled = onChanged != null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 6, 14, 0),
+      padding: EdgeInsets.fromLTRB(8, top, 14, 0),
       child: Align(
         alignment: Alignment.centerLeft,
-        child: Semantics(
-          container: true, // its own node, so the tooltip's bubble keeps its parent
-          child: Tooltip(positionDelegate: pointerTooltipPosition, 
-            message: enabled
-                ? 'This project keeps its own order and hidden modes; off: the one arrangement of every project'
-                : 'Open a project to give it its own rail',
-            child: InkWell(
-              mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-              borderRadius: BorderRadius.circular(4),
-              onTap: enabled ? () => onChanged!(!value) : null,
-              child: _box(enabled),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _box(bool enabled) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Checkbox(
-        value: value,
-        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-        onChanged: enabled ? (v) => onChanged!(v ?? false) : null,
-      ),
-      Text(label, style: T.small.copyWith(color: enabled ? C.text : C.faint)),
-      const SizedBox(width: 6),
-    ],
-  );
-}
-
-/// "for this repository only" under a setting: ticked, the open repository keeps its own value;
-/// unticked, it follows the global one. The box and its text are one tap target. Disabled
-/// ([onChanged] null) without a repository.
-class _RepoOnly extends StatelessWidget {
-  const _RepoOnly({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool>? onChanged;
-
-  static const label = 'for this repository only';
-
-  @override
-  Widget build(BuildContext context) {
-    final enabled = onChanged != null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 14, 0),
-      child: Align(
-        alignment: Alignment.centerLeft,
-        child: Semantics(
-          container: true, // its own node, so the tooltip's bubble keeps its parent
-          child: Tooltip(positionDelegate: pointerTooltipPosition, 
-            message: enabled
-                ? 'Ticked: this repository keeps its own choice; unticked: it follows the one for every repository'
-                : 'Open a repository to give it its own choice',
-            child: InkWell(
-              mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-              borderRadius: BorderRadius.circular(4),
-              onTap: enabled ? () => onChanged!(!value) : null,
-              child: _box(enabled),
-            ),
+        child: Tip(
+          tip,
+          child: InkWell(
+            mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+            borderRadius: BorderRadius.circular(4),
+            onTap: enabled ? () => onChanged!(!value) : null,
+            child: _box(enabled),
           ),
         ),
       ),
