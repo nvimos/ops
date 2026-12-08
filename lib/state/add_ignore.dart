@@ -590,11 +590,6 @@ class AddIgnoreState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// A repository is there or can be opened: the local backend's, or the root Neovim reports. The
-  /// actions open it on demand ([ensureRepo]), not on every refresh (a git process per refresh, and
-  /// one a widget test's fake clock never finishes).
-  bool get mayHaveRepo => session.backend is LocalBackend ? repo != null : session.repo?.root != null;
-
   void _selectCursor() {
     if (_selection.isNotEmpty || visible.isEmpty) return;
     _selection.add(visible[cursor.clamp(0, visible.length - 1)].key);

@@ -225,9 +225,6 @@ class Change {
     return <(String, List<Check>)>[('Checks', allChecks)];
   }());
   static final _numberPrefixRe = RegExp(r'^\d+\.\s*');
-
-  Section? proposalSection(String name) =>
-      proposal == null ? null : findSection(proposal!.sections, (t) => t == name.toLowerCase(), level: 2);
 }
 
 /// A Markdown file read into lines and sections.
