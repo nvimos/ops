@@ -16,7 +16,7 @@ flutter := $(flutter_root)/bin/flutter.bat
 port    ?= 6666
 # Per-test timeout of make test; dart_test.yaml (plain flutter test) repeats it, keep the two equal.
 test_timeout ?= 55s
-test_concurrency ?= 2
+test_concurrency ?= 4
 # Parallel jobs of the native build (CMake / MSBuild); `cmake --build` reads CMAKE_BUILD_PARALLEL_LEVEL.
 build_concurrency ?= 4
 export CMAKE_BUILD_PARALLEL_LEVEL := $(build_concurrency)

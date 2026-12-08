@@ -11,6 +11,7 @@ import 'package:nvimos_poc/ui/theme.dart';
 
 import 'session_test.dart' show until;
 import 'support/nvim.dart';
+import 'support/pump_until.dart';
 import 'support/temp_dirs.dart';
 
 String slash(String p) => p.replaceAll(r'\', '/');
@@ -49,14 +50,9 @@ void main() {
     }
 
     int shown() => t.widget<ShownStack>(find.byType(ShownStack)).index;
-    Future<void> settle() async {
-      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
-      await t.pump();
-    }
-
-    for (var i = 0; i < 4; i++) {
-      await settle(); // the hints (the start dirs, a check of each folder) and the first crawl, round by round
-    }
+    // The hints (the start dirs, a check of each folder), round by round, until the folder is listed.
+    final dirs = t.widget<DirsView>(find.byType(DirsView, skipOffstage: false)).state;
+    await pumpUntil(t, () => !dirs.loading && dirs.shown.any((d) => norm(d) == norm(target.path)));
     await alt(LogicalKeyboardKey.digit6);
     expect(shown(), Mode.repos.index);
 
@@ -81,14 +77,14 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pump();
     await t.runAsync(() => until(() => norm(s.repo?.cwd ?? '') == norm(target.path)));
+    // The pick opens the project too, after asking git: let that finish, or it switches away later.
+    await pumpUntil(t, () => shown() == Mode.changes.index);
 
     // A click on the Active Directory again opens the project; one untracked file: Changes.
     await alt(LogicalKeyboardKey.digit6);
     expect(shown(), Mode.repos.index);
     await t.tap(find.byType(DirRow).first);
-    for (var i = 0; i < 3; i++) {
-      await settle(); // the mode is chosen after asking git (two calls), round by round
-    }
+    await pumpUntil(t, () => shown() == Mode.changes.index); // chosen after asking git (two calls)
     expect(shown(), Mode.changes.index);
 
     // The shell's keys still work: back to Pull request, then forward.
