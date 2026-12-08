@@ -253,6 +253,12 @@ class Hunk {
 
   Map<String, Object?> get ref => {'old_start': oldStart, 'new_start': newStart};
 
+  /// [ref] with the lines as they were shown, for an action that must take those and no others.
+  Map<String, Object?> get shownRef => {
+    ...ref,
+    'lines': [for (final l in lines) {'kind': l.kind.name, 'text': l.text, if (l.noEol) 'no_eol': true}],
+  };
+
   /// The first changed line's number in the new file (or the old one for pure deletions).
   int get firstChangedLine {
     for (final l in lines) {
