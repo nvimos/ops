@@ -24,13 +24,13 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   `dclick:`, `move:` or `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions. A UIA
   lookup is the fallback.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
-  status JSON. FlutterÔö£├ÂÔö£├ºÔö£├╗s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
+  status JSON. Flutter├ö├Â┬úÔö£├é├ö├Â┬úÔö£┬║├ö├Â┬úÔö£Ôòùs UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes
   `{"op":"reset","id":N}` to the command file (`OPS_INTERACTIVE_COMMAND`) and waits until the status
   says `done: N`, `mode: pullRequest`, `focus: shell`. The app closes dialogs and menus, empties
   the back trail and goes to Pull request; same folder, no restart. It does not undo changes to the
   repository or clear filter text.
-- Timings measured before the reset existed: startup about 7Ôö£├ÂÔö£├ºÔö£Ôöñ8 s once, `dirs-gi` about 10Ôö£├ÂÔö£├ºÔö£Ôöñ13 s,
+- Timings measured before the reset existed: startup about 7├ö├Â┬úÔö£├é├ö├Â┬úÔö£┬║├ö├Â┬ú├ö├Â├▒8 s once, `dirs-gi` about 10├ö├Â┬úÔö£├é├ö├Â┬úÔö£┬║├ö├Â┬ú├ö├Â├▒13 s,
   `escape-alt-bracket` about 3 s.
 
 ## Verify checks
@@ -56,6 +56,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-142-copy             | TASK-142 | drag the modal's words and copy them       |
 | verify-tooltip-hover        | TASK-210 | a tooltip appears on hover                 |
 | verify-tasks-facets-reload  | TASK-236 | facets and a file edit move the Tasks list |
+| verify-connect-error        | TASK-241 | a dead address says so; Recent reopens     |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
