@@ -230,8 +230,13 @@ function Invoke-VerifyCases([object[]]$files) {
   # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept.
   $out = Join-Path $root 'results\verify'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
-  Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -eq 'report.md' -or $_.Name -like 'verify-*.png' } |
-    Remove-Item -Force
+  # The report is of this run; a screenshot goes only when its case runs again (a run of one case
+  # leaves the others' pictures, which the committed results still show).
+  $names = @($files | ForEach-Object { $_.BaseName })
+  Get-ChildItem -LiteralPath $out -File | Where-Object {
+    $png = $_.Name
+    $_.Name -eq 'report.md' -or ($png -like 'verify-*.png' -and ($names | Where-Object { $png -like "$_-*.png" }))
+  } | Remove-Item -Force
   $global:VerifyShotDir = $out
   $report = Join-Path $out 'report.md'
   $head = & git -C $root log -1 '--format=%h %s' 2>$null
