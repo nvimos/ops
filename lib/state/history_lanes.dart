@@ -9,7 +9,6 @@ class LaneBranch {
     required this.tier,
     required this.column,
     required this.ahead,
-    required this.subjects,
     required this.date,
     required this.tip,
   });
@@ -26,9 +25,8 @@ class LaneBranch {
   /// and the whole subtree of a branch lies between the branch and the next sibling.
   final int column;
 
-  /// Commits of its own (from its segment), and the subjects of the newest few.
+  /// Commits of its own (from its segment).
   final int ahead;
-  final List<String> subjects;
 
   final DateTime date;
   final String tip;
@@ -51,9 +49,6 @@ class LanesMap {
   int get tiers => branches.fold(0, (m, b) => b.tier > m ? b.tier : m) + 1;
   int get stacked => branches.length - (branches.isEmpty ? 0 : 1);
 }
-
-/// How many subjects a column shows of its branch's own commits.
-const lanesSubjectsShown = 2;
 
 /// The lanes of [graph]: the base is the graph's default branch. A branch is unmerged when its tip is
 /// not in what the base reaches. Its parent is the branch it is stacked on when that one is unmerged
@@ -91,12 +86,6 @@ LanesMap? buildLanes(Branches branches, HistoryGraph graph) {
     list.sort((a, b) => local[b]!.date.compareTo(local[a]!.date));
   }
 
-  final subjectsOf = <int, List<String>>{};
-  for (final row in graph.rows) {
-    final list = subjectsOf.putIfAbsent(row.segment, () => []);
-    if (list.length < lanesSubjectsShown) list.add(row.commit.subject);
-  }
-
   final out = <LaneBranch>[];
   void walk(String name, String? parent, int tier) {
     final b = local[name]!;
@@ -108,7 +97,6 @@ LanesMap? buildLanes(Branches branches, HistoryGraph graph) {
         tier: tier,
         column: out.length,
         ahead: seg?.commits ?? 0,
-        subjects: seg == null ? const [] : (subjectsOf[seg.index] ?? const []),
         date: b.date,
         tip: b.sha,
       ),

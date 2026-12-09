@@ -51,10 +51,9 @@ void main() {
     expect(map.stacked, 4);
   });
 
-  test('a column keeps the newest subjects of its own commits', () {
+  test('a column counts the commits of its own branch', () {
     final a = build().branches.firstWhere((x) => x.name == 'feature-a');
     expect(a.ahead, 2);
-    expect(a.subjects, ['a two', 'a one']);
   });
 
   test('a branch whose tip was not loaded is counted, not placed', () {

@@ -87,13 +87,16 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
   - **Lanes** (`L`; Esc goes back, `u` goes to the map; OpenSpec change `ops-history-lanes`): the
-    default branch and every local branch not merged into it, one column each, as blocks
-    - a block: the branch's pill (as in the graph), what it sits on, its commit count and age,
-      and its two newest subjects
-    - the stacks read downwards: a branch is one tier below the branch it is stacked on, and in a
-      column to the right of it; a branch off a merged branch hangs on the default branch
-    - one line down from a parent to a bar under it, one down from the bar to each child: no line
+    default branch and every local branch not merged into it, one column each
+    - only the branch's pill, as the graph draws it (no card, no summary in the row); what it sits
+      on, its commit count and age are in the pill's tooltip
+    - the direction is the graph's: newer above older, so the default branch is at the bottom and a
+      branch stacked on another stands above it, in a column to the right of it; a branch off a
+      merged branch hangs on the default branch
+    - one line up from a parent to a bar above it, one up from the bar to each child: no line
       crosses another, and the colour of a line is its branch's
+    - the colours are the graph's: the default branch takes the accent, the others a palette colour
+      from a hash of the name, so a branch has the same colour in every load and launch
     - it shares the load with the map, so it opens as fast as the map does
   - the shown view is lit; on the map and the lanes Unified and Split are dimmed, they have no diff
   - on the map each branch's name is under its dot, at most 16 characters (a longer one is cut,

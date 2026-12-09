@@ -56,16 +56,18 @@ class LanesGeometry {
 
   final LanesMap map;
 
-  static const padX = 16.0, padY = 16.0, blockWidth = 188.0, blockHeight = 92.0, gapX = 14.0, gapY = 44.0;
+  static const padX = 16.0, padY = 16.0, blockWidth = 136.0, blockHeight = 24.0, gapX = 10.0, gapY = 26.0;
 
   double get width => padX * 2 + map.columns * blockWidth + (map.columns - 1) * gapX;
   double get height => padY * 2 + map.tiers * blockHeight + (map.tiers - 1) * gapY;
   double left(LaneBranch b) => padX + b.column * (blockWidth + gapX);
-  double top(LaneBranch b) => padY + b.tier * (blockHeight + gapY);
+  /// As in the graph, newer is above older: the base stands at the bottom and the branches stacked
+  /// on it rise above it.
+  double top(LaneBranch b) => padY + (map.tiers - 1 - b.tier) * (blockHeight + gapY);
   double centerX(LaneBranch b) => left(b) + blockWidth / 2;
 
-  /// The y of the bar under the blocks of [tier].
-  double barY(int tier) => padY + tier * (blockHeight + gapY) + blockHeight + gapY / 2;
+  /// The y of the bar above the blocks of [tier], in the gap between them and the next tier up.
+  double barY(int tier) => padY + (map.tiers - 1 - tier) * (blockHeight + gapY) - gapY / 2;
 }
 
 class _Body extends StatelessWidget {
@@ -101,47 +103,34 @@ class _Body extends StatelessWidget {
   }
 }
 
-/// A branch: its pill as in the graph, how far it is from its parent, and its newest subjects.
+/// A branch: its pill, as the graph draws it; what it sits on and its commit count are in the
+/// tooltip, as in the graph.
 class _Block extends StatelessWidget {
   const _Block({required this.branch});
 
   final LaneBranch branch;
 
   String get _note {
-    final own = '${branch.ahead} commit${branch.ahead == 1 ? '' : 's'}';
+    final own = '${branch.ahead} commit${branch.ahead == 1 ? '' : 's'} · ${age(branch.date)}';
     return branch.isBase ? 'base · $own' : 'on ${branch.parentName} · $own';
   }
 
   @override
-  Widget build(BuildContext context) {
-    final color = branchColor(branch.name);
-    return Semantics(
-      container: true,
-      label: '${branch.name}, $_note',
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: C.surface,
-          border: Border(top: BorderSide(color: color, width: 2), left: const BorderSide(color: C.border), right: const BorderSide(color: C.border), bottom: const BorderSide(color: C.border)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
-          child: SelectionContainer.disabled(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [Flexible(child: LabelPill(branch.name, color: color, note: _note))]),
-                const SizedBox(height: 4),
-                Text('$_note · ${age(branch.date)}', style: T.small, maxLines: 1, overflow: TextOverflow.ellipsis),
-                for (final s in branch.subjects)
-                  Text(s, style: T.small.copyWith(color: C.muted), maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          ),
-        ),
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    label: '${branch.name}, $_note',
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: SelectionContainer.disabled(
+        child: LabelPill(branch.name, color: laneColor(branch), note: _note),
       ),
-    );
-  }
+    ),
+  );
 }
+
+/// The base takes the accent, as in the graph; the others a colour from their name, so a branch
+/// keeps its colour between loads and launches.
+Color laneColor(LaneBranch b) => b.isBase ? C.accent : branchColor(b.name);
 
 /// A line down from each parent to a bar under its tier, and one down from the bar to each child.
 class _LinePainter extends CustomPainter {
@@ -164,12 +153,12 @@ class _LinePainter extends CustomPainter {
       final parent = byName[parentName]!;
       final y = g.barY(parent.tier);
       final xs = [g.centerX(parent), for (final k in kids) g.centerX(k)]..sort();
-      paint.color = branchColor(parentName);
-      canvas.drawLine(Offset(g.centerX(parent), g.top(parent) + LanesGeometry.blockHeight), Offset(g.centerX(parent), y), paint);
+      paint.color = laneColor(parent);
+      canvas.drawLine(Offset(g.centerX(parent), g.top(parent)), Offset(g.centerX(parent), y), paint);
       canvas.drawLine(Offset(xs.first, y), Offset(xs.last, y), paint);
       for (final k in kids) {
-        paint.color = branchColor(k.name);
-        canvas.drawLine(Offset(g.centerX(k), y), Offset(g.centerX(k), g.top(k)), paint);
+        paint.color = laneColor(k);
+        canvas.drawLine(Offset(g.centerX(k), y), Offset(g.centerX(k), g.top(k) + LanesGeometry.blockHeight), paint);
       }
     }
   }
