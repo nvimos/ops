@@ -148,7 +148,14 @@ void main() {
     await t.tap(find.text('go'));
     await _until(t, question);
     await t.tap(find.text('Start over'));
-    await pumpUntil(t, () => resolved.existsSync() && resolved.readAsStringSync().contains('<<<<<<<'));
+    await pumpUntil(t, () {
+      try {
+        // the folder is deleted and made again: it can vanish between the check and the read
+        return resolved.readAsStringSync().contains('<<<<<<<');
+      } on FileSystemException {
+        return false;
+      }
+    });
     await pumpUntil(t, () => false, timeout: const Duration(seconds: 3)); // the refresh that follows
   }, timeout: _long);
 
