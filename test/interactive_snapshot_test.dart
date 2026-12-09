@@ -55,5 +55,7 @@ void main() {
       {'path': 'a.txt', 'staged': true, 'unstaged': false, 'untracked': false},
     ]);
     expect(interactiveSnapshot(null)['statusRead'], isFalse);
+    expect(s['notice'], '');
+    expect(interactiveSnapshot(null, notice: 'Could not start X')['notice'], 'Could not start X');
   });
 }

@@ -43,6 +43,8 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
 | verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
 | verify-help-keys            | TASK-242 | `?` and `/` in the modes with a search    |
+| verify-local-editor-open    | TASK-160 | Tasks: `o` opens the file in the editor   |
+| verify-local-editor-missing | TASK-160 | an editor that cannot start: a message    |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
@@ -60,7 +62,7 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
     `Assert-Check` for what the app must do
 - The status file also has `probe` (its version), `dialogOpen`, `dialog` (the words), `focusLabel`
   (the dialog button with the keyboard), `input` (the focused field), `branch`, `statusRead` and
-  `files` (`lib/ui/interactive_snapshot.dart`)
+  `files` (`lib/ui/interactive_snapshot.dart`), and `notice` (the notice bar's message, a failed action)
 - Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of
