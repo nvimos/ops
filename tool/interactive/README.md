@@ -24,13 +24,13 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   `dclick:`, `move:` or `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions. A UIA
   lookup is the fallback.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
-  status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
+  status JSON. FlutterÔÇÖs UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes
   `{"op":"reset","id":N}` to the command file (`OPS_INTERACTIVE_COMMAND`) and waits until the status
   says `done: N`, `mode: pullRequest`, `focus: shell`. The app closes dialogs and menus, empties
   the back trail and goes to Pull request; same folder, no restart. It does not undo changes to the
   repository or clear filter text.
-- Timings measured before the reset existed: startup about 7–8 s once, `dirs-gi` about 10–13 s,
+- Timings measured before the reset existed: startup about 7ÔÇô8 s once, `dirs-gi` about 10ÔÇô13 s,
   `escape-alt-bracket` about 3 s.
 
 ## Verify checks
@@ -47,12 +47,13 @@ task, proposal, case, and the rest of the line as the detail (`-` for a missing 
 A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
 `ops-interactive-own-session` (nvimos-meta).
 
-| case                           | task     | box                                       |
-|--------------------------------|----------|-------------------------------------------|
-| verify-commit-question-mark    | TASK-242 | a commit message accepts `?`              |
-| verify-switch-ignored          | TASK-290 | losing work, case 6: ignored file, switch |
-| verify-help-keys               | TASK-242 | `?` and `/` in the modes with a search    |
-| verify-discard-modal           | TASK-142 | Esc, Cancel and Discard in the dialog     |
+| case                        | task     | box                                       |
+|-----------------------------|----------|-------------------------------------------|
+| verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
+| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
+| verify-help-keys            | TASK-242 | `?` and `/` in the modes with a search    |
+| verify-discard-modal        | TASK-142 | Esc, Cancel and Discard in the dialog     |
+| verify-142-copy             | TASK-142 | drag the modal's words and copy them      |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
