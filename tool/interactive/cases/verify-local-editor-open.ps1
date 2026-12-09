@@ -41,8 +41,10 @@ function Run-Case {
 
   Enter-Mode $App 5 'tasks' 'tasks'
   Wait-Idle 1500
-  Send-AhkKeys $App @('down')
-  Wait-Idle 500
+  # Tasks opens on the empty Inbox with the keys in the empty list: `h` goes to the sidebar, Open tasks is two entries down, and
+  # `l` (Right) goes from there into its list, which selects the first task.
+  Send-AhkKeys $App @('h', 'down', 'down', 'l', 'down')
+  Wait-Idle 800
   Save-Shot $App 'task-selected'
   Send-AhkKeys $App @('o')
   $deadline = (Get-Date).AddSeconds((Get-CaseWaitMs 8000) / 1000)

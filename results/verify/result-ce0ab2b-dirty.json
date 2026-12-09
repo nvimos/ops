@@ -1,0 +1,65 @@
+{
+  "run": {
+    "started": "2026-12-09T07:03:02",
+    "commit": "ce0ab2b-dirty",
+    "checkout": "ce0ab2b interactive: a run of one case keeps the other cases' screenshots",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-160\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-local-editor-missing",
+      "task": "TASK-160",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "verified",
+      "ms": 8353,
+      "declared": [
+        "message",
+        "still-running"
+      ],
+      "checks": [
+        {
+          "id": "message",
+          "held": true,
+          "expected": "a notice that starts with \"Could not start\"",
+          "happened": "notice: 'Could not start Your choice: The system cannot find the file specified (at ../../../flutter/third_party/dart/runtime/bin/process_win.cc:593)'"
+        },
+        {
+          "id": "still-running",
+          "held": true,
+          "expected": "the window is open and in Tasks",
+          "happened": "exited=False mode='tasks'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-local-editor-missing-task-selected.png",
+        "verify-local-editor-missing-message.png"
+      ]
+    },
+    {
+      "case": "verify-local-editor-open",
+      "task": "TASK-160",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "verified",
+      "ms": 9255,
+      "declared": [
+        "editor-started"
+      ],
+      "checks": [
+        {
+          "id": "editor-started",
+          "held": true,
+          "expected": "one start with \"C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-f32e3485/verify-local-editor-open/repo/backlog/tasks/task-1 - one.md\" and line 1",
+          "happened": "log: \"C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-f32e3485/verify-local-editor-open/repo/backlog/tasks/task-1 - one.md\" 1 "
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-local-editor-open-task-selected.png",
+        "verify-local-editor-open-after-o.png"
+      ]
+    }
+  ]
+}
