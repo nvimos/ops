@@ -1,6 +1,8 @@
 # Verify: TASK-159, "manual: no console window appears when opening a local folder". The runner opens
 # the app on a folder (the command-line way); this case proves two things about that session: ops.exe
-# is a GUI-subsystem program, and no console window shows up while the modes that run git are opened.
+# is built so that Explorer opens no console for it (a console-subsystem exe whose manifest says
+# consoleAllocationPolicy=detached, windows/runner/CMakeLists.txt), and no console window shows up
+# while the modes that run git are opened.
 # A watcher thread scans the visible top-level windows every 50 ms for a console host's window
 # (a classic console or a Windows Terminal window) that was not there before.
 
@@ -9,9 +11,9 @@ $CaseInfo = @{
   proposal   = 'purrage-local-git-backend'
   box        = 'manual: no console window appears when opening a local folder'
   did        = 'the folder as the command-line argument (the runner); then Changes, History and Add and Ignore opened in turn and 4 s left alone, a watcher thread looking for new console windows throughout'
-  expected   = 'ops.exe is a GUI-subsystem executable; no console window (ConsoleWindowClass, Windows Terminal) appeared'
-  checks     = @('gui-subsystem', 'no-console-window')
-  notCovered = 'a window that showed and went before the case began (the app starts before the case does); opening a folder from the start screen; a console that is not a classic console or a Windows Terminal window; a Neovim backend (it starts Neovim in a console on purpose)'
+  expected   = 'the manifest inside ops.exe says consoleAllocationPolicy detached; no console window (ConsoleWindowClass, Windows Terminal) appeared'
+  checks     = @('console-detached', 'no-console-window')
+  notCovered = 'starting ops.exe from Explorer (the runner starts it from a console, which it then shares, so the policy is read from the exe, not seen at work); a window that showed and went before the case began (the app starts before the case does); opening a folder from the start screen; a console that is not a classic console or a Windows Terminal window; a Neovim backend (it starts Neovim in a console on purpose)'
   keep       = 'one-off: retire once recorded in the task'
   timeout    = 90
 }
@@ -84,11 +86,11 @@ public static class OpsConsoleWatch {
 '@
 }
 
-# The Subsystem field of the PE header: 2 is a window program, 3 a console program.
-function Get-PeSubsystem([string]$exe) {
-  $bytes = [IO.File]::ReadAllBytes($exe)
-  $pe = [BitConverter]::ToInt32($bytes, 0x3C)
-  return [int][BitConverter]::ToUInt16($bytes, $pe + 24 + 68)
+# The policy the exe's embedded manifest sets (UTF-8 text in the resources), or '' when it has none.
+function Get-ConsolePolicy([string]$exe) {
+  $text = [Text.Encoding]::UTF8.GetString([IO.File]::ReadAllBytes($exe))
+  $m = [regex]::Match($text, '<consoleAllocationPolicy[^>]*>([^<]*)</consoleAllocationPolicy>')
+  return $m.Groups[1].Value
 }
 
 # The process id and every parent of it, from the process table.
@@ -105,8 +107,8 @@ function Get-ParentChain([int]$processId) {
 function Run-Case {
   param([System.Diagnostics.Process]$App, [string]$Repo)
   $exe = $App.MainModule.FileName
-  $subsystem = Get-PeSubsystem $exe
-  Assert-Check 'gui-subsystem' ($subsystem -eq 2) 'the PE subsystem of ops.exe is 2 (Windows GUI)' "subsystem $subsystem of $exe"
+  $policy = Get-ConsolePolicy $exe
+  Assert-Check 'console-detached' ($policy -eq 'detached') 'the manifest in ops.exe says consoleAllocationPolicy detached' "policy '$policy' in $exe"
 
   [OpsConsoleWatch]::Start()
   $seen = @()

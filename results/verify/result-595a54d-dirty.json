@@ -1,0 +1,41 @@
+{
+  "run": {
+    "started": "2026-12-09T06:50:33",
+    "commit": "595a54d-dirty",
+    "checkout": "595a54d interactive: verify case for no console window on opening a folder (TASK-159)",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-159\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-no-console-window",
+      "task": "TASK-159",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "verified",
+      "ms": 13166,
+      "declared": [
+        "console-detached",
+        "no-console-window"
+      ],
+      "checks": [
+        {
+          "id": "console-detached",
+          "held": true,
+          "expected": "the manifest in ops.exe says consoleAllocationPolicy detached",
+          "happened": "policy 'detached' in C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-159\\build\\windows\\x64\\runner\\Debug\\ops.exe"
+        },
+        {
+          "id": "no-console-window",
+          "held": true,
+          "expected": "no console window of the app or its children",
+          "happened": "none seen"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-no-console-window-add-and-ignore.png"
+      ]
+    }
+  ]
+}
