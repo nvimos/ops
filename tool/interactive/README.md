@@ -19,9 +19,10 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
 - The mouse goes through the same window check: `Click-Uia`, `RightClick-Uia` and `Drag-Uia` find a
-  control by its accessible name in the UIA tree (the probe forces Flutter's semantics), turn its
-  rectangle into client coordinates, and send `click:`, `rclick:`, `dclick:`, `move:` or
-  `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions.
+  control by one of its words in the probe's `boxes` (text and position; Flutter's UIA tree does not
+  expose the labels), turn the box into client coordinates with `dpr`, and send `click:`, `rclick:`,
+  `dclick:`, `move:` or `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions. A UIA
+  lookup is the fallback.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
   status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes
@@ -68,7 +69,8 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
     `Assert-Check` for what the app must do
 - The status file also has `probe` (its version), `dialogOpen`, `dialog` (the words), `focusLabel`
   (the dialog button with the keyboard), `input` (the focused field), `texts` (the words on
-  screen, deduplicated: `Text` and `SelectableText`), `branch`, `statusRead` and `files`
+  screen, deduplicated: `Text` and `SelectableText`), `boxes` (the same words with their position
+  and size, for the pointer), `dpr` (logical to client pixels), `branch`, `statusRead` and `files`
   (`lib/ui/interactive_snapshot.dart`)
 - Shared, window-free parts are in `verify.ps1`
 

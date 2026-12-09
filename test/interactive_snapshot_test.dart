@@ -82,4 +82,14 @@ void main() {
     expect(texts, contains('shown'));
     expect(texts, isNot(contains('hidden')));
   });
+
+  testWidgets('a word on screen carries the box the pointer clicks', (t) async {
+    await t.pumpWidget(const MaterialApp(home: Center(child: Text('Click me'))));
+    final boxes = (interactiveSnapshot(null)['boxes'] as List).cast<Map>();
+    final box = boxes.firstWhere((b) => b['t'] == 'Click me');
+    expect(box['w'], greaterThan(0));
+    expect(box['h'], greaterThan(0));
+    expect(box['x'], greaterThanOrEqualTo(0));
+    expect(box['y'], greaterThanOrEqualTo(0));
+  });
 }

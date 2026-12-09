@@ -159,6 +159,45 @@ function ConvertTo-ClientPoint([System.Diagnostics.Process]$app, $rect, [int]$dx
   return $p
 }
 
+# A word on screen from the probe's boxes: exact first, then the first box that contains it. When
+# two words share a name (a sidebar entry and a rail item), -Rightmost picks the larger x.
+function Find-StatusBox($status, [string]$name, [switch]$Rightmost) {
+  $boxes = @($status.boxes)
+  $exact = @($boxes | Where-Object { [string]::Equals([string]$_.t, $name, [StringComparison]::Ordinal) })
+  $hits = if ($exact.Count -gt 0) { $exact } else {
+    @($boxes | Where-Object { ([string]$_.t).IndexOf($name, [StringComparison]::Ordinal) -ge 0 })
+  }
+  if ($hits.Count -eq 0) { return $null }
+  if ($Rightmost) { return ($hits | Sort-Object { [double]$_.x } -Descending | Select-Object -First 1) }
+  return $hits[0]
+}
+
+# A box's centre as client coordinates of the app's window: logical pixels times the device ratio.
+function Get-StatusBoxPoint($status, $box, [int]$dx = 0, [int]$dy = 0) {
+  $ratio = [double]$status.dpr
+  $p = New-Object OpsInteractive+POINT
+  $p.X = [int](([double]$box.x + [double]$box.w / 2) * $ratio) + $dx
+  $p.Y = [int](([double]$box.y + [double]$box.h / 2) * $ratio) + $dy
+  return $p
+}
+
+# Wait for a word's box, then click it. Fallback: the UIA tree (an older build or a native control).
+function Click-StatusBox([System.Diagnostics.Process]$app, [string]$name, [switch]$Rightmost, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $box = Find-StatusBox $s $name -Rightmost:$Rightmost
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+      Wait-Idle 500
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  throw "no on-screen word '$name'"
+}
+
 # The matches for a name, rightmost first: a sidebar entry ("Changes") shares its word with a mode
 # rail item, and the sidebar sits right of the rail.
 function Find-UiaRightmost([System.Windows.Automation.AutomationElement]$root, [string]$name, [int]$waitMs = 4000) {
@@ -177,14 +216,15 @@ function Find-UiaRightmost([System.Windows.Automation.AutomationElement]$root, [
   return $null
 }
 
-# Click the control whose accessible name is exactly [name]. A UI test that needs the mouse (a menu,
-# a checkbox, a facet) goes through here, never through guessed coordinates.
+# Click the control whose word is [name]. The probe's boxes are the source (Flutter does not expose
+# them to UIA); the UIA tree is a fallback.
 function Click-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
     [int]$waitMs = 4000, [int]$dx = 0, [int]$dy = 0) {
+  try { Click-StatusBox $app $name -waitMs $waitMs; return } catch {}
   $el = Find-UiaElement $root $name $waitMs
-  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
   $rect = $el.Current.BoundingRectangle
-  if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "element '$name' has no area (${rect})" }
+  if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "word '$name' has no area (${rect})" }
   $p = ConvertTo-ClientPoint $app $rect $dx $dy
   Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
   Wait-Idle 500
@@ -193,8 +233,20 @@ function Click-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.
 # Put the pointer on a control and leave it there (a tooltip's hover timer starts).
 function Move-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
     [int]$waitMs = 4000) {
-  $el = Find-UiaElement $root $name $waitMs
-  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $box = Find-StatusBox $s $name
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("move:$($p.X),$($p.Y)")
+      Wait-Idle 300
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  $el = Find-UiaElement $root $name 1000
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
   $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
   Send-AhkKeys $app @("move:$($p.X),$($p.Y)")
   Wait-Idle 300
@@ -203,8 +255,9 @@ function Move-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.A
 # Click a sidebar entry (or anything whose word also names a rail mode), by its rightmost match.
 function Click-UiaRightmost([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
     [int]$waitMs = 4000) {
+  try { Click-StatusBox $app $name -Rightmost -waitMs $waitMs; return } catch {}
   $el = Find-UiaRightmost $root $name $waitMs
-  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
   $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
   Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
   Wait-Idle 500
@@ -212,8 +265,18 @@ function Click-UiaRightmost([System.Diagnostics.Process]$app, [System.Windows.Au
 
 function RightClick-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
     [int]$waitMs = 4000) {
+  try {
+    $s = Read-InteractiveStatus
+    $box = Find-StatusBox $s $name
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("rclick:$($p.X),$($p.Y)")
+      Wait-Idle 500
+      return
+    }
+  } catch {}
   $el = Find-UiaElement $root $name $waitMs
-  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
   $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
   Send-AhkKeys $app @("rclick:$($p.X),$($p.Y)")
   Wait-Idle 500
@@ -222,18 +285,24 @@ function RightClick-Uia([System.Diagnostics.Process]$app, [System.Windows.Automa
 # Drag from the left of [from] to the right of [to] (one selection across a title and its text).
 function Drag-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root,
     [string]$from, [string]$to) {
-  $a = Find-UiaElement $root $from 4000
-  $b = Find-UiaElement $root $to 4000
-  if ($null -eq $a) { throw "no on-screen element named '$from'" }
-  if ($null -eq $b) { throw "no on-screen element named '$to'" }
-  $ra = $a.Current.BoundingRectangle
-  $rb = $b.Current.BoundingRectangle
-  $left = 4 - [int]($ra.Width / 2)
-  $right = [int]($rb.Width / 2) - 4
-  $p1 = ConvertTo-ClientPoint $app $ra $left 0
-  $p2 = ConvertTo-ClientPoint $app $rb $right 0
-  Send-AhkKeys $app @("drag:$($p1.X),$($p1.Y),$($p2.X),$($p2.Y)")
-  Wait-Idle 400
+  $deadline = (Get-Date).AddMilliseconds(4000)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $a = Find-StatusBox $s $from
+    $b = Find-StatusBox $s $to
+    if ($null -ne $a -and $null -ne $b) {
+      $ratio = [double]$s.dpr
+      $x1 = [int](([double]$a.x + 2) * $ratio)
+      $y1 = [int](([double]$a.y + [double]$a.h / 2) * $ratio)
+      $x2 = [int](([double]$b.x + [double]$b.w - 2) * $ratio)
+      $y2 = [int](([double]$b.y + [double]$b.h / 2) * $ratio)
+      Send-AhkKeys $app @("drag:$x1,$y1,$x2,$y2")
+      Wait-Idle 400
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  throw "no on-screen words '$from' and '$to'"
 }
 
 function Get-FocusedName {
@@ -417,7 +486,7 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
 # Verify cases (cases/verify-*.ps1) ----------------------------------------------------------------
 
 # The status fields they read; the app writes its own number (lib/ui/interactive_snapshot.dart).
-$global:InteractiveProbeVersion = 3
+$global:InteractiveProbeVersion = 4
 
 # Poll until $test, given the status, says true; the status then, or $null after $waitMs. A status
 # that could not be read (no probe field) is never handed to $test.
