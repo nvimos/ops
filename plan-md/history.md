@@ -86,7 +86,16 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Graph**: the graph with the detail and diff
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
-  - the shown view is lit; on the map Unified and Split are dimmed, it has no diff
+  - **Lanes** (`L`; Esc goes back, `u` goes to the map; OpenSpec change `ops-history-lanes`): the
+    default branch and every local branch not merged into it, one column each, as blocks
+    - a block: the branch's pill (as in the graph), what it sits on, its commit count and age,
+      and its two newest subjects
+    - the stacks read downwards: a branch is one tier below the branch it is stacked on, and in a
+      column to the right of it; a branch off a merged branch hangs on the default branch
+    - one line down from a parent to a bar under it, one down from the bar to each child: no line
+      crosses another, and the colour of a line is its branch's
+    - it shares the load with the map, so it opens as fast as the map does
+  - the shown view is lit; on the map and the lanes Unified and Split are dimmed, they have no diff
   - on the map each branch's name is under its dot, at most 16 characters (a longer one is cut,
     the 16th an ellipsis `…`); the dot and the label share one tooltip with the full name first
 - a button in the graph's header hides or shows the detail (kept, `historyDetail`); without it the

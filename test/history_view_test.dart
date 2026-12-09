@@ -17,6 +17,8 @@ import 'package:nvimos_poc/ui/history/graph_headings.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
 import 'package:nvimos_poc/ui/history/history_header.dart';
 import 'package:nvimos_poc/ui/history/history_split.dart';
+import 'package:nvimos_poc/ui/history/lanes_view.dart';
+import 'package:nvimos_poc/ui/view_bar.dart';
 import 'package:nvimos_poc/ui/history/unmerged_map.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
@@ -1377,6 +1379,32 @@ void main() {
       await t.tap(find.text('Graph'));
       await t.pump();
       expect(state.overview, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('the Lanes view: a column per unmerged branch; Esc goes back; u goes to the map', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await t.pump();
+      expect(state.lanes, isTrue);
+      expect(state.overview, isFalse);
+      expect(find.text('Lanes off main'), findsOneWidget);
+      expect(find.byType(LanesView), findsOneWidget);
+      expect(find.byType(GraphList), findsNothing);
+      expect(state.lanesMap!.branches.map((b) => b.name), ['main', 'PR-a', 'PR-b']);
+      for (final name in ['main', 'PR-a', 'PR-b']) {
+        expect(find.descendant(of: find.byType(LanesView), matching: find.text(name)), findsOneWidget, reason: name);
+      }
+      await expectTooltipsInSemantics(t);
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      expect(state.lanes, isFalse);
+      expect(state.overview, isTrue);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await key(t, LogicalKeyboardKey.escape);
+      expect(state.lanes, isFalse);
       expect(find.byType(GraphList), findsOneWidget);
     });
 

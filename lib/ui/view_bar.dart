@@ -154,20 +154,25 @@ class ViewButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             border: Border.all(color: selected ? C.accent : Colors.transparent),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  style: T.small.copyWith(color: color),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          // With room for the icon and next to no text, the label and its gap go: icon only.
+          child: LayoutBuilder(
+            builder: (context, box) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 15, color: color),
+                if (box.maxWidth >= 15 + 6 + 10) ...[
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: T.small.copyWith(color: color),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

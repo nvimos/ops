@@ -7,6 +7,7 @@ import 'history_autofetch.dart';
 import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
+import 'history_lanes.dart';
 import 'history_unmerged.dart';
 import 'session.dart';
 import 'shown_gate.dart';
@@ -14,6 +15,7 @@ import 'shown_gate.dart';
 export 'history_columns.dart';
 export 'history_graph.dart';
 export 'history_panes.dart';
+export 'history_lanes.dart';
 export 'history_unmerged.dart';
 
 /// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
@@ -98,7 +100,15 @@ class HistoryState extends ChangeNotifier {
   bool unmergedLoading = false;
   String? unmergedError;
 
-  /// Told when [overview] flips, so the shell swaps the split and the map without rebuilding both
+  /// The Lanes view (one column per unmerged branch, no crossing lines), built from the same load as
+  /// the map; shown instead of the graph while [lanes] is true (never together with [overview]).
+  bool lanes = false;
+  LanesMap? lanesMap;
+
+  /// A full-pane view stands in for the graph: the map or the lanes.
+  bool get subView => overview || lanes;
+
+  /// Told when [subView] flips, so the shell swaps the split and the map without rebuilding both
   /// on every other notification.
   final overviewChanged = ValueNotifier<bool>(false);
 
@@ -255,7 +265,10 @@ class HistoryState extends ChangeNotifier {
     }
     final saved = session.prefs.text(_rangeKey) != null;
     loading = true;
-    if (overview) unmerged = null; // reloaded after this history load, below
+    if (subView) {
+      unmerged = null; // reloaded after this history load, below
+      lanesMap = null;
+    }
     notifyListeners();
     try {
       final remotesRead = _remoteBranches(b); // beside the branches: one round trip less on the relay
@@ -295,7 +308,7 @@ class HistoryState extends ChangeNotifier {
       }
     }
     // History changed under the map: load it again while it is the pane on screen.
-    if (gen == _gen && !_disposed && overview) loadUnmerged();
+    if (gen == _gen && !_disposed && subView) loadUnmerged();
   }
 
   /// The remotes and their branches, for the graph's labels and the ref filter; none when the
@@ -370,10 +383,24 @@ class HistoryState extends ChangeNotifier {
 
   /// Open or close the unmerged map; opening loads it afresh.
   void toggleOverview() {
-    overview = !overview;
+    // From the lanes, `u` goes to the map: one key per view, and the one that is shown is left by it.
+    final wasLanes = lanes;
+    lanes = false;
+    overview = wasLanes ? true : !overview;
+    _viewChanged();
+  }
+
+  /// Open or close the Lanes view (it shares the load with the map).
+  void toggleLanes() {
+    lanes = !lanes;
+    overview = false;
+    _viewChanged();
+  }
+
+  void _viewChanged() {
     unmergedError = null;
-    overviewChanged.value = overview;
-    if (overview) loadUnmerged();
+    overviewChanged.value = subView;
+    if (subView) loadUnmerged();
     notifyListeners();
   }
 
@@ -392,9 +419,11 @@ class HistoryState extends ChangeNotifier {
       if (gen != _unmergedGen || _disposed) return;
       final graph = HistoryGraph.build(commits, br.list, current: br.current, complete: false);
       unmerged = buildUnmergedMap(br, graph);
+      lanesMap = buildLanes(br, graph);
     } catch (e) {
       if (gen != _unmergedGen || _disposed) return;
       unmerged = null;
+      lanesMap = null;
       unmergedError = '$e';
     } finally {
       if (gen == _unmergedGen && !_disposed) {

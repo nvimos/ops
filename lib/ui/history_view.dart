@@ -12,6 +12,7 @@ import 'history/graph_list.dart';
 import 'history/history_header.dart';
 import 'history/history_split.dart';
 import 'history/ref_filter.dart';
+import 'history/lanes_view.dart';
 import 'history/unmerged_map.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
@@ -66,6 +67,7 @@ class HistoryViewState extends State<HistoryView> {
     'b': _openRefs,
     'm': st.toggleCombined,
     'u': st.toggleOverview,
+    'L': st.toggleLanes,
     '/': () => _focusField(queryFocus),
     'p': () => _focusField(pathFocus),
   });
@@ -234,14 +236,20 @@ class HistoryViewState extends State<HistoryView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    // The map has no list to move: Esc or u closes it, and the list's other keys are ignored.
-    if (st.overview) {
+    // The map and the lanes have no list to move: Esc or the view's own key closes them (u goes from
+    // the lanes to the map, L from the map to the lanes), and the list's other keys are ignored.
+    if (st.subView) {
+      final char = commandChar(e);
       if (e.logicalKey == LogicalKeyboardKey.escape) {
+        st.lanes ? st.toggleLanes() : st.toggleOverview();
+        return KeyEventResult.handled;
+      }
+      if (char == 'u') {
         st.toggleOverview();
         return KeyEventResult.handled;
       }
-      if (commandChar(e) == 'u') {
-        st.toggleOverview();
+      if (char == 'L') {
+        st.toggleLanes();
         return KeyEventResult.handled;
       }
       return KeyEventResult.ignored;
@@ -294,13 +302,13 @@ class HistoryViewState extends State<HistoryView> {
     layout: _prefs.layout,
     mergeOpen: false,
     onLayout: _onLayout,
-    diffShown: !st.overview,
+    diffShown: !st.subView,
     views: [
       ViewButton(
         icon: Icons.commit,
         label: 'Graph',
-        tip: 'The commits as a graph, with the detail and diff (u, Esc from the map)',
-        selected: !st.overview,
+        tip: 'The commits as a graph, with the detail and diff (Esc from the map or the lanes)',
+        selected: !st.subView,
         onTap: _showGraph,
       ),
       ViewButton(
@@ -310,17 +318,30 @@ class HistoryViewState extends State<HistoryView> {
         selected: st.overview,
         onTap: _showUnmerged,
       ),
+      ViewButton(
+        icon: Icons.view_column_outlined,
+        label: 'Lanes',
+        tip: 'One column per unmerged branch, stacks downwards, no crossing lines (L)',
+        selected: st.lanes,
+        onTap: _showLanes,
+      ),
     ],
   );
 
-  /// A click on a view keeps the keys in the mode, so `u` and Esc work right after it.
+  /// A click on a view keeps the keys in the mode, so `u`, `L` and Esc work right after it.
   void _showGraph() {
+    if (st.lanes) st.toggleLanes();
     if (st.overview) st.toggleOverview();
     focus.requestFocus();
   }
 
   void _showUnmerged() {
     if (!st.overview) st.toggleOverview();
+    focus.requestFocus();
+  }
+
+  void _showLanes() {
+    if (!st.lanes) st.toggleLanes();
     focus.requestFocus();
   }
 
@@ -354,12 +375,16 @@ class HistoryViewState extends State<HistoryView> {
     builder: (context, _) => Column(
       children: [
         PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
-        Expanded(child: UnmergedMapView(state: st)),
+        Expanded(child: st.lanes ? LanesView(state: st) : UnmergedMapView(state: st)),
       ],
     ),
   );
 
   String _title() {
+    if (st.lanes) {
+      final base = st.lanesMap?.base;
+      return base == null ? 'Lanes' : 'Lanes off $base';
+    }
     if (st.overview) {
       final root = st.unmerged?.root;
       return root == null ? 'Unmerged branches' : 'Unmerged off $root';
@@ -371,12 +396,12 @@ class HistoryViewState extends State<HistoryView> {
   }
 
   List<Widget> _headerActions() {
-    if (st.overview) {
+    if (st.subView) {
       return [
         if (st.unmergedLoading) const Padding(padding: EdgeInsets.all(4), child: Spinner()),
         IconAction(
           icon: Icons.refresh,
-          tooltip: 'Reload the unmerged map',
+          tooltip: st.lanes ? 'Reload the lanes' : 'Reload the unmerged map',
           onPressed: () => st.loadUnmerged(force: true),
         ),
       ];
