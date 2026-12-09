@@ -24,13 +24,13 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   `dclick:`, `move:` or `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions. A UIA
   lookup is the fallback.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
-  status JSON. Flutter├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬╝├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║Ôö£├ÂÔö£ÔûôÔö£Ôòús UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
+  status JSON. FlutterÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö¼┬½Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼ÔòØÔö£├ÂÔö£ÔûôÔö£┬¬Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£Ôòæ├ö├Â┬úÔö£├é├ö├Â┬ú├ö├╗├┤├ö├Â┬ú├ö├▓├║s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes
   `{"op":"reset","id":N}` to the command file (`OPS_INTERACTIVE_COMMAND`) and waits until the status
   says `done: N`, `mode: pullRequest`, `focus: shell`. The app closes dialogs and menus, empties
   the back trail and goes to Pull request; same folder, no restart. It does not undo changes to the
   repository or clear filter text.
-- Timings measured before the reset existed: startup about 7├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬╝├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£Ôòæ├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬ú├ö├╗├å8 s once, `dirs-gi` about 10├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬╝├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£Ôòæ├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬ú├ö├╗├å13 s,
+- Timings measured before the reset existed: startup about 7Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö¼┬½Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼ÔòØÔö£├ÂÔö£ÔûôÔö£┬¬Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ªÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼├║Ôö£├ÂÔö£ÔòùÔö£├Ñ8 s once, `dirs-gi` about 10Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö¼┬½Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ª├ö├Â┬úÔö£├é├ö├Â┬úÔö£├®├ö├Â┬╝Ôö£ÔòæÔö£├ÂÔö£├éÔö¼ÔòØÔö£├ÂÔö£ÔûôÔö£┬¬Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼ÔòØ├ö├Â┬ú├ö├▓├ªÔö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£├®Ôö£├ÂÔö£├éÔö¼├║├ö├Â┬úÔö£┬«Ôö£├ÂÔö£├éÔö¼├║Ôö£├ÂÔö£ÔòùÔö£├Ñ13 s,
   `escape-alt-bracket` about 3 s.
 
 ## Verify checks
@@ -47,18 +47,19 @@ task, proposal, case, and the rest of the line as the detail (`-` for a missing 
 A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
 `ops-interactive-own-session` (nvimos-meta).
 
-| case                        | task     | box                                        |
-|-----------------------------|----------|--------------------------------------------|
-| verify-commit-question-mark | TASK-242 | a commit message accepts `?`               |
-| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch  |
-| verify-help-keys            | TASK-242 | `?` and `/` in the modes with a search     |
-| verify-discard-modal        | TASK-142 | Esc, Cancel and Discard in the dialog      |
-| verify-142-copy             | TASK-142 | drag the modal's words and copy them       |
-| verify-tooltip-hover        | TASK-210 | a tooltip appears on hover                 |
-| verify-tasks-facets-reload  | TASK-236 | facets and a file edit move the Tasks list |
-| verify-connect-error        | TASK-241 | a dead address says so; Recent reopens     |
-| verify-settings-search      | TASK-258 | `/` filters Settings; Esc restores the tab |
-| verify-settings-pdf-click   | TASK-258 | the PDF result works in place              |
+| case                            | task     | box                                        |
+|---------------------------------|----------|--------------------------------------------|
+| verify-commit-question-mark     | TASK-242 | a commit message accepts `?`               |
+| verify-switch-ignored           | TASK-290 | losing work, case 6: ignored file, switch  |
+| verify-help-keys                | TASK-242 | `?` and `/` in the modes with a search     |
+| verify-discard-modal            | TASK-142 | Esc, Cancel and Discard in the dialog      |
+| verify-142-copy                 | TASK-142 | drag the modal's words and copy them       |
+| verify-tooltip-hover            | TASK-210 | a tooltip appears on hover                 |
+| verify-tasks-facets-reload      | TASK-236 | facets and a file edit move the Tasks list |
+| verify-connect-error            | TASK-241 | a dead address says so; Recent reopens     |
+| verify-settings-search          | TASK-258 | `/` filters Settings; Esc restores the tab |
+| verify-settings-pdf-click       | TASK-258 | the PDF result works in place              |
+| verify-remote-detached-checkout | TASK-260 | a remote-only branch detaches              |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
