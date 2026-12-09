@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/changes_view.dart';
 import 'package:nvimos_poc/ui/mode_rail.dart' show Mode, ModeRail, ModeText;
 import 'package:nvimos_poc/ui/settings_view.dart';
 import 'package:nvimos_poc/ui/shell.dart';
@@ -121,6 +122,22 @@ void main() {
       await unmount(t, s);
     });
   }
+
+  testWidgets('a rail click into Changes, then j: the selection moves there', (t) async {
+    final s = await mount(t, Mode.history);
+    await railTap(t, Mode.changes);
+    // the same path can be in both lists, so the list counts too
+    (String?, bool) selected() {
+      final st = t.state<ChangesViewState>(find.byType(ChangesView)).st;
+      return (st.selected, st.selectedStaged);
+    }
+
+    final before = selected();
+    await t.sendKeyEvent(LogicalKeyboardKey.keyJ);
+    await settle(t);
+    expect(selected(), isNot(before));
+    await unmount(t, s);
+  });
 
   testWidgets('Settings: j scrolls its page, ? opens Help, / its search', (t) async {
     final s = await mount(t, Mode.tasks);

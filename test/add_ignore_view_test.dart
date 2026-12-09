@@ -127,6 +127,16 @@ void main() {
     expect(find.byIcon(Icons.delete_outline), findsNothing, reason: 'delete lives in the right-click menu');
   });
 
+  testWidgets('the preview left on raw is still raw in the next run', (t) async {
+    session.prefs.setText(Settings.sideViewKey, 'preview');
+    await mount(t);
+    t.widget<PreviewButton>(find.byType(PreviewButton)).onRender(false);
+    await t.pumpWidget(const SizedBox.shrink());
+    await mount(t);
+    expect(t.widget<PreviewPane>(find.byType(PreviewPane)).state.rendered, isFalse);
+    await t.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('arrows move the cursor, Shift+arrow and Ctrl+click highlight more rows', (t) async {
     await mount(t);
     expect(state.cursor, 0);
