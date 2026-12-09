@@ -5,7 +5,7 @@ import '../backend/models.dart';
 
 /// The version of the status file's fields; the harness refuses a build that writes an older one
 /// (`$InteractiveProbeVersion` in `tool/interactive/harness.ps1`: keep the two equal).
-const interactiveProbeVersion = 2;
+const interactiveProbeVersion = 3;
 
 /// What `make test-interactive` reads about the window besides focus and mode: the open dialog's
 /// words and which of its buttons has the keyboard, the text of the field with the keyboard, and the
