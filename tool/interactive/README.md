@@ -43,7 +43,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
 | verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
 
-A one-off case is removed once its result is recorded in its task. The first run, of all five, is
+A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
 
 - Verdicts
