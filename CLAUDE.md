@@ -138,6 +138,21 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - New code uses no deprecated APIs (Flutter, Dart, packages): look up the replacement instead. The
   `material.dart` import infos are the one accepted exception, until the move to `material_ui`.
 
+## Verify checks: lasting and one-off
+
+Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds the reasons.
+
+- A lasting check is run every time: what we want checked whenever we build, from the user's seat.
+- A one-off check answers one question about one change, then is not run again. It is committed,
+  run and, once it passes, retired.
+- A retired one-off check is never deleted at once (the user, 2026-12-07): it moves to an archive
+  folder, stays 3 months, then is deleted. For the verify cases that is `tool/interactive/archive/`
+  (`tool/interactive/README.md`), with the retired and delete-after dates in its `README.md`.
+- A result is recorded in the task and the proposal of what was checked, and counts as verified for
+  what the check actually did (the user, 2026-12-09); boxes it did not cover stay open.
+- Before retiring a check, see what else holds what it guards. If it found a fault and nothing else
+  would catch it again, say so and offer a test that does.
+
 ## UI code
 
 - Use the typical Flutter names and classes for the elements you create or change (layout, widgets,
