@@ -1,0 +1,121 @@
+{
+  "run": {
+    "started": "2026-12-09T04:55:24",
+    "commit": "0a91b03-dirty",
+    "checkout": "0a91b03 interactive: a verify check for ? and / in the search modes",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-commit-question-mark",
+      "task": "TASK-242",
+      "proposal": "ops-polish-2026",
+      "verdict": "verified",
+      "ms": 8991,
+      "declared": [
+        "staged",
+        "typed",
+        "committed"
+      ],
+      "checks": [
+        {
+          "id": "staged",
+          "held": true,
+          "expected": "a.txt in the index",
+          "happened": "staged: 'a.txt'"
+        },
+        {
+          "id": "typed",
+          "held": true,
+          "expected": "the field reads why?, the mode is still Changes",
+          "happened": "field='why?' mode='changes' focus='commit message'"
+        },
+        {
+          "id": "committed",
+          "held": true,
+          "expected": "HEAD is why? with the change, the tree clean",
+          "happened": "subject='why?' HEAD:a.txt='my change' status=''"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-commit-question-mark-message.png",
+        "verify-commit-question-mark-committed.png"
+      ]
+    },
+    {
+      "case": "verify-help-keys",
+      "task": "TASK-242",
+      "proposal": "ops-polish-2026",
+      "verdict": "verified",
+      "ms": 29683,
+      "declared": [
+        "repos-question",
+        "modes-question",
+        "modes-slash"
+      ],
+      "checks": [
+        {
+          "id": "repos-question",
+          "held": true,
+          "expected": "? opens Help from Repos as entered, ? goes back",
+          "happened": "both held"
+        },
+        {
+          "id": "modes-question",
+          "held": true,
+          "expected": "? opens Help from each mode's list, ? goes back",
+          "happened": "held in all four"
+        },
+        {
+          "id": "modes-slash",
+          "held": true,
+          "expected": "/ focuses the search field in each mode",
+          "happened": "held in all four"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-help-keys-repos.png"
+      ]
+    },
+    {
+      "case": "verify-switch-ignored",
+      "task": "TASK-290",
+      "proposal": "ops-ask-before-losing-work",
+      "verdict": "verified",
+      "ms": 9627,
+      "declared": [
+        "asked",
+        "cancel-is-default",
+        "kept"
+      ],
+      "checks": [
+        {
+          "id": "asked",
+          "held": true,
+          "expected": "the question \"Switch to feature?\" naming local.cfg, nothing changed yet",
+          "happened": "dialog='Switch to feature? / 1 ignored file here is also in feature. Git writes over it and keeps no copy:\nlocal.cfg / Cancel / Switch and overwrite' branch='main' local.cfg='mine only'"
+        },
+        {
+          "id": "cancel-is-default",
+          "held": true,
+          "expected": "Cancel has the keyboard",
+          "happened": "the button with the keyboard: 'Cancel'"
+        },
+        {
+          "id": "kept",
+          "held": true,
+          "expected": "branch='main' local.cfg='mine only'",
+          "happened": "branch='main' local.cfg='mine only'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-switch-ignored-question.png"
+      ]
+    }
+  ]
+}

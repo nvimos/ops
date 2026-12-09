@@ -246,7 +246,8 @@ function Invoke-VerifyCases([object[]]$files) {
   # results/verify/result-<commit>[-dirty].json: the same results for a program; one file per checkout
   # state, so runs on different commits sit side by side.
   $commit = & git -C $root rev-parse --short HEAD 2>$null
-  if (& git -C $root status --porcelain --untracked-files=no 2>$null) { $commit += '-dirty' }
+  # results/ is left out: the old report and screenshots were just removed above.
+  if (& git -C $root status --porcelain --untracked-files=no -- . ':(exclude)results' 2>$null) { $commit += '-dirty' }
   $json = Join-Path $out "result-$commit.json"
   $run = [ordered]@{
     started = (Get-Date).ToString('s'); commit = $commit; checkout = "$head"; exe = $Exe; stale = "$stale"
