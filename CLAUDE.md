@@ -1,6 +1,7 @@
 # Ops (nvimos-poc-frontend)
 
-Flutter Windows app, GitHub `nvimos/ops`, exe `ops.exe`; `PLAN.md` is the spec.
+Flutter Windows app, GitHub `nvimos/ops`, exe `ops.exe`; `PLAN.md` and `plan-md/` are the spec
+(`PLAN.md` is the index and holds the cross-cutting rules; each behavior is in one file).
 Backend plugin: relay (`nvimos/relay`), checkout `../nvimos-relay` (git calls in `lua/nvimos/git.lua`;
 `make nvim` puts it on the rtp; the old `../nvimos-poc-backend` is gone).
 The original idea files (`~/ws/nvimos-meta/poc-nvim-backend/flutter*.md`) hold main ideas only;
@@ -395,7 +396,7 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     mode with several panes under one node adds its panes to the pane tables there; it also shows
     the last key and the last mouse button or wheel event
 - A new key goes into three places: the handler, `keyTable` in `lib/ui/key_catalog.dart` (what the
-  Help mode shows), and the Keys table in `PLAN.md`.
+  Help mode shows), and the Keys table in `plan-md/keys.md`.
 
 ## Git and files
 
@@ -448,7 +449,7 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
 - Pushing this repo pushes `../nvimos-relay` too when it has commits for Ops (a new Lua function, a
   change the app calls): the release workflow tests against the relay's `main`, and an app whose
   relay lags degrades. Push only your own commits there; its uncommitted work stays.
-- `PLAN.md` uses fold markers in HTML comments (`<!-- {{{ -->`) and list items as a topic line
+- `PLAN.md` and `plan-md/` use fold markers in HTML comments (`<!-- {{{ -->`) and list items as a topic line
   with one point per line underneath. Sections marked _not strictly normative_ describe what is,
   not what must be.
 

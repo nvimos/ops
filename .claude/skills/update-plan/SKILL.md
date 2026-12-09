@@ -1,12 +1,13 @@
 ---
 name: update-plan
-description: Update PLAN.md with what this session changed in the app - behavior, UI, keys, files under lib/. Edits PLAN.md only, commits nothing. Use when the user types /update-plan or asks to update the plan, PLAN.md or the spec with the session's changes.
+description: Update the plan (PLAN.md and plan-md/) with what this session changed in the app - behavior, UI, keys, files under lib/. Edits the plan files only, commits nothing. Use when the user types /update-plan or asks to update the plan, PLAN.md or the spec with the session's changes.
 ---
 
 # Update plan
 
-Bring `PLAN.md` in line with what this session built or changed. The plan is the spec, so it
-describes the app as it now is and must be after the change.
+Bring the plan in line with what this session built or changed. The plan is the spec, so it
+describes the app as it now is and must be after the change. It is `PLAN.md`, an index that also
+holds the cross-cutting rules, and the area files in `plan-md/`.
 
 ## 1. Collect the session's changes
 
@@ -18,11 +19,15 @@ describes the app as it now is and must be after the change.
 
 ## 2. Find where each change belongs
 
-- `grep -n` PLAN.md for the screen, mode, file or key the change touches; read that section
-  before editing.
-- UI behavior goes into its view's section (connect screen, mode rail, a mode).
-- A new or renamed file under `lib/` goes into the file layout list, one line saying what it does.
-- A new or changed key goes into the Keys table, and must match `keyTable` in
+- The index table in `PLAN.md` says which file owns what. `grep -rn` `PLAN.md plan-md/` for the
+  screen, mode, file or key the change touches; read that section before editing.
+- A behavior is written in one file: its area file, never copied into the index. Only a rule that
+  holds across areas goes into `PLAN.md`. A new area file gets a row in the index.
+- UI behavior goes into its view's file (a mode's own; `window.md` for the connect screen, mode
+  rail and bars).
+- A new or renamed file under `lib/` goes into the file layout list (`plan-md/architecture.md`),
+  one line saying what it does.
+- A new or changed key goes into the Keys table (`plan-md/keys.md`), and must match `keyTable` in
   `lib/ui/key_catalog.dart`. Report a mismatch rather than guessing which side is right.
 - Replace statements the change made false (e.g. "retries forever"); do not leave the old and the
   new side by side.
