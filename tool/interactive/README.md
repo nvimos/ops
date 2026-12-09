@@ -18,6 +18,10 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   while the app's window is the active one.
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
+- The mouse goes through the same window check: `Click-Uia`, `RightClick-Uia` and `Drag-Uia` find a
+  control by its accessible name in the UIA tree (the probe forces Flutter's semantics), turn its
+  rectangle into client coordinates, and send `click:`, `rclick:`, `dclick:`, `move:` or
+  `drag:` tokens to `ahk/keys.ahk`. No hard-coded screen positions.
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
   status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes

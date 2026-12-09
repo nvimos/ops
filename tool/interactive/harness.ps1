@@ -12,8 +12,10 @@ if (-not ('OpsInteractive' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public class OpsInteractive {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
@@ -124,6 +126,114 @@ function Find-UiaText([System.Windows.Automation.AutomationElement]$root, [strin
 
 function Test-UiaContains([System.Windows.Automation.AutomationElement]$root, [string]$text, [int]$waitMs = 4000) {
   return $null -ne (Find-UiaText $root $text $waitMs)
+}
+
+# An element by its accessible name: exact first, then a name that contains it (a tappable row's
+# semantics often joins its label and hint). The probe forces Flutter's semantics bridge, so these
+# are in the UIA tree; hidden modes are not.
+function Find-UiaElement([System.Windows.Automation.AutomationElement]$root, [string]$name, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $exact = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  while ((Get-Date) -lt $deadline) {
+    $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $exact)
+    if ($null -ne $el) { return $el }
+    $all = $root.FindAll(
+      [System.Windows.Automation.TreeScope]::Descendants,
+      [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($node in $all) {
+      $n = [string]$node.Current.Name
+      if ($n -and $n.Contains($name)) { return $node }
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  return $null
+}
+
+# A screen rectangle's centre as client coordinates of the app's window: what the mouse tokens use.
+function ConvertTo-ClientPoint([System.Diagnostics.Process]$app, $rect, [int]$dx = 0, [int]$dy = 0) {
+  $p = New-Object OpsInteractive+POINT
+  $p.X = [int]($rect.Left + $rect.Width / 2) + $dx
+  $p.Y = [int]($rect.Top + $rect.Height / 2) + $dy
+  if (-not [OpsInteractive]::ScreenToClient($app.MainWindowHandle, [ref]$p)) { throw 'ScreenToClient failed' }
+  return $p
+}
+
+# The matches for a name, rightmost first: a sidebar entry ("Changes") shares its word with a mode
+# rail item, and the sidebar sits right of the rail.
+function Find-UiaRightmost([System.Windows.Automation.AutomationElement]$root, [string]$name, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $all = $root.FindAll(
+      [System.Windows.Automation.TreeScope]::Descendants,
+      [System.Windows.Automation.Condition]::TrueCondition)
+    $hits = @($all | Where-Object {
+        $n = [string]$_.Current.Name
+        $n -and $n.Contains($name) -and $_.Current.BoundingRectangle.Width -gt 0
+      } | Sort-Object { $_.Current.BoundingRectangle.Left } -Descending)
+    if ($hits.Count -gt 0) { return $hits[0] }
+    Start-Sleep -Milliseconds 120
+  }
+  return $null
+}
+
+# Click the control whose accessible name is exactly [name]. A UI test that needs the mouse (a menu,
+# a checkbox, a facet) goes through here, never through guessed coordinates.
+function Click-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000, [int]$dx = 0, [int]$dy = 0) {
+  $el = Find-UiaElement $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  $rect = $el.Current.BoundingRectangle
+  if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "element '$name' has no area (${rect})" }
+  $p = ConvertTo-ClientPoint $app $rect $dx $dy
+  Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+# Put the pointer on a control and leave it there (a tooltip's hover timer starts).
+function Move-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  $el = Find-UiaElement $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("move:$($p.X),$($p.Y)")
+  Wait-Idle 300
+}
+
+# Click a sidebar entry (or anything whose word also names a rail mode), by its rightmost match.
+function Click-UiaRightmost([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  $el = Find-UiaRightmost $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+function RightClick-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  $el = Find-UiaElement $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen element named '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("rclick:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+# Drag from the left of [from] to the right of [to] (one selection across a title and its text).
+function Drag-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root,
+    [string]$from, [string]$to) {
+  $a = Find-UiaElement $root $from 4000
+  $b = Find-UiaElement $root $to 4000
+  if ($null -eq $a) { throw "no on-screen element named '$from'" }
+  if ($null -eq $b) { throw "no on-screen element named '$to'" }
+  $ra = $a.Current.BoundingRectangle
+  $rb = $b.Current.BoundingRectangle
+  $left = 4 - [int]($ra.Width / 2)
+  $right = [int]($rb.Width / 2) - 4
+  $p1 = ConvertTo-ClientPoint $app $ra $left 0
+  $p2 = ConvertTo-ClientPoint $app $rb $right 0
+  Send-AhkKeys $app @("drag:$($p1.X),$($p1.Y),$($p2.X),$($p2.Y)")
+  Wait-Idle 400
 }
 
 function Get-FocusedName {
