@@ -31,9 +31,11 @@ does not go into the input.
 
 ### Status
 
-Hardened in code and covered by widget tests; live-app confirmation still needed.
+Hardened in code and covered by widget tests.
 
-**Status:** fixed-unverified
+**Status:** fixed. Checked 2026-12-09 in the real window with real keys (`make test-interactive`,
+`dirs-gi`, Ops `0a91b03`): Down, then `gi`, puts the focus back on the filter, twice. Typing after
+it was not checked.
 
 ## The +/- change counts in the file list do not line up
 
@@ -97,4 +99,6 @@ Focus lands on an unlabeled item. Alt+[ and Alt+] do nothing from there.
 - Fixed (TASK-278): `restoreModeFocus` + BranchPicker `leave` / `next` — Escape no longer bare-unfocuses
   into the modal scope; Changes uses the list node, Pull request uses the shell pane focus.
 
-**Status:** fixed-unverified (widget tests cover Escape restore and Alt+] after Shift+C Escape)
+**Status:** fixed. Checked 2026-12-09: Shift+C, Escape, Escape, Alt+] in the real window
+(`make test-interactive`, `escape-alt-bracket`, Ops `0a91b03`); Shift+P, Escape, Escape, then
+Alt+] and Alt+[ by a widget test only (`test/mode_focus_test.dart`).
