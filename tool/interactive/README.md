@@ -38,13 +38,13 @@ task, proposal, case, and the rest of the line as the detail (`-` for a missing 
 A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
 `ops-interactive-own-session` (nvimos-meta).
 
-| case                        | task     | box                                          | keep    |
-|-----------------------------|----------|----------------------------------------------|---------|
-| verify-commit-question-mark | TASK-242 | a commit message accepts `?`                 | keep    |
-| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch    | keep    |
-| verify-switch-untracked     | TASK-290 | losing work, case 4: untracked file, switch  | one-off |
-| verify-untrack-staged       | TASK-291 | losing work, case 7: staged version, untrack | one-off |
-| verify-outside-commit       | TASK-186 | `git commit` in a terminal shows in Changes  | one-off |
+| case                        | task     | box                                       |
+|-----------------------------|----------|-------------------------------------------|
+| verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
+| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
+
+A one-off case is removed once its result is recorded in its task. The first run, of all five, is
+`results/verify/result-2464a78.json`.
 
 - Verdicts
   - `verified`: every check the case declares ran and held, and nothing else went wrong

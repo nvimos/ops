@@ -42,12 +42,6 @@ function Get-FixtureFile([string]$repo, [string]$name) {
   return [IO.File]::ReadAllText($path).TrimEnd("`r", "`n")
 }
 
-# What the index holds for the path; '<not in index>' when it is not tracked.
-function Get-IndexText([string]$repo, [string]$name) {
-  if (-not (Invoke-Git $repo ls-files $name)) { return '<not in index>' }
-  return Invoke-Git $repo show ":$name"
-}
-
 # Checks and verdicts ------------------------------------------------------------------------------
 
 $global:VerifyRecords = [System.Collections.Generic.List[object]]::new()
