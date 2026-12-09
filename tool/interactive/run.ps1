@@ -268,13 +268,19 @@ function Invoke-VerifyCases([object[]]$files) {
     started = (Get-Date).ToString('s'); commit = $commit; checkout = "$head"; exe = $Exe; stale = "$stale"
   }
 
+  # The cases an earlier run of this checkout state ran and this one does not stay in the report and
+  # the JSON, as they were (a failed one stays failed until it runs again).
+  $kept = @(Read-KeptCases $json $names)
+  $planned = $files.Count + $kept.Count
+  function Get-Shown { @($kept) + $results.ToArray() | Sort-Object name }
+
   $results = [System.Collections.Generic.List[object]]::new()
-  Set-Content -LiteralPath $report -Value (Format-Report @() $header $files.Count) -NoNewline
+  Set-Content -LiteralPath $report -Value (Format-Report @(Get-Shown) $header $planned) -NoNewline
   foreach ($file in $files) {
     $r = Invoke-VerifyCase $file
     $results.Add($r)
-    Set-Content -LiteralPath $report -Value (Format-Report $results.ToArray() $header $files.Count) -NoNewline
-    Set-Content -LiteralPath $json -Value (Format-ResultJson $results.ToArray() $run $files.Count) -NoNewline
+    Set-Content -LiteralPath $report -Value (Format-Report @(Get-Shown) $header $planned) -NoNewline
+    Set-Content -LiteralPath $json -Value (Format-ResultJson @(Get-Shown) $run $planned) -NoNewline
     Write-Host (Format-CaseLine $r.verdict $r.ms $r.info.task $r.info.proposal $r.name $r.problem)
   }
   Write-Host (Format-CaseLine 'report' -1 '' '' '-' $report)

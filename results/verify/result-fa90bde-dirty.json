@@ -1,0 +1,108 @@
+{
+  "run": {
+    "started": "2026-12-09T07:24:23",
+    "commit": "fa90bde-dirty",
+    "checkout": "fa90bde interactive: one run at a time on a desktop",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti5-303\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": "the build (2026-12-09 07:19) is older than windows\\runner\\win32_window.h (2026-12-09 07:22)"
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-commit-question-mark",
+      "task": "TASK-242",
+      "proposal": "ops-polish-2026",
+      "verdict": "verified",
+      "started": "2026-12-09T07:24:10",
+      "ms": 9263,
+      "info": {
+        "box": "a commit message accepts `?`",
+        "did": "Changes: `t` on the changed file, `cc`, typed why? key by key, Ctrl+Enter",
+        "expected": "a.txt staged; the field reads why? and Help does not open; a commit with the subject why? holds the change",
+        "notCovered": "the other boxes of TASK-242 (`?` and `/` in the search fields); the larger message window; the Commit button; other keyboard layouts than the one active during the run; a Neovim backend",
+        "keep": "keep: stage and commit end to end with real keys, and `?` depends on the keyboard layout, which widget tests only imitate"
+      },
+      "declared": [
+        "staged",
+        "typed",
+        "committed"
+      ],
+      "checks": [
+        {
+          "id": "staged",
+          "held": true,
+          "expected": "a.txt in the index",
+          "happened": "staged: 'a.txt'"
+        },
+        {
+          "id": "typed",
+          "held": true,
+          "expected": "the field reads why?, the mode is still Changes",
+          "happened": "field='why?' mode='changes' focus='commit message'"
+        },
+        {
+          "id": "committed",
+          "held": true,
+          "expected": "HEAD is why? with the change, the tree clean",
+          "happened": "subject='why?' HEAD:a.txt='my change' status=''"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-commit-question-mark-message.png",
+        "verify-commit-question-mark-committed.png"
+      ]
+    },
+    {
+      "case": "verify-key-tokens",
+      "task": "TASK-303",
+      "proposal": "",
+      "verdict": "verified",
+      "started": "2026-12-09T07:24:42",
+      "ms": 11273,
+      "info": {
+        "box": "a case that sends each new token runs in a window and the status shows the effect",
+        "did": "Tasks, / for the filter, typed abc; home x; end y; left left z; right w; delete; page down, page up",
+        "expected": "the field reads xabc, xabcy, xabzcy, xabzcwy, then xabzcw, and still xabzcw after the page keys",
+        "notCovered": "what Page Up and Page Down do in a list (only that the sender takes them); the tokens in a Neovim backend",
+        "keep": "one-off: retire once recorded in the task"
+      },
+      "declared": [
+        "home-end",
+        "left-right",
+        "delete",
+        "page-keys-accepted"
+      ],
+      "checks": [
+        {
+          "id": "home-end",
+          "held": true,
+          "expected": "home puts the cursor before the first letter, end after the last",
+          "happened": "xabc, then xabcy"
+        },
+        {
+          "id": "left-right",
+          "held": true,
+          "expected": "left twice puts z before c, right once puts w after c",
+          "happened": "xabzcy, then xabzcwy"
+        },
+        {
+          "id": "delete",
+          "held": true,
+          "expected": "delete removes the letter after the cursor",
+          "happened": "xabzcw"
+        },
+        {
+          "id": "page-keys-accepted",
+          "held": true,
+          "expected": "the sender takes pagedown and pageup and the field is untouched",
+          "happened": "xabzcw"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-key-tokens-field.png"
+      ]
+    }
+  ]
+}

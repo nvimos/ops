@@ -40,6 +40,11 @@ screenshots beside it, and the same results for a program in `results/verify/res
 (`-dirty` when the checkout has uncommitted changes). `results/` is tracked by git, unlike `out/`.
 The run ticks no box: the user reads the report and does that.
 
+A run replaces only the cases it runs: the report and the JSON of the same checkout state keep the
+other cases as they were, with the time each last ran (`- run:`), and a case that failed stays
+failed until it runs again. A new commit, or a clean checkout after a dirty one, starts a new
+file; the old one stays in git.
+
 On the console each case is one line that splits on whitespace into six fields: verdict, time,
 task, proposal, case, and the rest of the line as the detail (`-` for a missing field).
 

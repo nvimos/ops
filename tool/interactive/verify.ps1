@@ -79,8 +79,33 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
   return [pscustomobject]@{
     name = $name; info = $info; records = @($records); problem = $problem
-    verdict = $verdict; ms = $ms; shots = @($shots)
+    verdict = $verdict; ms = $ms; shots = @($shots); started = (Get-Date).ToString('s')
   }
+}
+
+# The cases of an earlier run of this checkout state (its result JSON) that this run does not run
+# again, as the same objects New-CaseResult makes, so the report and the JSON keep them. A case the
+# earlier run failed stays, failed, until it runs again. Nothing when there is no earlier file.
+function Read-KeptCases([string]$jsonPath, [string[]]$runNames) {
+  if (-not (Test-Path -LiteralPath $jsonPath)) { return @() }
+  try { $doc = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json } catch { return @() }
+  return @(foreach ($c in @($doc.cases)) {
+      if ($runNames -contains $c.case) { continue }
+      $info = @{
+        task = "$($c.task)"; proposal = "$($c.proposal)"; checks = @($c.declared)
+        box = if ($c.info) { "$($c.info.box)" } else { "$($c.case)" }
+        did = if ($c.info) { "$($c.info.did)" } else { '-' }
+        expected = if ($c.info) { "$($c.info.expected)" } else { '-' }
+        notCovered = if ($c.info) { "$($c.info.notCovered)" } else { '-' }
+        keep = if ($c.info) { "$($c.info.keep)" } else { '-' }
+      }
+      [pscustomobject]@{
+        name = "$($c.case)"; info = $info; verdict = ("$($c.verdict)" -replace '-', ' '); ms = [int]$c.ms
+        records = @($c.checks | ForEach-Object { [pscustomobject]@{ id = $_.id; held = [bool]$_.held; expected = $_.expected; happened = $_.happened } })
+        problem = "$($c.problem)"; shots = @($c.shots)
+        started = if ($c.started -is [datetime]) { $c.started.ToString('s') } else { "$($c.started)" }
+      }
+    })
 }
 
 # A case that did not get as far as being run.
@@ -114,6 +139,7 @@ function Format-Report([object[]]$results, [string[]]$header, [int]$planned) {
     $lines.Add('')
     $lines.Add("- task and box: $($r.info.task), `"$($r.info.box)`"")
     if ($r.info.proposal) { $lines.Add("- proposal: $($r.info.proposal)") }
+    if ($r.started) { $lines.Add("- run: $($r.started -replace 'T', ' ')") }
     $lines.Add("- done: $($r.info.did)")
     $lines.Add("- expected: $($r.info.expected)")
     $lines.Add('- happened:')
@@ -140,7 +166,12 @@ function Format-ResultJson([object[]]$results, [System.Collections.IDictionary]$
         task     = "$($r.info.task)"
         proposal = "$($r.info.proposal)"
         verdict  = ($r.verdict -replace '\s+', '-')
+        started  = "$($r.started)"
         ms       = $r.ms
+        info     = [ordered]@{
+          box = "$($r.info.box)"; did = "$($r.info.did)"; expected = "$($r.info.expected)"
+          notCovered = "$($r.info.notCovered)"; keep = "$($r.info.keep)"
+        }
         declared = @($r.info.checks)
         checks   = @($r.records | ForEach-Object {
             [ordered]@{ id = $_.id; held = $_.held; expected = $_.expected; happened = $_.happened } })
