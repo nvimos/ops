@@ -56,4 +56,18 @@ void main() {
     ]);
     expect(interactiveSnapshot(null)['statusRead'], isFalse);
   });
+
+  testWidgets('the words on screen, Text and SelectableText', (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          Text('detached at origin/feature'),
+          SelectableText('no Neovim listening on 127.0.0.1:1'),
+        ]),
+      ),
+    ));
+    final texts = (interactiveSnapshot(null)['texts'] as List).cast<String>();
+    expect(texts, contains('detached at origin/feature'));
+    expect(texts, contains('no Neovim listening on 127.0.0.1:1'));
+  });
 }

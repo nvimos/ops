@@ -1,11 +1,11 @@
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show AlertDialog, Dialog;
+import 'package:material_ui/material_ui.dart' show AlertDialog, Dialog, SelectableText;
 
 import '../backend/models.dart';
 
 /// The version of the status file's fields; the harness refuses a build that writes an older one
 /// (`$InteractiveProbeVersion` in `tool/interactive/harness.ps1`: keep the two equal).
-const interactiveProbeVersion = 2;
+const interactiveProbeVersion = 3;
 
 /// What `make test-interactive` reads about the window besides focus and mode: the open dialog's
 /// words and which of its buttons has the keyboard, the text of the field with the keyboard, and the
@@ -19,6 +19,7 @@ Map<String, Object?> interactiveSnapshot(Status? status) {
     'dialog': dialog == null ? const <String>[] : _texts(dialog),
     'focusLabel': dialog == null ? '' : _buttonLabel(focus),
     'input': _input(focus),
+    'texts': _visibleTexts(),
     'branch': status?.branch ?? '',
     'statusRead': status != null,
     'files': [
@@ -68,3 +69,27 @@ String _buttonLabel(FocusNode? node) {
 
 String _input(FocusNode? node) =>
     node?.context?.findAncestorStateOfType<EditableTextState>()?.textEditingValue.text ?? '';
+
+/// The words on screen, in tree order: what a verify case reads when a check is about what the app
+/// shows (a header, the settings a search left, a connection error) rather than a file or git.
+/// Deduplicated and capped, so the status file stays small.
+const _textsLimit = 500;
+
+List<String> _visibleTexts() {
+  final out = <String>[];
+  final seen = <String>{};
+  void visit(Element e) {
+    if (out.length >= _textsLimit) return;
+    final w = e.widget;
+    final text = switch (w) {
+      Text(:final data) => data ?? w.textSpan?.toPlainText(),
+      SelectableText(:final data) => data ?? w.textSpan?.toPlainText(),
+      _ => null,
+    };
+    if (text != null && text.isNotEmpty && seen.add(text)) out.add(text);
+    e.visitChildren(visit);
+  }
+
+  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  return out;
+}

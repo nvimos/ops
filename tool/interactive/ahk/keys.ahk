@@ -60,6 +60,7 @@ for token in tokens {
     case "tab": Send "{Tab}"
     case "space": Send "{Space}"
     case "ctrl+enter": Send "^{Enter}"
+    case "ctrl+a": Send "^a"
     case "shift+i": Send "+i"
     case "gi":
       Send "g"

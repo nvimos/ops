@@ -59,8 +59,9 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
   - `Run-Case -App <process> -Repo <path>`: `Assert-Ready` for what must be so before judging,
     `Assert-Check` for what the app must do
 - The status file also has `probe` (its version), `dialogOpen`, `dialog` (the words), `focusLabel`
-  (the dialog button with the keyboard), `input` (the focused field), `branch`, `statusRead` and
-  `files` (`lib/ui/interactive_snapshot.dart`)
+  (the dialog button with the keyboard), `input` (the focused field), `texts` (the words on
+  screen, deduplicated: `Text` and `SelectableText`), `branch`, `statusRead` and `files`
+  (`lib/ui/interactive_snapshot.dart`)
 - Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of
