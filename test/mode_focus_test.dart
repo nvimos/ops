@@ -139,6 +139,29 @@ void main() {
     await unmount(t, s);
   });
 
+  // bugs.md: Escape out of the picker left the keyboard where Alt+[ / Alt+] did nothing
+  testWidgets('Pull request: Shift+P, Escape, Escape; Alt+] and Alt+[ still switch modes', (t) async {
+    final s = await mount(t, Mode.pullRequest);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyP, character: 'P');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await settle(t);
+    expect(focused(), 'head picker');
+    for (var i = 0; i < 2; i++) {
+      await t.sendKeyEvent(LogicalKeyboardKey.escape); // the list closes, then the field is left
+      await settle(t);
+    }
+    expect(focused(), allOf(isNotNull, isNot('head picker')), reason: 'out of the field, on a labelled place');
+
+    await alt(t, LogicalKeyboardKey.bracketRight);
+    await settle(t);
+    expect(mode(t), isNot(Mode.pullRequest));
+    await alt(t, LogicalKeyboardKey.bracketLeft);
+    await settle(t);
+    expect(mode(t), Mode.pullRequest);
+    await unmount(t, s);
+  });
+
   testWidgets('Settings: j scrolls its page, ? opens Help, / its search', (t) async {
     final s = await mount(t, Mode.tasks);
     await t.binding.setSurfaceSize(const Size(1400, 420)); // a page longer than the view
