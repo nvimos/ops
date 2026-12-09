@@ -33,6 +33,7 @@ class ViewBackend implements RepoBackend {
   Future<PrDiff> diff(String base, String head) async => PrDiff({
     'base': base,
     'head': head,
+    'merge_base': 'b45e1',
     'files': [_file('lib/cart.dart'), _file('lib/tax.dart'), _file('README.md')],
   });
 

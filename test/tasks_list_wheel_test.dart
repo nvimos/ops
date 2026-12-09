@@ -1,7 +1,9 @@
 // TASK-240: stepping the Tasks list with the wheel goes on from the clicked row, one row lit at a
 // time. The real Tasks view over a planning folder.
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show Scrollable, ScrollableState;
 import 'package:nvimos_poc/ui/tasks/rows.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
 
@@ -63,6 +65,32 @@ void main() {
     await t.pump();
     await wheel();
     expect(_lit(t), [order[2]]);
+
+    // another facet and back, stepping there: never two rows lit
+    await t.tap(navItem('Open tasks'));
+    await t.pump(const Duration(milliseconds: 300));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pump();
+    await wheel();
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    expect(_lit(t).length, lessThanOrEqualTo(1));
+    await t.tap(navItem('All tasks'));
+    await t.pump(const Duration(milliseconds: 300));
+    expect(_lit(t).length, lessThanOrEqualTo(1));
+
+    // a list longer than the window: the plain wheel scrolls it and selects nothing else
+    await t.binding.setSurfaceSize(const Size(1400, 220));
+    await t.pump(const Duration(milliseconds: 300));
+    final selected = o.view.currentState!.selected;
+    final list = t.state<ScrollableState>(find.descendant(of: find.byType(TaskRows), matching: find.byType(Scrollable)));
+    final before = list.position.pixels;
+    expect(list.position.maxScrollExtent, greaterThan(before));
+    await t.sendEventToBinding(
+      PointerScrollEvent(position: t.getCenter(find.byType(TaskRows)), scrollDelta: const Offset(0, 60)),
+    );
+    await t.pump(const Duration(milliseconds: 300));
+    expect(list.position.pixels, greaterThan(before));
+    expect(o.view.currentState!.selected, selected);
 
     await mouse.removePointer();
     await close(t, o);
