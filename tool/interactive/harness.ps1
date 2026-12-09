@@ -329,9 +329,18 @@ function Get-Status {
 }
 
 # Alt+<digit>; Enter only when that left the keyboard somewhere else than the mode's pane.
+# The rail key can be lost when the window was still coming to the front (seen once in a verify
+# run), so it is sent once more before the case is called unable to run.
 function Enter-Mode([System.Diagnostics.Process]$app, [int]$digit, [string]$mode, [string]$focus) {
-  Send-AhkKeys $app @("alt+$digit")
-  Wait-InteractiveMode $mode
+  for ($try = 1; ; $try++) {
+    Send-AhkKeys $app @("alt+$digit")
+    try {
+      Wait-InteractiveMode $mode 5000
+      break
+    } catch {
+      if ($try -ge 2) { throw }
+    }
+  }
   if ($null -eq (Wait-Status { param($s) $s.focus -eq $focus } 2000)) { Send-AhkKeys $app @('enter') }
   Wait-InteractiveFocus $focus
 }
