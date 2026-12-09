@@ -1,15 +1,18 @@
-// OpenSpec change `ops-ask-before-losing-work`, cases 2 and 3: an open merge is not thrown away
+// OpenSpec change `ops-ask-before-losing-work`, cases 1 to 3: an open merge is not thrown away
 // unasked. Real git and real files; the questions are answered as in the app, then the bytes checked.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/state/merge_conflict.dart';
+import 'package:nvimos_poc/state/pr.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/conflict_view.dart';
 import 'package:nvimos_poc/ui/merge_dialogs.dart';
+import 'package:nvimos_poc/ui/pr_view.dart' show mergeBranches;
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/local_temp_repo.dart';
@@ -102,6 +105,53 @@ Future<void> _until(WidgetTester t, Finder finder, {bool gone = false}) async {
 const _long = Timeout(Duration(seconds: 90));
 
 void main() {
+  testWidgets('Merge again after a restart: asked, Enter keeps it; Go on with it; Start over', (t) async {
+    final m = await _real(t, () async {
+      final m = await _Merge.start();
+      await m.resolve();
+      return m;
+    });
+    // the app was closed: a new session over the same folder knows nothing of the merge
+    final again = Session()
+      ..backend = m.session.backend
+      ..repo = RepoInfo({'cwd': m.temp.path, 'root': m.temp.path, 'head': 'main'});
+    final pr = (await t.runAsync(() async => PrState(again)..pick(base: 'main', head: 'feature')))!;
+    addTearDown(pr.dispose);
+    await t.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(onPressed: () => mergeBranches(context, pr), child: const Text('go')),
+          ),
+        ),
+      ),
+    );
+    final question = find.text('A merge of feature is already waiting');
+    final resolved = m.file('a.txt');
+
+    await t.tap(find.text('go'));
+    await _until(t, question);
+    expect(find.textContaining('Resolved: a.txt'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _until(t, question, gone: true);
+    await _pause(t);
+    expect(resolved.readAsStringSync(), 'resolved by hand\n');
+    expect(again.conflicts.current, isNull);
+
+    await t.tap(find.text('go'));
+    await _until(t, question);
+    await t.tap(find.text('Go on with it'));
+    await pumpUntil(t, () => again.conflicts.current != null);
+    expect(resolved.readAsStringSync(), 'resolved by hand\n');
+
+    await t.tap(find.text('go'));
+    await _until(t, question);
+    await t.tap(find.text('Start over'));
+    await pumpUntil(t, () => resolved.existsSync() && resolved.readAsStringSync().contains('<<<<<<<'));
+    await pumpUntil(t, () => false, timeout: const Duration(seconds: 3)); // the refresh that follows
+  }, timeout: _long);
+
   testWidgets('Rebase and merge over a resolved merge names the files; Esc and Enter keep it', (t) async {
     final m = await _real(t, () async {
       final m = await _Merge.start();
