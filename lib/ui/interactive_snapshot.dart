@@ -72,7 +72,9 @@ String _input(FocusNode? node) =>
 
 /// The words on screen, in tree order: what a verify case reads when a check is about what the app
 /// shows (a header, the settings a search left, a connection error) rather than a file or git.
-/// Deduplicated and capped, so the status file stays small.
+/// Deduplicated and capped, so the status file stays small. Only onstage children are visited: the
+/// shell keeps every mode built (ShownStack), and reading a hidden mode's text would judge a screen
+/// nobody sees.
 const _textsLimit = 500;
 
 List<String> _visibleTexts() {
@@ -87,9 +89,9 @@ List<String> _visibleTexts() {
       _ => null,
     };
     if (text != null && text.isNotEmpty && seen.add(text)) out.add(text);
-    e.visitChildren(visit);
+    e.debugVisitOnstageChildren(visit);
   }
 
-  WidgetsBinding.instance.rootElement?.visitChildren(visit);
+  WidgetsBinding.instance.rootElement?.debugVisitOnstageChildren(visit);
   return out;
 }

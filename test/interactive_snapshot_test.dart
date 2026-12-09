@@ -70,4 +70,16 @@ void main() {
     expect(texts, contains('detached at origin/feature'));
     expect(texts, contains('no Neovim listening on 127.0.0.1:1'));
   });
+
+  testWidgets('an offstage child is not on screen', (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Stack(children: [
+        Text('shown'),
+        Offstage(offstage: true, child: Text('hidden')),
+      ]),
+    ));
+    final texts = (interactiveSnapshot(null)['texts'] as List).cast<String>();
+    expect(texts, contains('shown'));
+    expect(texts, isNot(contains('hidden')));
+  });
 }
