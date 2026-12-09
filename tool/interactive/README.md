@@ -47,11 +47,12 @@ task, proposal, case, and the rest of the line as the detail (`-` for a missing 
 A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
 `ops-interactive-own-session` (nvimos-meta).
 
-| case                        | task     | box                                       |
-|-----------------------------|----------|-------------------------------------------|
-| verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
-| verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
-| verify-help-keys            | TASK-242 | `?` and `/` in the modes with a search    |
+| case                           | task     | box                                       |
+|--------------------------------|----------|-------------------------------------------|
+| verify-commit-question-mark    | TASK-242 | a commit message accepts `?`              |
+| verify-switch-ignored          | TASK-290 | losing work, case 6: ignored file, switch |
+| verify-help-keys               | TASK-242 | `?` and `/` in the modes with a search    |
+| verify-discard-modal           | TASK-142 | Esc, Cancel and Discard in the dialog     |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
