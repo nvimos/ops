@@ -58,6 +58,7 @@ for token in tokens {
     case "down": Send "{Down}"
     case "up": Send "{Up}"
     case "tab": Send "{Tab}"
+    case "shift+tab": Send "+{Tab}"
     case "space": Send "{Space}"
     case "ctrl+enter": Send "^{Enter}"
     case "ctrl+a": Send "^a"
