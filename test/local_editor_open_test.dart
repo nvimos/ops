@@ -96,7 +96,21 @@ void main() {
     expect(none.calls, isEmpty);
 
     s.editor = ExternalEditor(editorsWith(nvimQt, runner: FakeRunner((_) => null)), root: 'C:/r');
-    expect(await s.runEditor((e) => e.open('a.txt', 1)), startsWith('Could not start Your choice'));
+    expect(await s.runEditor((e) => e.open('a.txt', 1)), startsWith('Could not start the editor '));
+  });
+
+  test('a failed start names the program and Windows\' reason, without the engine\'s source position', () {
+    final error = ProcessException(
+      r'C:\tools\nvim-qt.exe',
+      const [],
+      'The system cannot find the file specified (at ../../../flutter/third_party/dart/runtime/bin/process_win.cc:593)',
+      2,
+    );
+    expect(
+      startFailure('the editor', r'C:\tools\nvim-qt.exe', error),
+      'Could not start the editor nvim-qt.exe: The system cannot find the file specified',
+    );
+    expect(startReason(ProcessException('x', const [], 'not found', 2)), 'not found');
   });
 
   test('a folder goes to the system opener, or to the editor when Settings says so', () async {

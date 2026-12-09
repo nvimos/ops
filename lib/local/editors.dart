@@ -22,6 +22,16 @@ class EditorException implements Exception {
   String toString() => message;
 }
 
+/// Why a start failed, as Windows said it: Dart appends the engine's source position
+/// (`(at ../../../flutter/.../process_win.cc:593)`), which means nothing to the reader.
+String startReason(ProcessException error) =>
+    error.message.replaceFirst(RegExp(r'\s*\(at [^)]*\)\s*$'), '').trim();
+
+/// "Could not start the editor nvim-qt.exe: The system cannot find the file specified": [what] was
+/// being started, [exe] the program as far as its file name, then the reason.
+String startFailure(String what, String exe, ProcessException error) =>
+    'Could not start $what ${exe.split(RegExp(r'[\\/]')).last}: ${startReason(error)}';
+
 /// What an editor can be asked to do besides open one file.
 enum EditorCapability {
   /// `editor <folder>` opens the folder as a workspace, a tree or a listing.
@@ -241,9 +251,7 @@ class Editors {
         await _runner.startDetached(exe, args);
       }
     } on ProcessException catch (error) {
-      throw EditorException(
-        'Could not start ${option.label}: ${error.message}',
-      );
+      throw EditorException(startFailure('the editor', exe, error));
     }
   }
 
@@ -257,7 +265,7 @@ class Editors {
     try {
       await _shell.openFolder(folder);
     } on ProcessException catch (error) {
-      throw EditorException('Could not open the folder: ${error.message}');
+      throw EditorException('Could not open the folder: ${startReason(error)}');
     }
   }
 
