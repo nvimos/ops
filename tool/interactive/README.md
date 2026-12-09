@@ -14,6 +14,10 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
   while the app's window is the active one.
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
+  - the tokens a case can send (`Send-AhkKeys $App @(...)`): `type:<text>` (each character on its
+    own), `enter`, `escape`, `tab`, `space`, `down`, `up`, `left`, `right`, `home`, `end`, `pageup`,
+    `pagedown`, `delete`, `ctrl+enter`, `shift+i`, `shift+c`, `shift+p`, `gi`, `alt+]`, `alt+[`,
+    `alt+<digit>`, and any single letter or digit; anything else stops the run with `unknown token`
 - The runner sets `OPS_INTERACTIVE=1`; `InteractiveProbe` writes `focus` + `mode` to a
   status JSON. Flutter’s UIA tree alone is only `FLUTTERVIEW`, so cases assert on that file.
 - One process runs every plain case. Before each, the runner does a **soft reset**: it writes
@@ -43,6 +47,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-commit-question-mark | TASK-242 | a commit message accepts `?`              |
 | verify-switch-ignored       | TASK-290 | losing work, case 6: ignored file, switch |
 | verify-help-keys            | TASK-242 | `?` and `/` in the modes with a search    |
+| verify-key-tokens           | TASK-303 | left, right, home, end, delete in a field |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
