@@ -76,9 +76,9 @@ for token in tokens {
   }
   if RegExMatch(token, "^drag:(-?\d+),(-?\d+),(-?\d+),(-?\d+)$", &m) {
     MouseMove Integer(m[1]), Integer(m[2]), 0
-    MouseDown "Left"
+    Send "{LButton down}"
     MouseMove Integer(m[3]), Integer(m[4]), 20
-    MouseUp "Left"
+    Send "{LButton up}"
     Sleep 200
     continue
   }
