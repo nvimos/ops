@@ -184,8 +184,10 @@ function Get-StatusBoxPoint($status, $box, [int]$dx = 0, [int]$dy = 0) {
 # Wait for a word's box, then click it. Fallback: the UIA tree (an older build or a native control).
 function Click-StatusBox([System.Diagnostics.Process]$app, [string]$name, [switch]$Rightmost, [int]$waitMs = 4000) {
   $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $last = $null
   while ((Get-Date) -lt $deadline) {
     $s = Read-InteractiveStatus
+    $last = $s
     $box = Find-StatusBox $s $name -Rightmost:$Rightmost
     if ($null -ne $box) {
       $p = Get-StatusBoxPoint $s $box
@@ -195,7 +197,8 @@ function Click-StatusBox([System.Diagnostics.Process]$app, [string]$name, [switc
     }
     Start-Sleep -Milliseconds 120
   }
-  throw "no on-screen word '$name'"
+  $words = if ($null -eq $last) { 'no status' } else { @($last.boxes | ForEach-Object { [string]$_.t }) -join ' | ' }
+  throw "no on-screen word '$name' (have: $words)"
 }
 
 # The matches for a name, rightmost first: a sidebar entry ("Changes") shares its word with a mode
