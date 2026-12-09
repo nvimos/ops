@@ -29,6 +29,16 @@ second grader, one-way doors, corrections become checks): read it before buildin
 
 ## Running tests
 
+- **A real window belongs to the user, not an agent.** Do not start `make test-interactive`,
+  `make shots-live`, `make snappy-app`, `make run`, `make live`, `make show-files` or `make
+  pdf-check` on this machine on your own: each opens the app (and `test-interactive` takes the
+  keyboard), so a run interrupts the user, and the test's keys can land in their editor. The user
+  being able to use this computer without interruption comes first. Start one only when the user
+  runs the command themselves or asks, in that request, for an agent to start it; building or
+  changing a test case is not permission to run it. After changing a case, say it needs a run and
+  ask. Unattended runs belong in CI (TASK-298, `verify-agent-work`), not on this desktop; GitHub's
+  hosted Windows runners have no interactive desktop (`ops-interactive-own-session`), so that needs
+  a runner that has one.
 - Never wait on a hung test. Every run has a timeout at two levels:
   - per test: `dart_test.yaml` sets `timeout: 11s` (a bare `flutter test`), and `make test` passes
     `--timeout $(test_timeout)` (Makefile, 55s);

@@ -3,7 +3,11 @@
 Drive the built `ops.exe` with real Win32 focus and key events. These catch bugs that
 widget tests miss (Directories `gi`, Escape then Alt+[/]).
 
-- **Not** part of `make test`, `make test-maintain`, or CI for now.
+- **Not** part of `make test` or `make test-maintain`. It belongs in CI, on a runner with an
+  interactive Windows desktop (GitHub's hosted Windows runners have none); on this machine only the
+  user starts it, or asks an agent to in the request.
+- **An agent never starts this on its own**: it takes the keyboard and puts the app in front, so a
+  run while the user works interrupts them. Building or changing a case is not permission to run it.
 - Run: `make test-interactive` (needs `make dev` first, or pass `exe=`).
   - `case=dirs-gi` runs one file, `case=verify-*` only the verify checks (a wildcard)
   - with no exe or a build older than `lib/`, `packages/`, `windows/runner/` or `pubspec.yaml` it
