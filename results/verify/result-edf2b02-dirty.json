@@ -1,0 +1,55 @@
+{
+  "run": {
+    "started": "2026-12-09T07:21:47",
+    "commit": "edf2b02-dirty",
+    "checkout": "edf2b02 interactive: left, right, home, end, pageup, pagedown and delete tokens",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti5-303\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": "the build (2026-12-09 07:19) is older than windows\\runner\\win32_window.h (2026-12-09 07:20)"
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-key-tokens",
+      "task": "TASK-303",
+      "proposal": "",
+      "verdict": "verified",
+      "ms": 11339,
+      "declared": [
+        "home-end",
+        "left-right",
+        "delete",
+        "page-keys-accepted"
+      ],
+      "checks": [
+        {
+          "id": "home-end",
+          "held": true,
+          "expected": "home puts the cursor before the first letter, end after the last",
+          "happened": "xabc, then xabcy"
+        },
+        {
+          "id": "left-right",
+          "held": true,
+          "expected": "left twice puts z before c, right once puts w after c",
+          "happened": "xabzcy, then xabzcwy"
+        },
+        {
+          "id": "delete",
+          "held": true,
+          "expected": "delete removes the letter after the cursor",
+          "happened": "xabzcw"
+        },
+        {
+          "id": "page-keys-accepted",
+          "held": true,
+          "expected": "the sender takes pagedown and pageup and the field is untouched",
+          "happened": "xabzcw"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-key-tokens-field.png"
+      ]
+    }
+  ]
+}

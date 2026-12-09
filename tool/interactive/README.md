@@ -12,6 +12,10 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 - Per-case timeout: **20s** default (`interactive_timeout=30` to raise). Startup wait is separate (45s).
 - Takes the keyboard for a few minutes; run from a console you can leave alone. Keys are sent only
   while the app's window is the active one.
+- One run at a time on a machine (`run_lock.ps1`, a named mutex): a second run says who holds the
+  desktop and waits up to `-LockWaitSeconds` (600), then stops with exit 2. A killed run frees the
+  lock by itself. An older runner without the lock still collides; a failed case then says another
+  run is on the machine.
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
   - the tokens a case can send (`Send-AhkKeys $App @(...)`): `type:<text>` (each character on its

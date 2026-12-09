@@ -19,7 +19,9 @@ param(
   # A verify case that declares more gets what it declares.
   [int]$CaseTimeoutSeconds = 20,
   # Wait for ops.exe to show a window (startup only).
-  [int]$StartupTimeoutSeconds = 45
+  [int]$StartupTimeoutSeconds = 45,
+  # Another run holds the keyboard: wait this long for it (run_lock.ps1), then give up.
+  [int]$LockWaitSeconds = 600
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,7 @@ $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
 . (Join-Path $PSScriptRoot 'harness.ps1')
 . (Join-Path $PSScriptRoot 'verify.ps1')
+. (Join-Path $PSScriptRoot 'run_lock.ps1')
 
 # This checkout's build must be as new as its sources; a build named with -Exe is only reported.
 $stale = Get-StaleReason $root $Exe
@@ -45,6 +48,12 @@ if ($stale -and $ownBuild) {
   exit 2
 }
 Get-AutoHotkey | Out-Null
+
+# Two runs would fight over the keyboard and the foreground window: one at a time.
+if (-not (Enter-RunLock $root $LockWaitSeconds)) {
+  Write-Host "the desktop stayed with $(Read-RunHolder) for $LockWaitSeconds s: not run"
+  exit 2
+}
 
 $casesDir = Join-Path $PSScriptRoot 'cases'
 $caseFiles = @(Get-ChildItem -LiteralPath $casesDir -Filter '*.ps1' | Sort-Object Name)
@@ -166,7 +175,7 @@ function Invoke-PlainCases([object[]]$files) {
         Write-CaseResult $name $true $sw.ElapsedMilliseconds
       } catch {
         $failures++
-        Write-CaseResult $name $false $sw.ElapsedMilliseconds $_.Exception.Message
+        Write-CaseResult $name $false $sw.ElapsedMilliseconds ($_.Exception.Message + (Get-UnlockedRunNote))
       } finally {
         $global:InteractiveCaseDeadline = $null
       }
@@ -174,7 +183,8 @@ function Invoke-PlainCases([object[]]$files) {
   } catch {
     # No window for them: every plain case counts, and the verify cases still run.
     $failures = $files.Count
-    foreach ($file in $files) { Write-CaseResult $file.BaseName $false -1 $_.Exception.Message }
+    $why = $_.Exception.Message + (Get-UnlockedRunNote)
+    foreach ($file in $files) { Write-CaseResult $file.BaseName $false -1 $why }
   } finally {
     try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
   }
@@ -211,7 +221,7 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
     Activate-App $app | Out-Null
     Run-Case -App $app -Repo $repo | Out-Host
   } catch {
-    $problem = $_.Exception.Message
+    $problem = $_.Exception.Message + (Get-UnlockedRunNote)
     $global:InteractiveCaseDeadline = $null
     if ($app -and -not $app.HasExited) { Save-Shot $app 'stopped' }
   } finally {
@@ -284,6 +294,7 @@ try {
     try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Seconds 1 }
   }
   if (Test-Path -LiteralPath $work) { Write-Host "left behind, delete by hand: $work" }
+  Exit-RunLock
 }
 
 if ($bad -gt 0) {

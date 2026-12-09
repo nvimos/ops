@@ -1,9 +1,10 @@
 # Verify run
 
-- run: 2026-12-09 07:19
+- run: 2026-12-09 07:21
 - exe: C:\Users\jazzo\ws\nvimos-ops-ti5-303\build\windows\x64\runner\Debug\ops.exe
-- checkout: d36f7b7 interactive: a run of one case keeps the other cases' screenshots
+- checkout: edf2b02 interactive: left, right, home, end, pageup, pagedown and delete tokens
 - repositories, APPDATA and git global config: throwaway, under %TEMP%
+- WARNING, stale build: the build (2026-12-09 07:19) is older than windows\runner\win32_window.h (2026-12-09 07:20)
 - a box is ticked by hand, after reading this; the run ticks nothing
 
 | verdict       | task     | proposal | checks | box |
@@ -22,5 +23,5 @@
   - page-keys-accepted, held: xabzcw (expected the sender takes pagedown and pageup and the field is untouched)
 - not covered: what Page Up and Page Down do in a list (only that the sender takes them); the tokens in a Neovim backend
 - keep or one-off: one-off: retire once recorded in the task
-- time: 11343 ms
+- time: 11339 ms
 - screenshot: ![verify-key-tokens-field.png](verify-key-tokens-field.png)
