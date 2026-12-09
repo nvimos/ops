@@ -23,4 +23,17 @@ mixin _ShellReset on _ShellModes {
     await WidgetsBinding.instance.endOfFrame;
     return mounted;
   }
+
+  /// What the status file says about the tasks the workspace holds (`tasks`): id, title, status and
+  /// the ticked and total boxes of Acceptance Criteria and Verify.
+  List<Map<String, Object?>> _tasksForProbe() => [
+        for (final t in _ws?.allTasks ?? const <Task>[])
+          {
+            'id': t.id,
+            'title': t.title,
+            'status': t.status,
+            'acceptance': [t.acceptance.where((c) => c.done).length, t.acceptance.length],
+            'verify': [t.verify.where((c) => c.done).length, t.verify.length],
+          },
+      ];
 }
