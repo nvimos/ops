@@ -76,3 +76,46 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of
 narrower packs + this suite + `make test-widgets`.
+
+## CI: a self-hosted interactive runner
+
+GitHub-hosted `windows-latest` jobs have no interactive desktop, so they cannot type into `ops.exe`
+or move a real pointer. The real-window cases run in `.github/workflows/interactive.yml`, on a
+**self-hosted Windows runner with an interactive desktop**. They run nowhere else automatically.
+
+- **No runner, no test.** The lane is off unless the repository variable
+  `INTERACTIVE_RUNNER_READY` is `true`. Unset or `false`: the `ready` job prints a notice and the
+  interactive job is skipped, so the checks do not run (and nothing waits in the queue).
+- The runner is a Windows 10/11 Pro or Enterprise machine or VM, registered with the labels
+  `self-hosted,Windows,X64,interactive`, and started **interactively**: `run.cmd` at logon (Task
+  Scheduler or a Startup shortcut), never `--runasservice`. A service runs in Session 0 and has no
+  desktop; the workflow checks for `explorer.exe` and fails early if the session is wrong.
+- Use a dedicated local account with autologon (Sysinternals Autologon), no sleep lock and no
+  screen lock, on a machine you can rebuild. Autologon stores the password in the registry; do not
+  use an administrator or personal account.
+- On the runner: AutoHotkey v2 under `C:\Program Files\AutoHotkey\v2`, Git, and a live desktop.
+  Flutter comes from `subosito/flutter-action` at the version `test.yml` uses.
+- Register once, from the runner machine:
+  ```
+  .\config.cmd --url https://github.com/nvimos/ops --token <token> `
+    --labels self-hosted,Windows,X64,interactive --name ops-interactive --work _work
+  ```
+  Then start `run.cmd` in the logged-in desktop at every logon. Check that the runner shows
+  **Idle** under Settings, Actions, Runners.
+- Enable the lane only while that runner is online:
+  ```
+  gh variable set INTERACTIVE_RUNNER_READY --repo nvimos/ops --body true
+  gh variable set INTERACTIVE_RUNNER_READY --repo nvimos/ops --body false
+  ```
+  If the runner goes away while the variable is `true`, a run queues instead of running; set it
+  back to `false` when the machine is off.
+- Triggers: pushes to `main` and `workflow_dispatch` (by hand:
+  `gh workflow run interactive.yml`). Deliberately **not** `pull_request`: `nvimos/ops` is public,
+  and a self-hosted runner must never accept jobs from forks. Keep it on a dedicated,
+  low-privilege machine.
+- The run uploads `results/verify/report.md`, the result JSON and the screenshots as the
+  `interactive-results` artifact.
+- This machine's own desktop: a runner in your logged-in session still takes the keyboard and puts
+  the window in front. For quiet runs, put the runner in its own VM or Windows session (see
+  `ops-interactive-own-session`), not in the session you are working in.
+
