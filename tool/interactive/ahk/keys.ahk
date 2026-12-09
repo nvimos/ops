@@ -69,6 +69,7 @@ for token in tokens {
     case "alt+]": Send "!]"
     case "alt+[": Send "!["
     case "shift+c": Send "+c"
+    case "shift+x": Send "+x"
     case "shift+p": Send "+p"
     default:
       if RegExMatch(t, "^alt\+(\d)$", &m) {
