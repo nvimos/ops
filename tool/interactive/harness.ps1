@@ -338,26 +338,37 @@ function Get-AutoHotkey {
 # Tokens: alt+6 enter down gi shift+c escape alt+] type:why? …
 function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
   Assert-CaseTimeLeft
-  $start = [System.Diagnostics.ProcessStartInfo]::new((Get-AutoHotkey))
-  # /ErrorStdOut: a script error is text here, not a dialog that waits for someone.
-  $start.ArgumentList.Add('/ErrorStdOut')
-  $start.ArgumentList.Add((Join-Path $PSScriptRoot 'ahk\keys.ahk'))
-  $start.ArgumentList.Add("$($app.Id)")
-  foreach ($t in $tokens) { $start.ArgumentList.Add($t) }
-  $start.UseShellExecute = $false
-  $start.RedirectStandardOutput = $true
-  $start.RedirectStandardError = $true
-  $keys = [System.Diagnostics.Process]::Start($start)
-  if (-not $keys.WaitForExit(20000)) {
-    $keys.Kill()
-    throw "ahk keys hung: $($tokens -join ' ')"
-  }
-  if ($keys.ExitCode -ne 0) {
+  for ($try = 1; ; $try++) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new((Get-AutoHotkey))
+    # /ErrorStdOut: a script error is text here, not a dialog that waits for someone.
+    $start.ArgumentList.Add('/ErrorStdOut')
+    $start.ArgumentList.Add((Join-Path $PSScriptRoot 'ahk\keys.ahk'))
+    $start.ArgumentList.Add("$($app.Id)")
+    foreach ($t in $tokens) { $start.ArgumentList.Add($t) }
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $keys = [System.Diagnostics.Process]::Start($start)
+    if (-not $keys.WaitForExit(20000)) {
+      $keys.Kill()
+      throw "ahk keys hung: $($tokens -join ' ')"
+    }
+    if ($keys.ExitCode -eq 0) {
+      Wait-Idle 200
+      Assert-CaseTimeLeft
+      return
+    }
     $output = $keys.StandardOutput.ReadToEnd() + $keys.StandardError.ReadToEnd()
+    # A window coming to the front can miss the activation by a moment (seen in unattended runs).
+    # It was never active, so no key was sent: bring it up once more and retry.
+    if ($try -lt 2 -and $output -match 'lost the foreground|WinWaitActive failed') {
+      Activate-App $app | Out-Null
+      Wait-Idle 400
+      Assert-CaseTimeLeft
+      continue
+    }
     throw "ahk keys failed (exit $($keys.ExitCode)): $($tokens -join ' ') $output"
   }
-  Wait-Idle 200
-  Assert-CaseTimeLeft
 }
 
 # One result line, the same layout for plain and verify cases, made to be split on whitespace into
