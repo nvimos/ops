@@ -1,5 +1,6 @@
 // OpenSpec change `ops-ask-before-losing-work`, cases 5 and 6: moving the checkout never writes over
-// an ignored file unasked. Real git and real files, driven through the views as in the app.
+// an ignored file unasked; and case 7's question keeps the keys on Cancel. Real git and real files,
+// driven through the views and questions as in the app.
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -7,8 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/local/local_backend.dart';
+import 'package:nvimos_poc/state/add_ignore.dart';
 import 'package:nvimos_poc/state/pr.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/add_ignore/untrack_question.dart';
 import 'package:nvimos_poc/ui/changes_view.dart';
 import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -237,6 +240,36 @@ void main() {
     await t.pump(const Duration(seconds: 7)); // the notice's own timer
     expect([o.read('local.cfg'), o.read('late.cfg'), o.read('a.txt')], ['mine\n', 'late\n', 'changed\n']);
     expect(await t.runAsync(o.branch), 'main');
+  }, timeout: _long);
+
+  // case 7: the question once had no button with the keys, so Enter did nothing
+  testWidgets('Drop the staged version? has the keys on Cancel: Enter closes it and keeps it', (t) async {
+    final temp = (await t.runAsync(TempRepo.make))!;
+    final session = (await t.runAsync(() async {
+      await temp.write('a.txt', 'committed\n');
+      await temp.git(['add', 'a.txt']);
+      await temp.git(['commit', '-q', '-m', 'a']);
+      await temp.write('a.txt', 'staged\n');
+      await temp.git(['add', 'a.txt']);
+      await temp.write('a.txt', 'on disk\n');
+      return _session(temp.path);
+    }))!;
+    final state = (await t.runAsync(() async => AddIgnoreState(session)))!;
+    addTearDown(state.dispose);
+    await _show(t, session, const SizedBox());
+    await pumpUntil(t, () => state.visible.isNotEmpty);
+    state.selectAll();
+    final question = find.text('Drop the staged version?');
+
+    final asked = ignoreAndUntrack(t.element(find.byType(SizedBox)), state);
+    await _until(t, question);
+    await t.sendKeyEvent(LogicalKeyboardKey.enter);
+    await _until(t, question, gone: true);
+
+    expect((await asked).error, isNull);
+    expect((await t.runAsync(() => temp.git(['show', ':a.txt'])))!.stdout, 'staged\n');
+    expect(File('${temp.path}/.gitignore').readAsStringSync(), 'build/\n');
+    await _settle(t);
   }, timeout: _long);
 
   test('a branch that is not checked out moves without a question and without touching a file', () async {
