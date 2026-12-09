@@ -35,15 +35,17 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 ## Verify checks
 
 `cases/verify-*.ps1` work through `## Verify` boxes (TASK-298). Each has its own window, throwaway
-repository, `APPDATA` and git global config, and writes a line to `results/verify/report.md` with
-screenshots beside it, and the same results for a program in `results/verify/result-<commit>.json`
+repository, `APPDATA` and git global config, and writes a line to `results/verify/report-<n>.md` with
+screenshots beside it, and the same results for a program in `results/verify/result-<commit>-<n>.json`
 (`-dirty` when the checkout has uncommitted changes). `results/` is tracked by git, unlike `out/`.
 The run ticks no box: the user reads the report and does that.
 
-A run replaces only the cases it runs: the report and the JSON of the same checkout state keep the
-other cases as they were, with the time each last ran (`- run:`), and a case that failed stays
-failed until it runs again. A new commit, or a clean checkout after a dirty one, starts a new
-file; the old one stays in git.
+Nothing is overwritten, for now (the user, 2026-12-09: the point is to gather evidence of how the
+checks prove things; how to keep results without piling them up comes later). Each run has a number,
+one above the highest in the folder, and its files end in it: `report-<n>.md`,
+`result-<commit>[-dirty]-<n>.json` and `<case>-<label>-<n>.png`. The report of a run holds only
+the cases that run ran. Files from before the numbering (`report.md`, `result-<commit>.json`,
+pictures without a number) stay as they are.
 
 On the console each case is one line that splits on whitespace into six fields: verdict, time,
 task, proposal, case, and the rest of the line as the detail (`-` for a missing field).

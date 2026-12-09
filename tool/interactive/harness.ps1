@@ -340,6 +340,7 @@ function Enter-Mode([System.Diagnostics.Process]$app, [int]$digit, [string]$mode
 # fails is not a failed check.
 $global:VerifyShotDir = ''
 $global:VerifyShotPrefix = ''
+$global:VerifyRunNumber = 0
 $global:VerifyShots = [System.Collections.Generic.List[string]]::new()
 
 function Save-Shot([System.Diagnostics.Process]$app, [string]$label) {
@@ -366,7 +367,8 @@ public class OpsShot {
       $hdc = $g.GetHdc()
       try { $drawn = [OpsShot]::PrintWindow($app.MainWindowHandle, $hdc, 2) } finally { $g.ReleaseHdc($hdc); $g.Dispose() }
       if (-not $drawn) { throw 'PrintWindow failed' }
-      $name = "$($global:VerifyShotPrefix)-$label.png"
+      $suffix = if ($global:VerifyRunNumber -gt 0) { "-$($global:VerifyRunNumber)" } else { '' }
+      $name = "$($global:VerifyShotPrefix)-$label$suffix.png"
       $bmp.Save((Join-Path $global:VerifyShotDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
       $global:VerifyShots.Add($name)
     } finally {

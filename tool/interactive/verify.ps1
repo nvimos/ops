@@ -83,29 +83,15 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
 }
 
-# The cases of an earlier run of this checkout state (its result JSON) that this run does not run
-# again, as the same objects New-CaseResult makes, so the report and the JSON keep them. A case the
-# earlier run failed stays, failed, until it runs again. Nothing when there is no earlier file.
-function Read-KeptCases([string]$jsonPath, [string[]]$runNames) {
-  if (-not (Test-Path -LiteralPath $jsonPath)) { return @() }
-  try { $doc = Get-Content -LiteralPath $jsonPath -Raw | ConvertFrom-Json } catch { return @() }
-  return @(foreach ($c in @($doc.cases)) {
-      if ($runNames -contains $c.case) { continue }
-      $info = @{
-        task = "$($c.task)"; proposal = "$($c.proposal)"; checks = @($c.declared)
-        box = if ($c.info) { "$($c.info.box)" } else { "$($c.case)" }
-        did = if ($c.info) { "$($c.info.did)" } else { '-' }
-        expected = if ($c.info) { "$($c.info.expected)" } else { '-' }
-        notCovered = if ($c.info) { "$($c.info.notCovered)" } else { '-' }
-        keep = if ($c.info) { "$($c.info.keep)" } else { '-' }
-      }
-      [pscustomobject]@{
-        name = "$($c.case)"; info = $info; verdict = ("$($c.verdict)" -replace '-', ' '); ms = [int]$c.ms
-        records = @($c.checks | ForEach-Object { [pscustomobject]@{ id = $_.id; held = [bool]$_.held; expected = $_.expected; happened = $_.happened } })
-        problem = "$($c.problem)"; shots = @($c.shots)
-        started = if ($c.started -is [datetime]) { $c.started.ToString('s') } else { "$($c.started)" }
-      }
-    })
+# The number of the next run: one above the highest n of the result-<commit>[-dirty]-<n>.json files in
+# [folder]. The files of older runs, which end in the commit alone, count as none.
+function Get-NextRunNumber([string]$folder) {
+  $highest = 0
+  foreach ($f in Get-ChildItem -LiteralPath $folder -Filter 'result-*.json' -File -ErrorAction SilentlyContinue) {
+    $m = [regex]::Match($f.Name, '^result-[0-9a-f]+(-dirty)?-(\d+)\.json$')
+    if ($m.Success) { $highest = [Math]::Max($highest, [int]$m.Groups[2].Value) }
+  }
+  return $highest + 1
 }
 
 # A case that did not get as far as being run.

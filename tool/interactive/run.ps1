@@ -2,8 +2,8 @@
 # make test-interactive → this script. Not part of make test.
 #
 # Plain cases share one window over one throwaway repository. A verify case (cases/verify-*.ps1)
-# gets its own window, repository and APPDATA, and a line in results/verify/report.md
-# (tracked by git) and results/verify/result-<commit>.json.
+# gets its own window, repository and APPDATA, and a line in results/verify/report-<n>.md
+# (tracked by git) and results/verify/result-<commit>-<n>.json; <n> is the run's number.
 #
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
@@ -240,15 +240,14 @@ function Invoke-VerifyCases([object[]]$files) {
   # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept.
   $out = Join-Path $root 'results\verify'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
-  # The report is of this run; a screenshot goes only when its case runs again (a run of one case
-  # leaves the others' pictures, which the committed results still show).
-  $names = @($files | ForEach-Object { $_.BaseName })
-  Get-ChildItem -LiteralPath $out -File | Where-Object {
-    $png = $_.Name
-    $_.Name -eq 'report.md' -or ($png -like 'verify-*.png' -and ($names | Where-Object { $png -like "$_-*.png" }))
-  } | Remove-Item -Force
+  # Nothing is overwritten (the user, 2026-12-09, for now, to gather evidence of how the checks
+  # prove things): a run's files end in its number, report-<n>.md, result-<commit>-<n>.json and
+  # <case>-<label>-<n>.png, n one above the highest run number in the folder. How to keep results
+  # without piling them up is for later.
+  $n = Get-NextRunNumber $out
+  $global:VerifyRunNumber = $n
   $global:VerifyShotDir = $out
-  $report = Join-Path $out 'report.md'
+  $report = Join-Path $out "report-$n.md"
   $head = & git -C $root log -1 '--format=%h %s' 2>$null
   $header = @(
     "run: $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
@@ -258,29 +257,22 @@ function Invoke-VerifyCases([object[]]$files) {
   )
   if ($stale) { $header += "WARNING, stale build: $stale" }
 
-  # results/verify/result-<commit>[-dirty].json: the same results for a program; one file per checkout
-  # state, so runs on different commits sit side by side.
+  # results/verify/result-<commit>[-dirty]-<n>.json: the same results for a program.
   $commit = & git -C $root rev-parse --short HEAD 2>$null
-  # results/ is left out: the old report and screenshots were just removed above.
+  # results/ is left out: this run's own files are not changes to the checkout.
   if (& git -C $root status --porcelain --untracked-files=no -- . ':(exclude)results' 2>$null) { $commit += '-dirty' }
-  $json = Join-Path $out "result-$commit.json"
+  $json = Join-Path $out "result-$commit-$n.json"
   $run = [ordered]@{
     started = (Get-Date).ToString('s'); commit = $commit; checkout = "$head"; exe = $Exe; stale = "$stale"
   }
 
-  # The cases an earlier run of this checkout state ran and this one does not stay in the report and
-  # the JSON, as they were (a failed one stays failed until it runs again).
-  $kept = @(Read-KeptCases $json $names)
-  $planned = $files.Count + $kept.Count
-  function Get-Shown { @($kept) + $results.ToArray() | Sort-Object name }
-
   $results = [System.Collections.Generic.List[object]]::new()
-  Set-Content -LiteralPath $report -Value (Format-Report @(Get-Shown) $header $planned) -NoNewline
+  Set-Content -LiteralPath $report -Value (Format-Report @() $header $files.Count) -NoNewline
   foreach ($file in $files) {
     $r = Invoke-VerifyCase $file
     $results.Add($r)
-    Set-Content -LiteralPath $report -Value (Format-Report @(Get-Shown) $header $planned) -NoNewline
-    Set-Content -LiteralPath $json -Value (Format-ResultJson @(Get-Shown) $run $planned) -NoNewline
+    Set-Content -LiteralPath $report -Value (Format-Report $results.ToArray() $header $files.Count) -NoNewline
+    Set-Content -LiteralPath $json -Value (Format-ResultJson $results.ToArray() $run $files.Count) -NoNewline
     Write-Host (Format-CaseLine $r.verdict $r.ms $r.info.task $r.info.proposal $r.name $r.problem)
   }
   Write-Host (Format-CaseLine 'report' -1 '' '' '-' $report)
