@@ -8,12 +8,18 @@
 # nvimos/ops is public. A self-hosted runner executes code from the jobs it accepts: keep this lane
 # to pushes to main and manual dispatches, never pull_request from forks, and run it on a dedicated,
 # low-privilege machine you can rebuild.
+#
+# Public pull requests are deliberately not a trigger, and the jobs also refuse any event that is
+# not a main push or a manual dispatch in nvimos/ops. A fork's copy of this workflow is inert: a
+# fork PR must never run on this runner, and a fork's own push must not either.
 name: interactive
 
 on:
   push:
     branches: [main]
   workflow_dispatch:
+    # No pull_request, pull_request_target or workflow_run: a fork's PR must never reach the
+    # self-hosted desktop runner.
 
 permissions:
   contents: read
@@ -25,6 +31,7 @@ concurrency:
 
 jobs:
   ready:
+    if: github.repository == 'nvimos/ops' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-latest
     outputs:
       run: ${{ steps.gate.outputs.run }}
@@ -42,7 +49,7 @@ jobs:
 
   interactive:
     needs: ready
-    if: needs.ready.outputs.run == 'true'
+    if: github.repository == 'nvimos/ops' && needs.ready.outputs.run == 'true'
     runs-on: [self-hosted, Windows, X64, interactive]
     timeout-minutes: 40
     steps:
