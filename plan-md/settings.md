@@ -32,6 +32,14 @@ Part of [PLAN.md](../PLAN.md). This file owns every setting, its default and whe
 - DELETE: `To the trash` (default) or `For good` — what the Delete action of Add and Ignore does
 - CONFIRM: `Ask first` or `At once` (default, as in Purrage); the question names what goes and
   follows the trash choice
+- finding programs: one finder for every program Ops looks for (`lib/local/tool_finder.dart`):
+  `PATH` first (a real `.exe` before a `.bat`/`.cmd`, never the working folder), then the
+  program's install places, walked one folder level deep (no deep crawl), kept for the session
+  - editors and terminals: their names on `PATH`; nvim-qt also `%ProgramFiles%\neovim-qt*\bin`
+  - Meld: `%ProgramFiles%\Meld*`, `%ProgramFiles(x86)%\Meld*`, `%LOCALAPPDATA%\Programs\Meld*`
+  - Mergiraf: `~\.cargo\bin`, scoop shims, WinGet links and `WinGet\Packages\mergiraf*`
+- MERGE TOOLS (Git tab): where Meld and Mergiraf were found, read-only and selectable, or "not
+  found" with the places searched; Look again searches anew (OpenSpec change `ops-merge-view`)
 - MERGE WORKTREES (Git tab): where a merge with conflicts waits while it is resolved and tested,
   local mode, for the next merge (`mergeWorktrees`)
   - In the temp folder (default): `%TEMP%\nvimos-ops\<repo>\merge-<branch>`

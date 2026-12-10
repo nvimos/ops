@@ -24,7 +24,7 @@ enum SettingsTab {
 /// Every setting of the Settings mode; the view has one builder per id (a `switch` with no default, so a
 /// new id cannot be forgotten there).
 enum SettingId {
-  editor, terminal, folders, crawl, crawlLimit, delete, confirm, preview, remotePick, fetchRemotes, mergeWorktrees, wheel,
+  editor, terminal, folders, crawl, crawlLimit, delete, confirm, preview, remotePick, fetchRemotes, mergeWorktrees, mergeTools, wheel,
   tooltips, modes,
 }
 
@@ -107,6 +107,12 @@ final List<SettingEntry> settingEntries = [
     'Fetch every remote by itself while History is shown.',
     choices: ['On', 'Off'],
     words: ['auto-fetch', 'background', 'repository only'],
+  ),
+  SettingEntry(
+    SettingId.mergeTools, SettingsTab.git, 'Merge tools',
+    'The programs the merge view can use, found on PATH or where they install.',
+    choices: ['Meld', 'Mergiraf', 'Look again'],
+    words: ['meld', 'mergiraf', 'structural', 'program', 'path'],
   ),
   SettingEntry(
     SettingId.mergeWorktrees, SettingsTab.git, 'Merge worktrees',
