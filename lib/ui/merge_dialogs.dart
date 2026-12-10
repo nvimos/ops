@@ -174,7 +174,7 @@ void showConflictNote(BuildContext context, ConflictController controller, Merge
     if (context.mounted) showActionError(context, err);
   }
 
-  logNote(context, conflictNote(c), failure: true);
+  logNote(context, conflictNote(c)); // a conflict is a place to work, not a failure
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(
