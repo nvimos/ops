@@ -91,7 +91,8 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
   (the dialog button with the keyboard), `input` (the focused field), `texts` (the words on
   screen, deduplicated: `Text` and `SelectableText`), `boxes` (the same words with their position
   and size, for the pointer), `dpr` (logical to client pixels), `branch`, `statusRead` and `files`
-  (`lib/ui/interactive_snapshot.dart`), and `notice` (the notice bar's message, a failed action)
+  (`lib/ui/interactive_snapshot.dart`), `tasks` (the tasks Ops holds: id, title, status, ticked
+  and total boxes) and `notice` (the notice bar's message, a failed action)
 - Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of

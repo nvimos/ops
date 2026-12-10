@@ -100,7 +100,9 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
   return [pscustomobject]@{
     name = $name; info = $info; records = @($records); problem = $problem
-    verdict = $verdict; ms = $ms; shots = @($shots); started = (Get-Date).ToString('s')
+    verdict = $verdict; ms = $ms; shots = @($shots)
+    # made after the case ran: its start is now less its time
+    started = (Get-Date).AddMilliseconds(-$ms).ToString('s')
   }
 }
 
@@ -121,13 +123,15 @@ function Get-RunTag([string]$root, [string]$tag = '') {
   return $tag
 }
 
-# The number of the next run: one above the highest n of the result-<commit>[-dirty]-<n>.json files in
-# [folder]. The files of older runs, which end in the commit alone, count as none.
+# The number of the next run: one above the highest n of the result-<commit>[-dirty]-<n>.json and
+# report-<n>.md files in [folder]. The report counts too: a run stopped in its first case has a
+# report and no JSON yet, and the next run would have taken its number (DeepSeek's review,
+# 2026-12-10). The files of older runs, which end in the commit alone, count as none.
 function Get-NextRunNumber([string]$folder) {
   $highest = 0
-  foreach ($f in Get-ChildItem -LiteralPath $folder -Filter 'result-*.json' -File -ErrorAction SilentlyContinue) {
-    $m = [regex]::Match($f.Name, '^result-[0-9a-f]+(-dirty)?-(\d+)\.json$')
-    if ($m.Success) { $highest = [Math]::Max($highest, [int]$m.Groups[2].Value) }
+  foreach ($f in Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue) {
+    $m = [regex]::Match($f.Name, '^(?:result-[0-9a-f]+(?:-dirty)?|report)-(\d+)\.(?:json|md)$')
+    if ($m.Success) { $highest = [Math]::Max($highest, [int]$m.Groups[1].Value) }
   }
   return $highest + 1
 }
