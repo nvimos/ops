@@ -104,6 +104,23 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
 }
 
+# The folder name a run's files go under, results/verify/<tag>/: [tag] when given, else
+# $env:VERIFY_TAG, else the branch checked out in [root] without its PR- prefix (detached: the
+# word detached). Two branches, or two agents, then never write the same file, so their results
+# merge without conflicts (ops-agent-workflow, 2026-12-10). Anything but letters, digits, dot,
+# dash and underscore becomes a dash.
+function Get-RunTag([string]$root, [string]$tag = '') {
+  if (-not $tag) { $tag = "$env:VERIFY_TAG" }
+  if (-not $tag) {
+    $tag = & git -C $root rev-parse --abbrev-ref HEAD 2>$null
+    if (-not $tag -or $tag -eq 'HEAD') { $tag = 'detached' }
+    $tag = $tag -replace '^PR-', ''
+  }
+  $tag = ($tag -replace '[^A-Za-z0-9._-]+', '-').Trim('-')
+  if (-not $tag) { $tag = 'untagged' }
+  return $tag
+}
+
 # The number of the next run: one above the highest n of the result-<commit>[-dirty]-<n>.json files in
 # [folder]. The files of older runs, which end in the commit alone, count as none.
 function Get-NextRunNumber([string]$folder) {

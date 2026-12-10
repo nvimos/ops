@@ -2,8 +2,9 @@
 # make test-interactive → this script. Not part of make test.
 #
 # Plain cases share one window over one throwaway repository. A verify case (cases/verify-*.ps1)
-# gets its own window, repository and APPDATA, and a line in results/verify/report-<n>.md
-# (tracked by git) and results/verify/result-<commit>-<n>.json; <n> is the run's number.
+# gets its own window, repository and APPDATA, and a line in results/verify/<tag>/report-<n>.md
+# (tracked by git) and results/verify/<tag>/result-<commit>-<n>.json; <n> is the run's number,
+# <tag> the branch (or -Tag, $env:VERIFY_TAG), so two branches never write the same file.
 #
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
@@ -21,7 +22,9 @@ param(
   # Wait for ops.exe to show a window (startup only).
   [int]$StartupTimeoutSeconds = 45,
   # Another run holds the keyboard: wait this long for it (run_lock.ps1), then give up.
-  [int]$LockWaitSeconds = 600
+  [int]$LockWaitSeconds = 600,
+  # The results folder under results/verify/: default $env:VERIFY_TAG, else the branch.
+  [string]$Tag = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -237,8 +240,9 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
 # The report is written after every case, so a run stopped halfway still says what it did.
 # Returns the number of checks that are not verified.
 function Invoke-VerifyCases([object[]]$files) {
-  # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept.
-  $out = Join-Path $root 'results\verify'
+  # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept,
+  # in a folder per branch or agent (Get-RunTag), so runs on two branches never touch one file.
+  $out = Join-Path (Join-Path $root 'results\verify') (Get-RunTag $root $Tag)
   New-Item -ItemType Directory -Force -Path $out | Out-Null
   # Nothing is overwritten (the user, 2026-12-09, for now, to gather evidence of how the checks
   # prove things): a run's files end in its number, report-<n>.md, result-<commit>-<n>.json and

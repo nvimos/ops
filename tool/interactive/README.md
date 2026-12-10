@@ -44,10 +44,16 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 ## Verify checks
 
 `cases/verify-*.ps1` work through `## Verify` boxes (TASK-298). Each has its own window, throwaway
-repository, `APPDATA` and git global config, and writes a line to `results/verify/report-<n>.md` with
-screenshots beside it, and the same results for a program in `results/verify/result-<commit>-<n>.json`
-(`-dirty` when the checkout has uncommitted changes). `results/` is tracked by git, unlike `out/`.
-The run ticks no box: the user reads the report and does that.
+repository, `APPDATA` and git global config, and writes a line to `results/verify/<tag>/report-<n>.md`
+with screenshots beside it, and the same results for a program in
+`results/verify/<tag>/result-<commit>-<n>.json` (`-dirty` when the checkout has uncommitted changes).
+`results/` is tracked by git, unlike `out/`. The run ticks no box: the user reads the report and does
+that.
+
+`<tag>` is the branch without its `PR-` prefix (`ti5-sonnet-task-303`; `main`; `detached`), or
+`$env:VERIFY_TAG`, or `run.ps1 -Tag <name>` (an agent's name, a task). Each branch or agent writes
+only into its own folder, so results from parallel branches merge without conflicts; the files
+directly under `results/verify/` are from before 2026-12-10.
 
 Nothing is overwritten, for now (the user, 2026-12-09: the point is to gather evidence of how the
 checks prove things; how to keep results without piling them up comes later). Each run has a number,
@@ -147,7 +153,7 @@ or move a real pointer. The real-window cases run in `.github/workflows/interact
   `gh workflow run interactive.yml`). Deliberately **not** `pull_request`: `nvimos/ops` is public,
   and a self-hosted runner must never accept jobs from forks. Keep it on a dedicated,
   low-privilege machine.
-- The run uploads `results/verify/` (the run's `report-<n>.md`, result JSON and screenshots) as the
+- The run uploads `results/verify/` (the run's `<tag>/report-<n>.md`, result JSON and screenshots) as the
   `interactive-results` artifact.
 - This machine's own desktop: a runner in your logged-in session still takes the keyboard and puts
   the window in front. For quiet runs, put the runner in its own VM or Windows session (see
