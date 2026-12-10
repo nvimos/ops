@@ -85,6 +85,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-no-console-window        | TASK-159 | no console window opening a local folder    |
 | verify-local-editor-open        | TASK-160 | Tasks: `o` opens the file in the editor     |
 | verify-local-editor-missing     | TASK-160 | an editor that cannot start: a message      |
+| verify-history-dirty-map        | TASK-299 | a dirty worktree's merged branch on the map |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
