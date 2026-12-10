@@ -23,17 +23,25 @@ class NoticeBar extends StatelessWidget {
       return MouseRegion(
         onEnter: (_) => notices.setHovered(true),
         onExit: (_) => notices.setHovered(false),
-        child: _Bar(notice: n, onDetails: () => showErrorDetails(context, n.detail!), onClose: notices.dismiss),
+        child: _Bar(
+          notice: n,
+          onDetails: () => showErrorDetails(context, n.detail!),
+          onAction: () {
+            notices.dismiss();
+            n.onAction?.call();
+          },
+          onClose: notices.dismiss,
+        ),
       );
     },
   );
 }
 
 class _Bar extends StatelessWidget {
-  const _Bar({required this.notice, required this.onDetails, required this.onClose});
+  const _Bar({required this.notice, required this.onDetails, required this.onAction, required this.onClose});
 
   final Notice notice;
-  final VoidCallback onDetails, onClose;
+  final VoidCallback onDetails, onAction, onClose;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -49,6 +57,10 @@ class _Bar extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(child: SelectableText(notice.message, style: T.body, maxLines: 2)),
         if (notice.count > 1) Padding(padding: const EdgeInsets.only(left: 8), child: Pill('×${notice.count}')),
+        if (notice.onAction != null) ...[
+          const SizedBox(width: 8),
+          SmallButton(notice.actionLabel ?? 'Do it', onPressed: onAction),
+        ],
         if (notice.hasDetail) ...[
           const SizedBox(width: 8),
           Tooltip(positionDelegate: pointerTooltipPosition, message: 'The full text, with the trace', child: SmallButton('Details', onPressed: onDetails)),

@@ -104,6 +104,19 @@ abstract interface class RepoBackend {
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.
   Future<Set<String>> merged(String base);
 
+  /// Every worktree of the repository, the main checkout first. An older relay lacks it: the caller
+  /// catches and shows none.
+  Future<List<Worktree>> worktrees();
+
+  /// The uncommitted changes of the linked worktree at [path] as `git status --porcelain` lines
+  /// (staged, unstaged, untracked): work that is on no branch.
+  Future<List<String>> worktreeChanges(String path);
+
+  /// Detach HEAD in the linked worktree at [path] (`git checkout --detach` there): its branch is free
+  /// to be merged into or checked out elsewhere; the files and uncommitted changes stay. Only a
+  /// worktree of this repository.
+  Future<void> detachWorktree(String path);
+
   /// The commits of every local branch that [base] has not, newest first, at most [limit], with
   /// their full messages: one call for all branches (see [BranchCommit]). Throws on a relay
   /// without it; the caller does without.
@@ -195,7 +208,35 @@ abstract interface class RepoBackend {
   Future<List<ConflictHunk>> mergeHunks(String path, String file);
   Future<void> mergePick(String path, String file, int index, String side);
   Future<void> mergeAdd(String path, String file);
+
+  /// The base, ours, theirs and result texts of [file] in the merge worktree at [path] (the merge
+  /// view's panes).
+  Future<MergeSides> mergeSides(String path, String file);
+
+  /// Write the merge view's result to [file] in the merge worktree at [path].
+  Future<void> mergeWrite(String path, String file, String text);
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse});
+
+  /// Commit the merge at [path] on the branch `merge/<head>` and keep its worktree for testing; base
+  /// does not move. Returns the branch.
+  Future<String> mergeCommit(String base, String head, String path);
+
+  /// Fast-forward base to the committed merge at [path] and the commits on top of it, then remove
+  /// the worktree and its branch; refused when base moved since the merge started.
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse});
+
+  /// Make the committed merge at [path] again on base as it is now, with its recorded resolution,
+  /// and pick the commits on top; a conflict undoes it. Returns the new tip, or [upToDate].
+  Future<String> mergeRebaseCommitted(String base, String head, String path);
+
+  /// Put the committed merge's work onto head the [way] picked; head must not have moved or be
+  /// checked out. Done: head moved, the worktree and its branch are gone. Stopped: a commit
+  /// conflicts, resolve it in the worktree, then [mergeBackContinue].
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way);
+  Future<BackStep> mergeBackContinue(String base, String head, String path);
+
+  /// Stop Back into head: the worktree goes back to the committed merge, head is untouched.
+  Future<void> mergeBackAbort(String head, String path);
   Future<void> mergeAbort(String path);
 
   // Files (Tasks mode) ------------------------------------------------------------------------

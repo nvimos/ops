@@ -81,12 +81,67 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - the width is kept for all repositories (`historyDetailWidth`), saved at the end of a drag
   - a drag rebuilds neither side (`history.resizeDetail` times it, once per frame;
     `test/history_resize_timing_test.dart` prints it for a long graph and a large diff)
-- the view bar above the panes starts with History's two views, apart from the diff's Unified and
+- the view bar above the panes starts with History's four views, apart from the diff's Unified and
   Split (2026-12-09)
+  - `v` steps through the views in the bar's order and round; the shown one's button is lit
   - **Graph**: the graph with the detail and diff
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
-  - the shown view is lit; on the map Unified and Split are dimmed, it has no diff
+    - the branches are what `git branch --no-merged <current>` lists, siblings included; each sits
+      under the nearest other unmerged branch in its history, else under the current branch, so a
+      branch still shows after the current branch moved past its fork point; the graph's "stacked
+      on" hint plays no part
+    - a node's tooltip counts the commits it has over its parent (`<parent>..<branch>`)
+    - branches whose tip was not loaded cannot be placed: the legend, and the empty state too,
+      say how many sit elsewhere
+  - **Worktrees** (`T`; Esc or `T` goes back; OpenSpec change `ops-history-lanes`): a table of
+    every worktree of this repository, as one overlapping the Crawler mode but limited to this
+    repository's git
+    - left column the branch as a pill, coloured as in the graph (the default branch in the accent;
+      a detached HEAD is a muted `detached <hash>` pill); right column the folder, in muted
+      monospace; all the text of the table can be selected
+    - each row is a button: hover look, the pointing hand over the whole row (also over its text,
+      which would show the I-beam inside the selection area), a tooltip; a click makes that
+      worktree the open folder (`Session.openFolder`, local backend), so this is where the
+      worktree is switched. The open one has the accent bar. With Neovim a click says it needs the
+      local backend (Repos starts a Neovim there); a folder that cannot be opened shows the error
+    - the main checkout first, then the linked ones by branch name, those without a branch last
+    - from `git worktree list --porcelain` in both backends (`RepoBackend.worktrees`, the relay's
+      `nvimos.git.worktrees`); a failed read shows the error and Retry, an older relay too
+  - **Lanes** (`L`; Esc goes back, `u` goes to the map; OpenSpec change `ops-history-lanes`): the
+    default branch and every local branch not merged into it, as stacks; a sketch by the user
+    (2026-12-10) gave the shape
+    - only the branch's pill, as the graph draws it (no card, no summary in the row); what it sits
+      on, its commit count and age are in the pill's tooltip
+    - the direction is the graph's: newer above older. The default branch is the trunk at the
+      bottom left; a **stack** is a column, one vertical line through its pills, the oldest at the
+      bottom, each branch stacked on the one below. A branch off a merged branch hangs on the
+      default branch
+    - a branch with more than one child continues its column through the newest child; each other
+      child **forks**: a line leaves the parent's pill sideways, turns up with a rounded corner
+      and rises in a column of its own to the right. The default branch's newest child is the
+      column right above it, its other children fork at its height
+    - the forks of a stack get their columns from its top pill downwards, so a lower fork's line
+      passes beneath the higher ones: no line crosses another. The colour of a line is its
+      branch's
+    - a click on a pill toggles its width: a name cut with an ellipsis shows whole (drawn over its
+      neighbours, centred on the column's line), a second click cuts it again
+    - a right click on a pill (not the base's) opens a menu with **Merge into <its parent>**: the
+      same merge as Merge in the Pull request mode, with the same checks and questions (an unsaved
+      buffer on a merged file, my edits in the files it changes, a base that moved and the rebase
+      beside the checkout, a merge that waits, a conflict); no extra confirmation, the menu item is
+      the choice. Afterwards the history and the lanes load again, and the merged branch is gone
+    - a pill whose branch is checked out in a linked worktree (not the main checkout; the tooltip
+      names the folder) also has **Detach worktree** (the base's too): `git checkout --detach`
+      there, so the branch is free to be merged into or checked out elsewhere (git refuses a merge
+      into a branch another worktree holds); the files and changes stay. A worktree with
+      uncommitted work asks first (what a `pub get` leaves, `pubspec.lock`, `generated_plugin*`,
+      `.flutter_tool_state`, does not count): that work belongs to no branch afterwards, which
+      TASK-299 names as the danger of a cleanup. When that cannot be read it asks too
+    - the colours are the graph's: the default branch takes the accent, the others a palette colour
+      from a hash of the name, so a branch has the same colour in every load and launch
+    - it shares the load with the map, so it opens as fast as the map does
+  - the shown view is lit; on the map and the lanes Unified and Split are dimmed, they have no diff
   - on the map each branch's name is under its dot, at most 16 characters (a longer one is cut,
     the 16th an ellipsis `…`); the dot and the label share one tooltip with the full name first
 - a button in the graph's header hides or shows the detail (kept, `historyDetail`); without it the
