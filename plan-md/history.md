@@ -87,6 +87,13 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Graph**: the graph with the detail and diff
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
+    - the branches are what `git branch --no-merged <current>` lists, siblings included; each sits
+      under the nearest other unmerged branch in its history, else under the current branch, so a
+      branch still shows after the current branch moved past its fork point; the graph's "stacked
+      on" hint plays no part
+    - a node's tooltip counts the commits it has over its parent (`<parent>..<branch>`)
+    - branches whose tip was not loaded cannot be placed: the legend, and the empty state too,
+      say how many sit elsewhere
   - **Worktrees** (`T`; Esc or `T` goes back; OpenSpec change `ops-history-lanes`): a table of
     every worktree of this repository, as one overlapping the Crawler mode but limited to this
     repository's git

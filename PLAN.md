@@ -149,6 +149,11 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
   - an interactive item shows the pointer cursor (the pointing hand) and has a tooltip saying what it
     does, including a hidden button like the sign of a diff block
   - one exception: the file rows of the file lists keep the plain cursor
+  - a click whose action takes a moment shows on its own control that it runs, until it is done
+    (the status bar's hot reload and restart pulse, see "Status bar"); a failure stops it and shows
+    the error
+  - the file rows of the file lists keep their +/− counts at the right edge, lined up in columns,
+    and a mark on a file shows beside its name, not in a group of its own (see style.md, list rows)
   - no double clicks: a click acts on the release, never held back to see whether a second follows
     (Purrage's double click to open went; Open is in the row menu)
     - the one exception: a double click on a resizable pane's edge resets its width (a click there
