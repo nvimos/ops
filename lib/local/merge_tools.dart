@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../backend/models.dart';
+import 'editors.dart' show startFailure;
 import 'tool_finder.dart';
 
 /// The merge view's outside tools (OpenSpec change `ops-merge-view`): Meld for one file's merge,
@@ -44,7 +45,7 @@ class MergeTools {
       await Process.start(meld, ['--output=$target', ours, target, theirs], workingDirectory: path, mode: ProcessStartMode.detached);
       return null;
     } on ProcessException catch (e) {
-      return 'Meld did not start: ${e.message}';
+      return startFailure('the merge tool', meld, e);
     }
   }
 

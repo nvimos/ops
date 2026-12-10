@@ -144,7 +144,7 @@ class TerminalLauncher {
         await _runner.startDetached(terminal.exe, args, cwd: folder);
       }
     } on ProcessException catch (error) {
-      throw TerminalException('Could not start ${terminal.label}: ${error.message}');
+      throw TerminalException('Could not start ${terminal.label}: ${startReason(error)}');
     }
   }
 }

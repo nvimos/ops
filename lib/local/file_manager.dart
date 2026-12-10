@@ -5,6 +5,7 @@ library;
 import 'dart:io';
 
 import '../state/preview_links.dart';
+import 'editors.dart' show startReason;
 import 'shell_launcher.dart';
 
 /// A folder, file or link that could not be shown, in one line.
@@ -44,7 +45,7 @@ class FileManager {
     try {
       await action();
     } on ProcessException catch (error) {
-      throw FileManagerException('Could not $what: ${error.message}');
+      throw FileManagerException('Could not $what: ${startReason(error)}');
     }
   }
 }
