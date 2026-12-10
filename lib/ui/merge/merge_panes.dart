@@ -8,6 +8,7 @@ import '../error_view.dart';
 import '../key_sequence.dart';
 import '../merge_steps.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import 'merge_rows.dart';
 
 /// The merge view of one conflicted file (OpenSpec change `ops-merge-view`, not settled): ours |

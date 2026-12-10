@@ -60,17 +60,18 @@ enum Tool {
 /// Finds a program: `PATH` first, then its known install places, with one level of folder walk
 /// (no glob package, no deep crawl). Answers are kept for the session; [rescan] forgets them.
 class ToolFinder {
-  ToolFinder({Env? env, DirectoryLister lister = const SystemDirectoryLister(), Future<String?> Function(String exe)? which})
-    : _env = env ?? Env.system(),
-      _lister = lister,
-      _which = which;
+  ToolFinder({Env? env, this.lister = const SystemDirectoryLister(), this.which}) : _env = env ?? Env.system();
 
   /// The finder of the running app.
   static final ToolFinder instance = ToolFinder();
 
   final Env _env;
-  final DirectoryLister _lister;
-  final Future<String?> Function(String exe)? _which;
+
+  /// Lists folders and checks files (tests pass a fake).
+  final DirectoryLister lister;
+
+  /// Looks a name up on `PATH` in place of [onPath] (tests); null: [onPath].
+  final Future<String?> Function(String exe)? which;
   final _found = <Tool, String?>{};
 
   /// A program on `PATH`, never one of the working folder; a real `.exe` before a `.bat`/`.cmd`
@@ -83,14 +84,14 @@ class ToolFinder {
   /// The full path of [tool], or null; asked once per session.
   Future<String?> find(Tool tool) async {
     if (_found.containsKey(tool)) return _found[tool];
-    final path = await (_which ?? (e) => onPath(e, _env))(tool.exe) ?? await _installed(tool) ?? await _indexed(tool);
+    final path = await (which ?? (e) => onPath(e, _env))(tool.exe) ?? await _installed(tool) ?? await _indexed(tool);
     return _found[tool] = path;
   }
 
   /// Ask Everything's index (`es.exe`), the last resort: it finds an install anywhere at once,
   /// but only while Everything runs. No es.exe, an error or 3 s without an answer: null.
   Future<String?> _indexed(Tool tool) async {
-    final es = await (_which ?? (e) => onPath(e, _env))('es') ?? await _everythingCli();
+    final es = await (which ?? (e) => onPath(e, _env))('es') ?? await _everythingCli();
     if (es == null) return null;
     try {
       final r = await Process.run(es, ['-n', '20', 'wfn:${tool.exe}.exe']).timeout(const Duration(seconds: 3));
@@ -98,7 +99,7 @@ class ToolFinder {
       for (final line in '${r.stdout}'.split(RegExp(r'\r?\n'))) {
         final p = line.trim();
         if (p.isEmpty || p.toLowerCase().contains(r'\windows\prefetch\')) continue;
-        if (await _lister.exists(p)) return p;
+        if (await lister.exists(p)) return p;
       }
     } on Exception {
       // Everything not running, or es.exe refused: not found this way
@@ -111,7 +112,7 @@ class ToolFinder {
       final dir = _env[root];
       if (dir == null || dir.isEmpty) continue;
       final p = '${dir.replaceAll(r'\', '/')}/Everything/es.exe';
-      if (await _lister.exists(p)) return p;
+      if (await lister.exists(p)) return p;
     }
     return null;
   }
@@ -121,7 +122,7 @@ class ToolFinder {
 
   Future<String?> _installed(Tool tool) async {
     for (final c in await candidates(tool)) {
-      if (await _lister.exists(c)) return c;
+      if (await lister.exists(c)) return c;
     }
     return null;
   }
@@ -139,7 +140,7 @@ class ToolFinder {
         continue;
       }
       try {
-        for (final entry in await _lister.list(base)) {
+        for (final entry in await lister.list(base)) {
           final name = entry.path.replaceAll(r'\', '/').split('/').lastWhere((s) => s.isNotEmpty, orElse: () => '');
           if (name.toLowerCase().startsWith(prefix.toLowerCase())) out.add('${entry.path.replaceAll(r'\', '/')}/${p.relative}');
         }

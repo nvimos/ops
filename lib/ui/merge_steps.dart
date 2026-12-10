@@ -41,12 +41,15 @@ Future<void> mergeIntoBase(BuildContext context, ConflictController controller, 
 Future<void> backIntoHead(BuildContext context, ConflictController controller, MergeConflict c) async {
   final way = await showDialog<BackWay>(context: context, builder: (_) => BackWayDialog(head: c.head, base: c.base));
   if (way == null || !context.mounted) return;
-  _report(context, await controller.back(way));
+  final r = await controller.back(way);
+  if (context.mounted) _report(context, r);
 }
 
 /// Go on with Back into head after the stopped commit's files are added.
-Future<void> continueBack(BuildContext context, ConflictController controller) async =>
-    _report(context, await controller.backContinue());
+Future<void> continueBack(BuildContext context, ConflictController controller) async {
+  final r = await controller.backContinue();
+  if (context.mounted) _report(context, r);
+}
 
 void _report(BuildContext context, MergeResult r) {
   if (!context.mounted) return;
