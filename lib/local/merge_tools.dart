@@ -33,16 +33,19 @@ class MergeTools {
     return (out[0], out[1], out[2]);
   }
 
-  /// Open [file]'s merge in Meld: ours | the file in the merge worktree | theirs, saved into the
-  /// file (`meld --output=<file> <ours> <file> <theirs>`, the three-way form; not checked against
-  /// every Meld version). Returns the error text, or null.
+  /// Open [file]'s merge in Meld: ours | the base, merged by Meld | theirs, saved into the file
+  /// (`meld --auto-merge --output=<file> <ours> <base> <theirs>`, as git's own mergetool setup for
+  /// Meld does). The merge view trials (TASK-310, Meld 3.22) showed the older form, the file with
+  /// git's markers in the middle, leaves the markers for the user to delete by hand; from the base
+  /// Meld merges the changes it can itself (neighbouring YAML keys) and marks only real conflicts.
+  /// Returns the error text, or null.
   Future<String?> openInMeld(String path, String file, MergeSides s) async {
     final meld = await finder.find(Tool.meld);
     if (meld == null) return 'Meld was not found; looked in ${Tool.meld.searched}';
-    final (_, ours, theirs) = _write(await _scratch(path, 'ops-meld'), file, s);
+    final (base, ours, theirs) = _write(await _scratch(path, 'ops-meld'), file, s);
     final target = '$path/$file';
     try {
-      await Process.start(meld, ['--output=$target', ours, target, theirs], workingDirectory: path, mode: ProcessStartMode.detached);
+      await Process.start(meld, ['--auto-merge', '--output=$target', ours, base, theirs], workingDirectory: path, mode: ProcessStartMode.detached);
       return null;
     } on ProcessException catch (e) {
       return startFailure('the merge tool', meld, e);
