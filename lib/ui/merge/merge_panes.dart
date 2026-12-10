@@ -127,6 +127,7 @@ class _MergePanesState extends State<MergePanes> {
         LogicalKeyboardKey.arrowRight => () => _state.takeTheirs(at),
         LogicalKeyboardKey.arrowDown => () => _state.takeBoth(at),
         LogicalKeyboardKey.arrowUp => () => _state.takeBoth(at, theirsFirst: true),
+        LogicalKeyboardKey.keyC => () => _state.takeCombined(at),
         _ => null,
       };
       pick?.call();

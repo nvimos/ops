@@ -120,7 +120,8 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
               the gutter between a side and the result carries the band, with an arrow that takes
               that side (Alt+Left / Alt+Right)
             - per changed chunk in the result: take both, ours first or theirs first (Alt+Down /
-              Alt+Up), a suggestion when one exists, and back to the open conflict; "undo" steps
+              Alt+Up), combine line by line (Alt+C: the side that changed each line, both where
+              both did), a suggestion when one exists, and back to the open conflict; "undo" steps
               back through picks and edits
             - tier 2, when the tool finder found Mergiraf: in the background after a file opens,
               Mergiraf merges its three sides by syntax tree (copies in the merge worktree's git

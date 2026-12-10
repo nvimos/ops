@@ -121,11 +121,19 @@ class MergeViewState extends ChangeNotifier {
             ? ChunkResult(c, conflictMarkers(c), Resolved.open)
             : ChunkResult(c, List.of(c.safe!), c.kind == ChunkKind.stable ? Resolved.picked : Resolved.safe),
     ];
+    finalNewline = endsWithNewline(s.base, s.ours, s.theirs);
     cursor = _next(-1);
   }
 
+  /// The merged file ends with a newline ([endsWithNewline]).
+  bool finalNewline = true;
+
   /// The result file as the chunks make it.
-  String get text => '${[for (final r in results) ...r.lines].join('\n')}\n';
+  String get text {
+    final lines = [for (final r in results) ...r.lines];
+    if (lines.isEmpty) return '';
+    return '${lines.join('\n')}${finalNewline ? '\n' : ''}';
+  }
 
   /// Conflicts still open in this file.
   int get openCount => results.where((r) => r.open).length;
@@ -148,6 +156,10 @@ class MergeViewState extends ChangeNotifier {
 
   void takeOurs(int i) => _set(i, results[i].chunk.ours, Resolved.picked, 'ours');
   void takeTheirs(int i) => _set(i, results[i].chunk.theirs, Resolved.picked, 'theirs');
+
+  /// Both sides combined line by line ([combineLines]): each side's change, not its old copy of the
+  /// other side's lines.
+  void takeCombined(int i) => _set(i, combineLines(results[i].chunk), Resolved.picked, 'combined');
 
   /// Both sides, ours first unless [theirsFirst].
   void takeBoth(int i, {bool theirsFirst = false}) {

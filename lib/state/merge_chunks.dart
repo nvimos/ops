@@ -146,6 +146,42 @@ bool _same(List<String> a, List<String> b) {
   return true;
 }
 
+/// Both sides of conflict [c] combined line by line: diff3 makes one region of changes that touch
+/// neighbouring lines, so "take both" also copies each side's old copy of the lines only the other
+/// side changed. Here line n of the region takes the side that changed it (ours on `b -> B`, theirs on
+/// `d -> d2`), the shared change when both made the same, and both, ours first, when both changed it
+/// differently; the lines one side added past the other's end follow. A suggestion the user sees and
+/// can undo: it lines the sides up by position, which is right for edits in place and may not be for
+/// a line inserted in the middle (found by the merge view trials, TASK-310).
+List<String> combineLines(MergeChunk c) {
+  final b = c.base, o = c.ours, t = c.theirs;
+  final out = <String>[];
+  final n = [b.length, o.length, t.length].reduce(_max);
+  for (var i = 0; i < n; i++) {
+    final bl = i < b.length ? b[i] : null, ol = i < o.length ? o[i] : null, tl = i < t.length ? t[i] : null;
+    if (ol == tl) {
+      if (ol != null) out.add(ol);
+    } else if (ol == bl) {
+      if (tl != null) out.add(tl);
+    } else if (tl == bl) {
+      if (ol != null) out.add(ol);
+    } else {
+      if (ol != null) out.add(ol);
+      if (tl != null) out.add(tl);
+    }
+  }
+  return out;
+}
+
+/// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
+/// wins when both did. The view joined its lines with a newline always, so a file that lost its
+/// final newline on one side got it back (found by the merge view trials, TASK-310).
+bool endsWithNewline(String base, String ours, String theirs) {
+  bool nl(String s) => s.isEmpty || s.endsWith('\n');
+  final b = nl(base), o = nl(ours), t = nl(theirs);
+  return o != b ? o : t;
+}
+
 /// The lines a still open conflict leaves in the result: git's markers around both sides (and the
 /// base, as zdiff3 shows it), so the file stays marked until a pick or an edit resolves it.
 List<String> conflictMarkers(MergeChunk c, {String oursName = 'ours', String theirsName = 'theirs'}) => [
