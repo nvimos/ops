@@ -17,18 +17,20 @@ void main() {
   });
 
   test('tier 1 takes the safe chunks, take both keeps both sides, undo reopens', () async {
-    final backend = _Sides(const MergeSides(base: 'a\nb\nd\n', ours: 'a\nB\nd1\n', theirs: 'a\nb\nd2\n', result: '<<<<<<< x\n'));
+    // ours changes b (safe: theirs left it) and d; theirs changes d too: one conflict. The unchanged
+    // c keeps them apart (b and d side by side would be one conflict region, as in diff3).
+    final backend = _Sides(const MergeSides(base: 'a\nb\nc\nd\n', ours: 'a\nB\nc\nd1\n', theirs: 'a\nb\nc\nd2\n', result: '<<<<<<< x\n'));
     final state = MergeViewState((action) async {
       await action(backend);
       return null;
     }, path: 'p', file: 'f', saveDelay: const Duration(days: 1));
     await state.load();
     expect(state.openCount, 1);
-    expect(state.text, contains('B'));
+    expect(state.text, startsWith('a\nB\nc\n'));
     expect(state.text, contains('<<<<<<< ours'));
     state.takeBoth(state.results.indexWhere((r) => r.open));
     expect(state.openCount, 0);
-    expect(state.text, 'a\nB\nd1\nd2\n');
+    expect(state.text, 'a\nB\nc\nd1\nd2\n');
     state.undo();
     expect(state.openCount, 1);
     await state.save();
