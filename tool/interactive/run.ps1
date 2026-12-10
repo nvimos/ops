@@ -233,7 +233,8 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
     # the Log's lines (newest first in the status file), read before the window closes
     $log = @()
     if ($app -and -not $app.HasExited) {
-      try { $log = @((Read-InteractiveStatus).log); [array]::Reverse($log) } catch {}
+      # a torn read gives a status without log: then none, not one empty line
+      try { $log = @((Read-InteractiveStatus).log | Where-Object { $null -ne $_ }); [array]::Reverse($log) } catch {}
     }
     try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
   }

@@ -379,8 +379,9 @@ function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
     }
     $output = $keys.StandardOutput.ReadToEnd() + $keys.StandardError.ReadToEnd()
     # A window coming to the front can miss the activation by a moment (seen in unattended runs).
-    # It was never active, so no key was sent: bring it up once more and retry.
-    if ($try -lt 2 -and $output -match 'lost the foreground|WinWaitActive failed') {
+    # Only when no key was sent yet: bring it up once more and retry. A loss halfway is an error, or
+    # the retry would send the first keys twice (DeepSeek's review, 2026-12-10).
+    if ($try -lt 2 -and $output -match 'nothing sent yet|WinWaitActive failed') {
       Activate-App $app | Out-Null
       Wait-Idle 400
       Assert-CaseTimeLeft

@@ -34,11 +34,13 @@ Sleep 200
 ; ScreenToClient; keys stay on the window that won the foreground.
 CoordMode "Mouse", "Client"
 
-; Stop at once when another window took the foreground.
+; Stop at once when another window took the foreground. "nothing sent yet" tells the harness a
+; retry of the whole sequence cannot send a key twice.
+sentAny := false
 CheckActive(upcoming) {
-  global pid
+  global pid, sentAny
   if !WinActive("ahk_pid " pid) {
-    FileAppend "the window lost the foreground before: " upcoming "`n", "*"
+    FileAppend "the window lost the foreground before: " upcoming (sentAny ? "" : " (nothing sent yet)") "`n", "*"
     ExitApp 1
   }
 }
@@ -48,12 +50,14 @@ for token in tokens {
   if SubStr(token, 1, 5) = "type:" {
     for ch in StrSplit(SubStr(token, 6)) {
       CheckActive(token)
+      sentAny := true
       Send "{" ch "}"
       Sleep 60
     }
     Sleep 120
     continue
   }
+  sentAny := true
   if RegExMatch(token, "^click:(-?\d+),(-?\d+)$", &m) {
     MouseClick "Left", Integer(m[1]), Integer(m[2])
     Sleep 150

@@ -215,6 +215,9 @@ function Format-ResultJson([object[]]$results, [System.Collections.IDictionary]$
             [ordered]@{ id = $_.id; held = $_.held; expected = $_.expected; happened = $_.happened } })
         problem  = "$($r.problem)"
         shots    = @($r.shots)
+        # the app's Log during the case, oldest first, as the report lists it
+        log      = @($r.log | ForEach-Object {
+            [ordered]@{ time = $_.time; title = $_.title; error = [bool]$_.error; detail = $_.detail } })
       }
     })
   $doc = [ordered]@{ run = $run; finished = (@($results).Count -ge $planned); cases = $cases }
