@@ -20,6 +20,7 @@ import 'package:nvimos_poc/ui/history/history_split.dart';
 import 'package:nvimos_poc/ui/history/lanes_view.dart';
 import 'package:nvimos_poc/ui/view_bar.dart';
 import 'package:nvimos_poc/ui/history/unmerged_map.dart';
+import 'package:nvimos_poc/ui/history/worktrees_view.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -132,6 +133,14 @@ class FakeHistoryBackend implements RepoBackend {
   @override
   Future<void> get done => Future.value();
 
+  /// The main checkout, a linked worktree on a branch, and a detached one.
+  @override
+  Future<List<Worktree>> worktrees() async => const [
+    Worktree(path: 'C:/repo', branch: 'main', head: 'abc1234', isMain: true),
+    Worktree(path: 'C:/wt/pr-a', branch: 'PR-a', head: 'def5678'),
+    Worktree(path: 'C:/wt/old', head: '0123456'),
+  ];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
@@ -183,6 +192,13 @@ void main() {
 
   Future<void> key(WidgetTester t, LogicalKeyboardKey k) async {
     await t.sendKeyEvent(k);
+    await t.pump();
+    await t.pump();
+  }
+
+  /// A capital letter: the key with the character it types (what the commands read).
+  Future<void> capital(WidgetTester t, LogicalKeyboardKey k, String char) async {
+    await t.sendKeyEvent(k, character: char);
     await t.pump();
     await t.pump();
   }
@@ -1439,7 +1455,11 @@ void main() {
       expect(find.textContaining('Merge into'), findsNothing);
 
       // a branch checked out in a linked worktree also offers to detach it, the base too
-      state.worktrees = {'PR-b': 'C:/wt/pr-b', 'main': 'C:/wt/main'};
+      state.worktreeList = const [
+        Worktree(path: 'C:/repo', branch: 'main', isMain: true),
+        Worktree(path: 'C:/wt/pr-b', branch: 'PR-b'),
+        Worktree(path: 'C:/wt/main', branch: 'main'),
+      ];
       await t.tap(pill('PR-b'), buttons: kSecondaryButton);
       await t.pump();
       expect(find.text('Merge into PR-a'), findsOneWidget);
@@ -1452,6 +1472,53 @@ void main() {
       expect(find.text('Detach worktree'), findsOneWidget);
       await key(t, LogicalKeyboardKey.escape);
       await t.pump();
+    });
+
+    testWidgets('the keys L and T open the lanes and the worktrees from the graph; Esc goes back', (t) async {
+      await mount(t);
+      await capital(t, LogicalKeyboardKey.keyL, 'L'); // not Right, big
+      await t.pump();
+      expect(state.lanes, isTrue);
+      expect(find.byType(LanesView), findsOneWidget);
+      await capital(t, LogicalKeyboardKey.keyT, 'T'); // from one sub view to another
+      await t.pump();
+      expect(state.worktreeTable, isTrue);
+      expect(state.lanes, isFalse);
+      await capital(t, LogicalKeyboardKey.keyT, 'T'); // again: the graph
+      await t.pump();
+      expect(state.subView, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+      await capital(t, LogicalKeyboardKey.keyT, 'T');
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('the Worktrees view: a table of pills and paths, the main checkout first', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(state.worktreeTable, isTrue);
+      expect(find.text('Worktrees · 3'), findsOneWidget);
+      expect(find.byType(WorktreesView), findsOneWidget);
+      Finder inView(String text) => find.descendant(of: find.byType(WorktreesView), matching: find.text(text));
+      expect(inView('BRANCH'), findsOneWidget);
+      expect(inView('PATH'), findsOneWidget);
+      for (final text in ['main', 'PR-a', 'detached 0123456']) {
+        expect(inView(text), findsOneWidget, reason: text);
+      }
+      for (final path in ['C:/repo', 'C:/wt/pr-a', 'C:/wt/old']) {
+        expect(find.descendant(of: find.byType(WorktreesView), matching: find.textContaining(path)), findsWidgets, reason: path);
+      }
+      // main checkout, then the linked branch, then the one without a branch
+      double y(String text) => t.getTopLeft(inView(text)).dy;
+      expect(y('main'), lessThan(y('PR-a')));
+      expect(y('PR-a'), lessThan(y('detached 0123456')));
+      // the pill and the path of a row share a column: the paths line up
+      final x = [for (final p in ['C:/repo', 'C:/wt/pr-a', 'C:/wt/old']) t.getTopLeft(find.textContaining(p)).dx];
+      expect(x.toSet().length, 1);
+      await expectTooltipsInSemantics(t);
     });
 
     testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {

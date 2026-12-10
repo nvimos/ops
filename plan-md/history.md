@@ -86,6 +86,15 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Graph**: the graph with the detail and diff
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
+  - **Worktrees** (`T`; Esc or `T` goes back; OpenSpec change `ops-history-lanes`): a table of
+    every worktree of this repository, as one overlapping the Crawler mode but limited to this
+    repository's git
+    - left column the branch as a pill, coloured as in the graph (the default branch in the accent;
+      a detached HEAD is a muted `detached <hash>` pill); right column the folder, in muted
+      monospace and selectable
+    - the main checkout first, then the linked ones by branch name, those without a branch last
+    - from `git worktree list --porcelain` in both backends (`RepoBackend.worktrees`, the relay's
+      `nvimos.git.worktrees`); a failed read shows the error and Retry, an older relay too
   - **Lanes** (`L`; Esc goes back, `u` goes to the map; OpenSpec change `ops-history-lanes`): the
     default branch and every local branch not merged into it, as stacks; a sketch by the user
     (2026-12-10) gave the shape

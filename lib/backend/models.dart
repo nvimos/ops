@@ -26,6 +26,21 @@ class Branches {
   final List<Branch> list;
 }
 
+/// A worktree of the repository: its folder, the branch it has checked out (null when HEAD is
+/// detached or the worktree is bare), HEAD's short hash, and whether it is the main checkout.
+class Worktree {
+  const Worktree({required this.path, this.branch, this.head = '', this.isMain = false});
+  Worktree.from(Map<String, Object?> m)
+    : path = str(m['path']),
+      branch = m['branch'] is String && (m['branch'] as String).isNotEmpty ? m['branch'] as String : null,
+      head = str(m['head']),
+      isMain = m['main'] == true;
+
+  final String path, head;
+  final String? branch;
+  final bool isMain;
+}
+
 /// A remote of the repository (ops-remote-branches).
 class Remote {
   Remote(Map<String, Object?> m) : name = str(m['name']), url = str(m['url']);

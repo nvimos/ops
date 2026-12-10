@@ -25,8 +25,18 @@ void main() {
 
   test('a branch in a linked worktree is listed with its folder; the main checkout is not', () async {
     final found = await backend.worktrees();
-    expect(found.keys, ['feat']);
-    expect(found['feat']!.replaceAll(r'\', '/').toLowerCase(), wt.toLowerCase());
+    String norm(String p) => p.replaceAll(r'\', '/').toLowerCase();
+    // the main checkout first, then the linked one with its branch and a short hash
+    expect(found.map((w) => (w.branch, w.isMain)), [('main', true), ('feat', false)]);
+    expect(norm(found.first.path), norm(temp.path));
+    expect(norm(found.last.path), norm(wt));
+    expect(found.every((w) => w.head.length == 7), isTrue);
+  });
+
+  test('a detached worktree is listed without a branch', () async {
+    await temp.git(['-C', wt, 'checkout', '-q', '--detach']);
+    final found = (await backend.worktrees()).last;
+    expect((found.branch, found.isMain), (null, false));
   });
 
   test('worktreeChanges lists staged, unstaged and untracked files of that worktree only', () async {
@@ -41,7 +51,7 @@ void main() {
   test('detaching frees the branch and keeps the files and the changes', () async {
     File('$wt/work.txt').writeAsStringSync('mine\n');
     await backend.detachWorktree(wt);
-    expect(await backend.worktrees(), isEmpty);
+    expect((await backend.worktrees()).where((w) => w.branch == 'feat'), isEmpty);
     expect((await temp.git(['-C', wt, 'rev-parse', '--abbrev-ref', 'HEAD'])).stdout.toString().trim(), 'HEAD');
     expect(File('$wt/work.txt').readAsStringSync(), 'mine\n');
     // the branch can now be checked out in the main checkout

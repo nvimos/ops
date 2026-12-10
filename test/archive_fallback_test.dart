@@ -344,7 +344,7 @@ class _Gate implements RepoBackend {
   @override
   Future<Set<String>> merged(String base) => inner.merged(base);
   @override
-  Future<Map<String, String>> worktrees() => inner.worktrees();
+  Future<List<Worktree>> worktrees() => inner.worktrees();
   @override
   Future<List<String>> worktreeChanges(String path) => inner.worktreeChanges(path);
   @override

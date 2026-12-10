@@ -174,6 +174,7 @@ History
 | `b`                | choose the branches to draw: the picker with ticks, local and remote; kept per repository, none ticked is the default branches |
 | `u`                | the map of the current branch and the local branches not merged into it; again or `Esc`: the history |
 | `L`                | the lanes: a column per branch not merged into the default branch, stacks downwards, no crossing lines; again or `Esc`: the history; `u` goes to the map |
+| `T`                | the worktrees: a table of branch pills and folders; again or `Esc`: the history |
 | `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
 | `Esc`              | clear the filters                                       |
 | `m`                | on a merge: what the merge itself did / everything it brought in |

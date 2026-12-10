@@ -51,6 +51,9 @@ enum HistoryRange {
 /// Which part of the History mode has the keys.
 enum HistoryPane { list, files, diff }
 
+/// The views of the History mode: the graph with its detail, and the full-pane ones beside it.
+enum HistorySub { graph, unmerged, lanes, worktrees }
+
 /// Commits per load; the next page comes when the list reaches its end.
 const historyPage = 500;
 
@@ -92,24 +95,39 @@ class HistoryState extends ChangeNotifier {
 
   // The unmerged map ------------------------------------------------------------------------------
 
-  /// The full-pane map of the checked-out branch and the branches not merged into it.
-  bool overview = false;
+  /// Which view fills the pane: the graph with its detail, or one of the full-pane sub views (all
+  /// but the graph read the same load, [loadUnmerged]).
+  HistorySub sub = HistorySub.graph;
 
-  /// Its data, and what it is doing while it loads; null with no error before the first load.
+  /// The map of the checked-out branch and the branches not merged into it.
+  bool get overview => sub == HistorySub.unmerged;
+
+  /// The Lanes view: one column per unmerged branch, no crossing lines.
+  bool get lanes => sub == HistorySub.lanes;
+
+  /// The table of the repository's worktrees.
+  bool get worktreeTable => sub == HistorySub.worktrees;
+
+  /// A full-pane view stands in for the graph.
+  bool get subView => sub != HistorySub.graph;
+
+  /// The map's and the lanes' data, and what it is doing while it loads; null with no error before
+  /// the first load.
   UnmergedMap? unmerged;
+  LanesMap? lanesMap;
   bool unmergedLoading = false;
   String? unmergedError;
 
-  /// The Lanes view (one column per unmerged branch, no crossing lines), built from the same load as
-  /// the map; shown instead of the graph while [lanes] is true (never together with [overview]).
-  bool lanes = false;
-  LanesMap? lanesMap;
+  /// Every worktree of the repository, the main checkout first (empty when it cannot be told), and
+  /// why it could not be told.
+  List<Worktree> worktreeList = const [];
+  String? worktreeError;
 
-  /// The branches checked out in a linked worktree: branch → folder (empty when it cannot be told).
-  Map<String, String> worktrees = const {};
-
-  /// A full-pane view stands in for the graph: the map or the lanes.
-  bool get subView => overview || lanes;
+  /// The branches checked out in a linked worktree: branch → folder.
+  Map<String, String> get worktrees => {
+    for (final w in worktreeList)
+      if (!w.isMain && w.branch != null) w.branch!: w.path,
+  };
 
   /// Told when [subView] flips, so the shell swaps the split and the map without rebuilding both
   /// on every other notification.
@@ -385,18 +403,23 @@ class HistoryState extends ChangeNotifier {
   void stepRange() => setRange(range.next);
 
   /// Open or close the unmerged map; opening loads it afresh.
-  void toggleOverview() {
-    // From the lanes, `u` goes to the map: one key per view, and the one that is shown is left by it.
-    final wasLanes = lanes;
-    lanes = false;
-    overview = wasLanes ? true : !overview;
-    _viewChanged();
+  void toggleOverview() => _toggle(HistorySub.unmerged);
+
+  /// Back to the graph from whichever sub view is shown.
+  void showGraph() {
+    if (subView) _toggle(sub);
   }
 
   /// Open or close the Lanes view (it shares the load with the map).
-  void toggleLanes() {
-    lanes = !lanes;
-    overview = false;
+  void toggleLanes() => _toggle(HistorySub.lanes);
+
+  /// Open or close the table of worktrees (the same load).
+  void toggleWorktrees() => _toggle(HistorySub.worktrees);
+
+  /// A view's own key opens it, or goes back to the graph when it is the one shown; from another
+  /// sub view it goes there.
+  void _toggle(HistorySub to) {
+    sub = sub == to ? HistorySub.graph : to;
     _viewChanged();
   }
 
@@ -417,17 +440,25 @@ class HistoryState extends ChangeNotifier {
     unmergedError = null;
     notifyListeners();
     try {
+      // first and on its own: an older relay lacks it, and the map and the lanes still load
+      try {
+        final list = await b.worktrees();
+        if (gen == _unmergedGen && !_disposed) {
+          worktreeList = list;
+          worktreeError = null;
+        }
+      } catch (e) {
+        if (gen == _unmergedGen && !_disposed) {
+          worktreeList = const [];
+          worktreeError = '$e';
+        }
+      }
       final br = await b.branches();
       final commits = await b.graph(limit: 4000, since: '');
       if (gen != _unmergedGen || _disposed) return;
       final graph = HistoryGraph.build(commits, br.list, current: br.current, complete: false);
       unmerged = buildUnmergedMap(br, graph);
       lanesMap = buildLanes(br, graph);
-      try {
-        worktrees = await b.worktrees();
-      } catch (_) {
-        worktrees = const {}; // an older relay, or a failed call: none, and the lanes still load
-      }
     } catch (e) {
       if (gen != _unmergedGen || _disposed) return;
       unmerged = null;

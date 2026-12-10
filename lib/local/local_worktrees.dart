@@ -1,3 +1,4 @@
+import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import 'git_repo.dart';
 import 'repo.dart';
@@ -15,22 +16,41 @@ mixin LocalWorktreeCalls implements RepoBackend {
     return r.stdout;
   }
 
+  /// `git worktree list --porcelain`: a block per worktree (`worktree <path>`, `HEAD <sha>`,
+  /// `branch refs/heads/<name>` or `detached`), the main checkout first.
   @override
-  Future<Map<String, String>> worktrees() async {
+  Future<List<Worktree>> worktrees() async {
     final main = _sameFolder(root);
-    final out = <String, String>{};
-    String? path;
+    final out = <Worktree>[];
+    String? path, head, branch;
+    void flush() {
+      if (path != null) {
+        out.add(Worktree(path: path!, branch: branch, head: (head ?? '').length > 7 ? head!.substring(0, 7) : head ?? '', isMain: _sameFolder(path!) == main));
+      }
+      path = head = branch = null;
+    }
+
     for (final line in (await _worktreeGit(['worktree', 'list', '--porcelain'])).split('\n')) {
       final l = line.trimRight();
-      if (l.startsWith('worktree ')) path = l.substring(9);
-      if (l.startsWith('branch refs/heads/') && path != null && _sameFolder(path) != main) out[l.substring(18)] = path;
+      if (l.isEmpty) {
+        flush();
+      } else if (l.startsWith('worktree ')) {
+        flush();
+        path = l.substring(9);
+      } else if (l.startsWith('HEAD ')) {
+        head = l.substring(5);
+      } else if (l.startsWith('branch refs/heads/')) {
+        branch = l.substring(18);
+      }
     }
+    flush();
+    out.sort((a, b) => a.isMain == b.isMain ? 0 : (a.isMain ? -1 : 1));
     return out;
   }
 
   Future<String> _linked(String path) async {
-    for (final w in (await worktrees()).values) {
-      if (_sameFolder(w) == _sameFolder(path)) return w;
+    for (final w in await worktrees()) {
+      if (!w.isMain && _sameFolder(w.path) == _sameFolder(path)) return w.path;
     }
     throw GitException('$path is not a linked worktree of this repository');
   }

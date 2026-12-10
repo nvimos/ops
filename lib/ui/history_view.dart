@@ -13,6 +13,7 @@ import 'history/history_header.dart';
 import 'history/history_split.dart';
 import 'history/ref_filter.dart';
 import 'history/lanes_view.dart';
+import 'history/worktrees_view.dart';
 import 'history/unmerged_map.dart';
 import 'key_sequence.dart';
 import 'nav_keys.dart';
@@ -66,8 +67,6 @@ class HistoryViewState extends State<HistoryView> {
     'f': st.toggleStack,
     'b': _openRefs,
     'm': st.toggleCombined,
-    'u': st.toggleOverview,
-    'L': st.toggleLanes,
     '/': () => _focusField(queryFocus),
     'p': () => _focusField(pathFocus),
   });
@@ -236,23 +235,14 @@ class HistoryViewState extends State<HistoryView> {
       focus.requestFocus();
       return KeyEventResult.handled;
     }
-    // The map and the lanes have no list to move: Esc or the view's own key closes them (u goes from
-    // the lanes to the map, L from the map to the lanes), and the list's other keys are ignored.
+    // The sub views have no list to move: Esc goes back to the graph, and each view's own key opens it
+    // (or closes it when it is the one shown); the list's other keys are ignored.
     if (st.subView) {
-      final char = commandChar(e);
       if (e.logicalKey == LogicalKeyboardKey.escape) {
-        st.lanes ? st.toggleLanes() : st.toggleOverview();
+        st.showGraph();
         return KeyEventResult.handled;
       }
-      if (char == 'u') {
-        st.toggleOverview();
-        return KeyEventResult.handled;
-      }
-      if (char == 'L') {
-        st.toggleLanes();
-        return KeyEventResult.handled;
-      }
-      return KeyEventResult.ignored;
+      return _subViewKey(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
     }
     if (e.logicalKey == LogicalKeyboardKey.escape && st.hasFilter) {
       _clearFilters();
@@ -264,6 +254,8 @@ class HistoryViewState extends State<HistoryView> {
     }
     final page = _keys.pending ? null : pageKey(e);
     if (page != null) return _page(page) ? KeyEventResult.handled : KeyEventResult.ignored;
+    // before the motion keys: a capital L is Right, big, to them
+    if (!_keys.pending && _subViewKey(commandChar(e))) return KeyEventResult.handled;
     final nav = _keys.pending ? null : navKey(e);
     if (nav == null) return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (nav.vertical) {
@@ -274,6 +266,22 @@ class HistoryViewState extends State<HistoryView> {
       st.movePane(nav.delta);
     }
     return KeyEventResult.handled;
+  }
+
+  /// `u` the map, `L` the lanes, `T` the worktrees: opens it, closes it when it is shown, goes to it
+  /// from another sub view. Whether [char] was one of them.
+  bool _subViewKey(String? char) {
+    switch (char) {
+      case 'u':
+        st.toggleOverview();
+      case 'L':
+        st.toggleLanes();
+      case 'T':
+        st.toggleWorktrees();
+      default:
+        return false;
+    }
+    return true;
   }
 
   @override
@@ -325,13 +333,24 @@ class HistoryViewState extends State<HistoryView> {
         selected: st.lanes,
         onTap: _showLanes,
       ),
+      ViewButton(
+        icon: Icons.folder_copy_outlined,
+        label: 'Worktrees',
+        tip: 'The worktrees of this repository: branch and folder (T)',
+        selected: st.worktreeTable,
+        onTap: _showWorktrees,
+      ),
     ],
   );
 
   /// A click on a view keeps the keys in the mode, so `u`, `L` and Esc work right after it.
   void _showGraph() {
-    if (st.lanes) st.toggleLanes();
-    if (st.overview) st.toggleOverview();
+    st.showGraph();
+    focus.requestFocus();
+  }
+
+  void _showWorktrees() {
+    if (!st.worktreeTable) st.toggleWorktrees();
     focus.requestFocus();
   }
 
@@ -375,7 +394,13 @@ class HistoryViewState extends State<HistoryView> {
     builder: (context, _) => Column(
       children: [
         PaneHeader(title: HistoryHeaderBar(title: _title(), actions: _headerActions())),
-        Expanded(child: st.lanes ? LanesView(state: st) : UnmergedMapView(state: st)),
+        Expanded(
+          child: switch (st.sub) {
+            HistorySub.lanes => LanesView(state: st),
+            HistorySub.worktrees => WorktreesView(state: st),
+            _ => UnmergedMapView(state: st),
+          },
+        ),
       ],
     ),
   );
@@ -384,6 +409,10 @@ class HistoryViewState extends State<HistoryView> {
     if (st.lanes) {
       final base = st.lanesMap?.base;
       return base == null ? 'Lanes' : 'Lanes off $base';
+    }
+    if (st.worktreeTable) {
+      final n = st.worktreeList.length;
+      return n == 0 ? 'Worktrees' : 'Worktrees · $n';
     }
     if (st.overview) {
       final root = st.unmerged?.root;
@@ -401,7 +430,11 @@ class HistoryViewState extends State<HistoryView> {
         if (st.unmergedLoading) const Padding(padding: EdgeInsets.all(4), child: Spinner()),
         IconAction(
           icon: Icons.refresh,
-          tooltip: st.lanes ? 'Reload the lanes' : 'Reload the unmerged map',
+          tooltip: switch (st.sub) {
+            HistorySub.lanes => 'Reload the lanes',
+            HistorySub.worktrees => 'Reload the worktrees',
+            _ => 'Reload the unmerged map',
+          },
           onPressed: () => st.loadUnmerged(force: true),
         ),
       ];
