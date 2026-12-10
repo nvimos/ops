@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/pr.dart';
 import 'package:nvimos_poc/state/session.dart';
+import 'package:nvimos_poc/ui/file_tree.dart';
 import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
@@ -58,7 +59,12 @@ void main() {
 
   testWidgets('tooltips: conflicting files, then the merge view of the open conflict', (t) async {
     final pr = await _show(t, ViewBackend(conflicting: ['lib/cart.dart', 'lib/tax.dart']));
-    expect(find.text('Conflicts (2)'), findsOneWidget);
+    // in the file list with the rest, each with a red mark beside its name
+    expect(find.text('cart.dart'), findsOneWidget);
+    expect(find.text('tax.dart'), findsOneWidget);
+    expect(find.byType(ConflictMark), findsNWidgets(2));
+    final mark = t.widget<Icon>(find.descendant(of: find.byType(ConflictMark).first, matching: find.byType(Icon)));
+    expect(mark.color, C.red);
     await expectTooltipsInSemantics(t);
 
     await pr.conflicts.merge(pr.base!, pr.head!);

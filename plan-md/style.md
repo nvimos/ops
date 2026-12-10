@@ -107,6 +107,14 @@ _not strictly normative_
     and the rows without the bar pass a transparent one (`HoverRow.bar`), so the content stays lined
     up; in the Tasks facets the selected row's text turns accent while that list has the keys, the
     other rows' text is a literal `#C8CBD3`
+  - file rows (the file lists of Pull request and Changes): the +/− counts hug the row's right edge
+    and are a table: a fixed-width column for the additions, then one for the deletions, so the
+    greens line up under the greens and the reds under the reds on every row, also when a row has
+    only one count or none; the name takes all the room left of them and is cut with an ellipsis
+    only when it really does not fit; marks after the name (the red conflict triangle) sit right
+    after its text, not at the counts
+  - a file that would conflict when merged (Pull request) stays in the file list with a red warning
+    triangle beside its name; its folder's icon turns red too
   - hover is input-modality-aware (`ui/input_modality.dart`), the rule Zed's GPUI names and browsers
     keep by deferring `:hover` while a scroll runs: a hover look belongs to the pointer, so a key
     press hides it — and the hover-only controls inside the row with it — until the pointer moves or

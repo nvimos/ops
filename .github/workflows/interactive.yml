@@ -1,0 +1,85 @@
+# Real-window interactive checks (make test-interactive) on a self-hosted Windows runner that has an
+# interactive desktop. GitHub-hosted runners run without one, so they cannot type into a window.
+#
+# Off by default: set the repository variable INTERACTIVE_RUNNER_READY=true only while a runner with
+# the `interactive` label is online. Without it this lane is skipped (not failed, not queued), so the
+# checks simply do not run.
+#
+# nvimos/ops is public. A self-hosted runner executes code from the jobs it accepts: keep this lane
+# to pushes to main and manual dispatches, never pull_request from forks, and run it on a dedicated,
+# low-privilege machine you can rebuild.
+#
+# Public pull requests are deliberately not a trigger, and the jobs also refuse any event that is
+# not a main push or a manual dispatch in nvimos/ops. A fork's copy of this workflow is inert: a
+# fork PR must never run on this runner, and a fork's own push must not either.
+name: interactive
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    # No pull_request, pull_request_target or workflow_run: a fork's PR must never reach the
+    # self-hosted desktop runner.
+
+permissions:
+  contents: read
+
+# One interactive desktop: a newer run for the same branch replaces the one still going.
+concurrency:
+  group: interactive-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ready:
+    if: github.repository == 'nvimos/ops' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.gate.outputs.run }}
+    steps:
+      - id: gate
+        env:
+          READY: ${{ vars.INTERACTIVE_RUNNER_READY }}
+        run: |
+          if [ "$READY" = "true" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No interactive runner is marked ready; set INTERACTIVE_RUNNER_READY=true after it is online. Real-window checks skipped."
+          fi
+
+  interactive:
+    needs: ready
+    if: github.repository == 'nvimos/ops' && needs.ready.outputs.run == 'true'
+    runs-on: [self-hosted, Windows, X64, interactive]
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      # A service runs in Session 0 with no desktop: fail here, not in the first Alt+digit.
+      - name: an interactive desktop and AutoHotkey v2
+        shell: pwsh
+        run: |
+          if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) {
+            throw 'no interactive desktop: explorer.exe is not running (a runner service runs in Session 0)'
+          }
+          $ahk = @(
+            'C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe',
+            'C:\Program Files\AutoHotkey\v2\AutoHotkey.exe'
+          ) | Where-Object { Test-Path -LiteralPath $_ }
+          if (-not $ahk) { throw 'AutoHotkey v2 is not installed under C:\Program Files\AutoHotkey\v2' }
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+      - run: flutter pub get
+      - run: flutter build windows --debug
+      - name: interactive checks
+        shell: pwsh
+        run: ./tool/interactive/run.ps1 -CaseTimeoutSeconds 20
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: interactive-results
+          path: results/verify/**
+          if-no-files-found: ignore
+          retention-days: 14

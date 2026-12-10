@@ -23,7 +23,12 @@ class MergeFlow {
     required this.rebase,
     required this.again,
     this.open,
+    this.baseMoved,
   });
+
+  /// What to do when base moved, in place of the rebase of head and a new merge (Merge into base
+  /// offers the rebase of the committed merge instead).
+  final Future<void> Function(BuildContext context, MergeResult r)? baseMoved;
 
   /// The open merge that [again] throws away, for Finish in the conflict view; null: there is none.
   final MergeConflict? open;
@@ -59,7 +64,7 @@ Future<void> mergeWithChoices(BuildContext context, MergeFlow f) async {
   }
   final r = await f.run(how);
   if (!context.mounted) return;
-  if (r.baseMoved) return _offerRebase(context, f, how);
+  if (r.baseMoved) return f.baseMoved != null ? f.baseMoved!(context, r) : _offerRebase(context, f, how);
   if (r.waiting != null) return _waiting(context, f, how, r.waiting!);
   _report(context, f.controller, r);
 }
@@ -148,6 +153,9 @@ Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async
   if (r.error == null && r.conflict == null) return _note(context, 'Rebased ${f.head} onto ${f.base}; ${r.note}');
   _report(context, f.controller, r);
 }
+
+/// A short note at the bottom (a merge's outcome).
+void showMergeNote(BuildContext context, String text) => _note(context, text);
 
 void _note(BuildContext context, String text) => ScaffoldMessenger.of(context)
   ..hideCurrentSnackBar()

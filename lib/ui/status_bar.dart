@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 
@@ -56,30 +58,98 @@ class StatusBar extends StatelessWidget {
     );
   }
 
+  /// Runs [action]; a failure is shown and thrown again, so the button stops its pulse.
   static Future<void> _hot(BuildContext context, Future<void> Function() action) async {
     try {
       await action();
     } catch (e) {
       if (context.mounted) showActionError(context, '$e');
+      rethrow;
     }
   }
 }
 
 /// Hot reload and hot restart: for the debug run (`make run`, `make live`) only;
-/// the caller leaves them out of a release build.
-class HotButtons extends StatelessWidget {
+/// the caller leaves them out of a release build. The clicked one pulses yellow until its action is
+/// done, and both take no click meanwhile; a restart pulses until the new app replaces this one.
+class HotButtons extends StatefulWidget {
   const HotButtons({super.key, required this.onReload, required this.onRestart});
 
-  final VoidCallback onReload;
-  final VoidCallback onRestart;
+  final FutureOr<void> Function() onReload;
+  final FutureOr<void> Function() onRestart;
+
+  @override
+  State<HotButtons> createState() => _HotButtonsState();
+}
+
+enum _Hot { reload, restart }
+
+class _HotButtonsState extends State<HotButtons> {
+  _Hot? _busy;
+
+  Future<void> _run(_Hot which) async {
+    if (_busy != null) return;
+    setState(() => _busy = which);
+    var done = false;
+    try {
+      await (which == _Hot.reload ? widget.onReload() : widget.onRestart());
+      done = true;
+    } catch (_) {
+      // the caller shows the error; the pulse stops
+    } finally {
+      // a restart that went through keeps pulsing: the new app replaces this one
+      if (mounted && !(done && which == _Hot.restart)) setState(() => _busy = null);
+    }
+  }
+
+  Widget _button(_Hot which, IconData icon, String tooltip, String busyTip) {
+    if (_busy == which) return _PulsingIcon(icon: icon, tooltip: busyTip);
+    return IconAction(icon: icon, tooltip: tooltip, onPressed: _busy == null ? () => _run(which) : null);
+  }
 
   @override
   Widget build(BuildContext context) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      IconAction(icon: Icons.bolt, tooltip: 'Hot reload: the changed code, the state kept', onPressed: onReload),
-      IconAction(icon: Icons.restart_alt, tooltip: 'Hot restart: start the app again', onPressed: onRestart),
+      _button(_Hot.reload, Icons.bolt, 'Hot reload: the changed code, the state kept', 'Hot reload running'),
+      _button(_Hot.restart, Icons.restart_alt, 'Hot restart: start the app again', 'Hot restart running'),
     ],
+  );
+}
+
+/// A hot button while its action runs: the icon pulses between muted and yellow. The animation
+/// runs only while this is shown.
+class _PulsingIcon extends StatefulWidget {
+  const _PulsingIcon({required this.icon, required this.tooltip});
+
+  final IconData icon;
+  final String tooltip;
+
+  @override
+  State<_PulsingIcon> createState() => _PulsingIconState();
+}
+
+class _PulsingIconState extends State<_PulsingIcon> with SingleTickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 450))
+    ..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    positionDelegate: pointerTooltipPosition,
+    message: widget.tooltip,
+    child: Padding(
+      padding: const EdgeInsets.all(3),
+      child: AnimatedBuilder(
+        animation: _pulse,
+        builder: (context, _) => Icon(widget.icon, size: 15, color: Color.lerp(C.muted, C.yellow, _pulse.value)),
+      ),
+    ),
   );
 }
 
