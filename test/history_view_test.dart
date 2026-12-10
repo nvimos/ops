@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1519,6 +1520,39 @@ void main() {
       final x = [for (final p in ['C:/repo', 'C:/wt/pr-a', 'C:/wt/old']) t.getTopLeft(find.textContaining(p)).dx];
       expect(x.toSet().length, 1);
       await expectTooltipsInSemantics(t);
+    });
+
+    testWidgets('a worktree row is a button: pointer over its text, hover look, a click opens that folder', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(find.descendant(of: find.byType(WorktreesView), matching: find.byType(SelectionArea)), findsOneWidget);
+      final path = find.text('C:/wt/pr-a');
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      // over the path text and over the pill: the pointing hand, not the text cursor
+      for (final over in [path, find.descendant(of: find.byType(WorktreesView), matching: find.text('PR-a'))]) {
+        await mouse.moveTo(t.getCenter(over));
+        await t.pump();
+        expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+      }
+      // a click: with Neovim the session cannot switch in place, and says so
+      await t.tap(path);
+      await t.pump();
+      expect(find.textContaining('needs the local backend'), findsOneWidget);
+      // local mode: the click opens the folder (a path that is no repository: the error says so)
+      state.session.kind = BackendKind.local;
+      state.session.backend = null; // nothing to close: the fake is not a real connection
+      await t.tap(path);
+      await t.runAsync(() async {
+        for (var i = 0; i < 100 && state.session.error == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+      await t.pump();
+      expect(state.session.error ?? '', contains('cannot open C:/wt/pr-a'));
     });
 
     testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {

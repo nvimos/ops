@@ -91,7 +91,12 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     repository's git
     - left column the branch as a pill, coloured as in the graph (the default branch in the accent;
       a detached HEAD is a muted `detached <hash>` pill); right column the folder, in muted
-      monospace and selectable
+      monospace; all the text of the table can be selected
+    - each row is a button: hover look, the pointing hand over the whole row (also over its text,
+      which would show the I-beam inside the selection area), a tooltip; a click makes that
+      worktree the open folder (`Session.openFolder`, local backend), so this is where the
+      worktree is switched. The open one has the accent bar. With Neovim a click says it needs the
+      local backend (Repos starts a Neovim there); a folder that cannot be opened shows the error
     - the main checkout first, then the linked ones by branch name, those without a branch last
     - from `git worktree list --porcelain` in both backends (`RepoBackend.worktrees`, the relay's
       `nvimos.git.worktrees`); a failed read shows the error and Retry, an older relay too
