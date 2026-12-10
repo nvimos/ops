@@ -95,6 +95,9 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
 - Any errors from the backend should replace their view or ui-element and be selectable text (the trace).
   - errors from actions (stage, commit, archive, ...) show as a short snackbar
     with a Details link that opens the selectable trace
+  - an error can carry an action button beside its message: git refusing a checkout because another
+    worktree holds the branch (`'main' is already used by worktree at '<folder>'`) shows
+    "Switch to that worktree", which opens that folder (local backend; with Neovim no button)
 
 - Modals (the discard, merge and archive questions, the forms)
   - the title and the text of every modal are selectable, so a warning can be copied or quoted
