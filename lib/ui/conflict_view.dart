@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../backend/models.dart';
+import '../local/merge_tools.dart';
+import '../local/tool_finder.dart';
 import '../state/merge_conflict.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'merge_dialogs.dart';
+import 'merge/merge_panes.dart';
+import 'merge_steps.dart';
 import 'widgets.dart';
 
 /// The conflict layout, in Changes and Pull request alike: the open merge's files on the left, the
@@ -69,7 +73,7 @@ class _ConflictPaneState extends State<ConflictPane> {
                 children: [
                   SizedBox(width: 260, child: _ConflictFiles(controller: widget.controller, conflict: c)),
                   const VerticalDivider(width: 1),
-                  Expanded(child: _ConflictHunks(controller: widget.controller, conflict: c)),
+                  Expanded(child: _MergeToolsFor(controller: widget.controller, conflict: c)),
                 ],
               ),
             ),
@@ -137,35 +141,94 @@ class _ConflictBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final left = conflict.unresolved.length;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              'Merge ${conflict.head} into ${conflict.base}: '
-              '${left == 0 ? 'all files resolved' : '$left file${left == 1 ? '' : 's'} left'}',
-            ),
-          ),
-          _OwnTooltip(
-            message: 'Complete the merge on ${conflict.base}',
-            child: SmallButton(
-              'finish',
-              icon: Icons.check,
-              primary: true,
-              onPressed: left == 0 ? () => finishMerge(context, controller, conflict) : null,
-            ),
-          ),
+          Expanded(child: Text(_title())),
+          ...conflict.backing
+              ? _backButtons(context)
+              : conflict.committed
+              ? _committedButtons(context)
+              : _openButtons(context),
           const SizedBox(width: 8),
-          _OwnTooltip(
-            message: 'Throw the merge away; ${conflict.base} is not touched',
+          if (!conflict.backing) _OwnTooltip(
+            message: conflict.committed
+                ? 'Throw the merge away with its folder and branch; ${conflict.base} is not touched'
+                : 'Throw the merge away; ${conflict.base} is not touched',
             child: SmallButton('abort', icon: Icons.close, onPressed: () => _run(context, controller.abort)),
           ),
         ],
       ),
     );
   }
+
+  String _title() {
+    final c = conflict;
+    final left = c.unresolved.length;
+    if (c.backing) {
+      return 'Back into ${c.head}: a commit conflicts, '
+          '${left == 0 ? 'all files resolved, Continue' : '$left file${left == 1 ? '' : 's'} left'}';
+    }
+    if (c.committed) {
+      final on = c.branch.isEmpty ? 'on no branch' : 'on ${c.branch}';
+      final top = c.onTop == 0 ? '' : ', ${c.onTop} commit${c.onTop == 1 ? '' : 's'} on top';
+      return 'Merge of ${c.head} committed $on$top: test it in ${c.path}, then merge it into ${c.base}';
+    }
+    return 'Merge ${c.head} into ${c.base}: ${left == 0 ? 'all files resolved' : '$left file${left == 1 ? '' : 's'} left'}';
+  }
+
+  /// Resolving: Commit keeps the merge for testing, Finish puts it into base at once.
+  List<Widget> _openButtons(BuildContext context) {
+    final done = conflict.unresolved.isEmpty;
+    return [
+      _OwnTooltip(
+        message: 'Commit the merge on merge/${conflict.head} and keep its folder for testing; '
+            '${conflict.base} does not move',
+        child: SmallButton('commit', icon: Icons.save_outlined, onPressed: done ? () => commitMerge(context, controller) : null),
+      ),
+      const SizedBox(width: 8),
+      _OwnTooltip(
+        message: 'Commit the merge and put it on ${conflict.base} at once',
+        child: SmallButton('finish', icon: Icons.check, primary: true, onPressed: done ? () => finishMerge(context, controller, conflict) : null),
+      ),
+    ];
+  }
+
+  /// Back into head stopped on a commit: Continue once its files are added, or stop.
+  List<Widget> _backButtons(BuildContext context) => [
+    _OwnTooltip(
+      message: 'Go on with the next commit once these files are added',
+      child: SmallButton(
+        'continue',
+        icon: Icons.play_arrow,
+        primary: true,
+        onPressed: conflict.unresolved.isEmpty ? () => continueBack(context, controller) : null,
+      ),
+    ),
+    const SizedBox(width: 8),
+    _OwnTooltip(
+      message: 'Stop: ${conflict.head} is not touched, the merge waits as it was committed',
+      child: SmallButton('stop', icon: Icons.stop, onPressed: () => _run(context, controller.backAbort)),
+    ),
+  ];
+
+  List<Widget> _committedButtons(BuildContext context) => [
+    _OwnTooltip(
+      message: 'Put the merge and the commits on top of it into ${conflict.head}; you pick how',
+      child: SmallButton('back into ${conflict.head}', icon: Icons.undo, onPressed: () => backIntoHead(context, controller, conflict)),
+    ),
+    const SizedBox(width: 8),
+    _OwnTooltip(
+      message: 'Move ${conflict.base} to the tested merge and the commits on top of it; the folder and the branch go',
+      child: SmallButton(
+        'merge into ${conflict.base}',
+        icon: Icons.call_merge,
+        primary: true,
+        onPressed: () => mergeIntoBase(context, controller, conflict),
+      ),
+    ),
+  ];
 }
 
 class _ConflictFiles extends StatelessWidget {
@@ -242,95 +305,65 @@ class _FileRow extends StatelessWidget {
   }
 }
 
-class _ConflictHunks extends StatelessWidget {
-  const _ConflictHunks({required this.controller, required this.conflict});
+/// The merge view with the outside tools the finder found: Meld's button only when Meld is
+/// there, tier 2 only when Mergiraf is.
+class _MergeToolsFor extends StatelessWidget {
+  const _MergeToolsFor({required this.controller, required this.conflict});
 
   final ConflictController controller;
   final MergeConflict conflict;
+
+  static final _tools = MergeTools(ToolFinder.instance);
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<(String?, String?)>(
+    future: _found(),
+    builder: (context, found) {
+      final (meld, mergiraf) = found.data ?? (null, null);
+      return _ConflictHunks(
+        controller: controller,
+        conflict: conflict,
+        onOpenInMeld: meld == null ? null : (file) => _openInMeld(context, file),
+        structural: mergiraf == null ? null : (file, sides) => _tools.structural(conflict.path, file, sides),
+      );
+    },
+  );
+
+  static Future<(String?, String?)> _found() async =>
+      (await ToolFinder.instance.find(Tool.meld), await ToolFinder.instance.find(Tool.mergiraf));
+
+  Future<void> _openInMeld(BuildContext context, String file) async {
+    MergeSides? sides;
+    var err = await controller.run((x) async => sides = await x.mergeSides(conflict.path, file));
+    if (sides != null) err = await _tools.openInMeld(conflict.path, file, sides!);
+    if (context.mounted) showActionError(context, err);
+  }
+}
+
+/// The open file in the merge view (lib/ui/merge/): three panes, a fresh state per file.
+class _ConflictHunks extends StatelessWidget {
+  const _ConflictHunks({required this.controller, required this.conflict, this.onOpenInMeld, this.structural});
+
+  final ConflictController controller;
+  final MergeConflict conflict;
+
+  /// Open the file in Meld (the tool finder decides whether there is one); null: no button.
+  final void Function(String file)? onOpenInMeld;
+
+  /// Tier 2 for a file (Mergiraf); null: none.
+  final Future<String?> Function(String file, MergeSides sides)? structural;
 
   @override
   Widget build(BuildContext context) {
     final file = conflict.file;
     if (file == null) return const Center(child: Text('Pick a file'));
-    if (controller.loadError != null) {
-      return ErrorPane(controller.loadError!, onRetry: () => controller.openFile(file));
-    }
-    if (conflict.hunks.isEmpty) return Center(child: Text('$file has no conflict hunks'));
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: conflict.hunks.length,
-      itemBuilder: (context, i) => _HunkCard(
-        index: i,
-        hunk: conflict.hunks[i],
-        oursLabel: conflict.base,
-        theirsLabel: conflict.head,
-        onOurs: () => _run(context, () => controller.pickHunk(i, 'ours')),
-        onTheirs: () => _run(context, () => controller.pickHunk(i, 'theirs')),
-      ),
-    );
-  }
-}
-
-class _HunkCard extends StatelessWidget {
-  const _HunkCard({
-    required this.index,
-    required this.hunk,
-    required this.oursLabel,
-    required this.theirsLabel,
-    required this.onOurs,
-    required this.onTheirs,
-  });
-
-  final int index;
-  final ConflictHunk hunk;
-  final String oursLabel, theirsLabel;
-  final VoidCallback onOurs, onTheirs;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Conflict ${index + 1}', style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 4),
-          _Side(label: 'ours: $oursLabel', lines: hunk.ours, button: 'take ours', tip: 'Keep the $oursLabel side', onTap: onOurs),
-          const SizedBox(height: 4),
-          _Side(label: 'theirs: $theirsLabel', lines: hunk.theirs, button: 'take theirs', tip: 'Keep the $theirsLabel side', onTap: onTheirs),
-        ],
-      ),
-    );
-  }
-}
-
-class _Side extends StatelessWidget {
-  const _Side({required this.label, required this.lines, required this.button, required this.tip, required this.onTap});
-
-  final String label, button, tip;
-  final List<String> lines;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
-            _OwnTooltip(message: tip, child: SmallButton(button, onPressed: onTap)),
-          ],
-        ),
-        Container(
-          padding: const EdgeInsets.all(8),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: Text(
-            lines.isEmpty ? '(nothing)' : lines.join('\n'),
-            style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
-          ),
-        ),
-      ],
+    return MergePanes(
+      key: ValueKey('${conflict.path}|$file|${conflict.backing}'),
+      controller: controller,
+      conflict: conflict,
+      file: file,
+      onOpenInMeld: onOpenInMeld == null ? null : () => onOpenInMeld!(file),
+      structural: structural == null ? null : (sides) => structural!(file, sides),
     );
   }
 }

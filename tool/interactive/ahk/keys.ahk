@@ -30,6 +30,9 @@ if !WinWaitActive("ahk_pid " pid, , 5) {
   ExitApp 1
 }
 Sleep 200
+; The mouse tokens below take x,y relative to the window's client area, as UIA reports it after
+; ScreenToClient; keys stay on the window that won the foreground.
+CoordMode "Mouse", "Client"
 
 ; Stop at once when another window took the foreground.
 CheckActive(upcoming) {
@@ -51,6 +54,34 @@ for token in tokens {
     Sleep 120
     continue
   }
+  if RegExMatch(token, "^click:(-?\d+),(-?\d+)$", &m) {
+    MouseClick "Left", Integer(m[1]), Integer(m[2])
+    Sleep 150
+    continue
+  }
+  if RegExMatch(token, "^rclick:(-?\d+),(-?\d+)$", &m) {
+    MouseClick "Right", Integer(m[1]), Integer(m[2])
+    Sleep 150
+    continue
+  }
+  if RegExMatch(token, "^dclick:(-?\d+),(-?\d+)$", &m) {
+    MouseClick "Left", Integer(m[1]), Integer(m[2]), 2
+    Sleep 150
+    continue
+  }
+  if RegExMatch(token, "^move:(-?\d+),(-?\d+)$", &m) {
+    MouseMove Integer(m[1]), Integer(m[2]), 0
+    Sleep 150
+    continue
+  }
+  if RegExMatch(token, "^drag:(-?\d+),(-?\d+),(-?\d+),(-?\d+)$", &m) {
+    MouseMove Integer(m[1]), Integer(m[2]), 0
+    Send "{LButton down}"
+    MouseMove Integer(m[3]), Integer(m[4]), 20
+    Send "{LButton up}"
+    Sleep 200
+    continue
+  }
   t := StrLower(token)
   switch t {
     case "enter": Send "{Enter}"
@@ -65,8 +96,11 @@ for token in tokens {
     case "pagedown": Send "{PgDn}"
     case "delete": Send "{Delete}"
     case "tab": Send "{Tab}"
+    case "shift+tab": Send "+{Tab}"
     case "space": Send "{Space}"
     case "ctrl+enter": Send "^{Enter}"
+    case "ctrl+a": Send "^a"
+    case "ctrl+c": Send "^c"
     case "shift+i": Send "+i"
     case "gi":
       Send "g"
@@ -75,6 +109,7 @@ for token in tokens {
     case "alt+]": Send "!]"
     case "alt+[": Send "!["
     case "shift+c": Send "+c"
+    case "shift+x": Send "+x"
     case "shift+p": Send "+p"
     default:
       if RegExMatch(t, "^alt\+(\d)$", &m) {

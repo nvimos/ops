@@ -56,4 +56,40 @@ void main() {
     ]);
     expect(interactiveSnapshot(null)['statusRead'], isFalse);
   });
+
+  testWidgets('the words on screen, Text and SelectableText', (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: Column(children: [
+          Text('detached at origin/feature'),
+          SelectableText('no Neovim listening on 127.0.0.1:1'),
+        ]),
+      ),
+    ));
+    final texts = (interactiveSnapshot(null)['texts'] as List).cast<String>();
+    expect(texts, contains('detached at origin/feature'));
+    expect(texts, contains('no Neovim listening on 127.0.0.1:1'));
+  });
+
+  testWidgets('an offstage child is not on screen', (t) async {
+    await t.pumpWidget(const MaterialApp(
+      home: Stack(children: [
+        Text('shown'),
+        Offstage(offstage: true, child: Text('hidden')),
+      ]),
+    ));
+    final texts = (interactiveSnapshot(null)['texts'] as List).cast<String>();
+    expect(texts, contains('shown'));
+    expect(texts, isNot(contains('hidden')));
+  });
+
+  testWidgets('a word on screen carries the box the pointer clicks', (t) async {
+    await t.pumpWidget(const MaterialApp(home: Center(child: Text('Click me'))));
+    final boxes = (interactiveSnapshot(null)['boxes'] as List).cast<Map>();
+    final box = boxes.firstWhere((b) => b['t'] == 'Click me');
+    expect(box['w'], greaterThan(0));
+    expect(box['h'], greaterThan(0));
+    expect(box['x'], greaterThanOrEqualTo(0));
+    expect(box['y'], greaterThanOrEqualTo(0));
+  });
 }

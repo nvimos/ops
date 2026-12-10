@@ -25,15 +25,16 @@ class UnmergedBranch {
   /// How many branches it is away from the root (the root is 0).
   final int depth;
 
-  /// Commits of its own, from its segment (0 when the branch has no loaded commits).
+  /// Commits it has that its parent lacks (`<parent>..<name>`, over the loaded commits); the root's
+  /// own count from its graph segment.
   final int ahead;
 
   final bool isRoot;
 }
 
 /// The checked-out branch and the local branches stacked under it that are not merged into it.
-/// [branches] is in depth-first order, root first; [elsewhere] counts the unmerged branches that
-/// are not below this root (siblings, branches off a merged branch, or branches not loaded).
+/// [branches] is in depth-first order, root first; [elsewhere] counts the unmerged branches whose
+/// tip was not loaded, so they have no place in the map.
 class UnmergedMap {
   const UnmergedMap({required this.root, required this.branches, required this.elsewhere});
 
@@ -47,10 +48,10 @@ class UnmergedMap {
 
 /// The map of [graph] for the checked-out local branch of [branches], else its default branch.
 ///
-/// A branch is unmerged when its tip is not in what the root reaches. It joins the tree only when
-/// its `stackedOn` chain leads to the root through other branches in the tree; children are ordered
-/// newest tip first. Branches that cannot be placed under this root are counted in [UnmergedMap.elsewhere],
-/// including branches whose tip was not loaded. Null when there are no branches or no root to show.
+/// A branch is unmerged when its tip is not in what the root reaches, as `git branch --no-merged`
+/// with the root says. Each one sits under the nearest other unmerged branch whose tip is in its history,
+/// else under the root; children are ordered newest tip first. Branches whose tip was not loaded
+/// are counted in [UnmergedMap.elsewhere]. Null when there are no branches or no root to show.
 UnmergedMap? buildUnmergedMap(Branches branches, HistoryGraph graph) {
   final local = {for (final b in branches.list) b.name: b};
   final root = _rootOf(branches);
@@ -69,21 +70,25 @@ UnmergedMap? buildUnmergedMap(Branches branches, HistoryGraph graph) {
     if (rootReach == null || !rootReach.contains(b.sha)) unmerged.add(b.name);
   }
 
-  // Follow stackedOn from the root, so only branches whose whole chain reaches the root join.
-  final included = <String>{root};
-  final children = <String, List<String>>{};
-  var grew = true;
-  while (grew) {
-    grew = false;
-    for (final name in unmerged) {
-      if (included.contains(name)) continue;
-      final on = segOf[name]?.stackedOn;
-      if (on != null && included.contains(on)) {
-        included.add(name);
-        children.putIfAbsent(on, () => []).add(name);
-        grew = true;
-      }
+  // The tree is git's answer, not the graph's stacking hint (`Segment.stackedOn`, which skips the
+  // root once it has moved past a fork point): every loaded unmerged branch is placed, under the
+  // nearest other unmerged branch in its history, else under the root.
+  final placed = unmerged.where(segOf.containsKey).toSet();
+  final parentOf = <String, String>{};
+  for (final name in placed) {
+    final reach = graph.reach[name];
+    String? best;
+    for (final other in placed) {
+      if (other == name || local[other]!.sha == local[name]!.sha) continue;
+      if (reach == null || !reach.contains(local[other]!.sha)) continue;
+      if (best == null || graph.reach[other]!.length > graph.reach[best]!.length) best = other;
     }
+    parentOf[name] = best ?? root;
+  }
+  final included = {root, ...placed};
+  final children = <String, List<String>>{};
+  for (final MapEntry(key: name, value: parent) in parentOf.entries) {
+    children.putIfAbsent(parent, () => []).add(name);
   }
 
   for (final list in children.values) {
@@ -101,7 +106,7 @@ UnmergedMap? buildUnmergedMap(Branches branches, HistoryGraph graph) {
         tip: b.sha,
         parentName: parent,
         depth: depth,
-        ahead: segOf[name]?.commits ?? 0,
+        ahead: parent == null ? segOf[name]?.commits ?? 0 : _ahead(graph, name, parent),
         isRoot: parent == null,
       ),
     );
@@ -112,6 +117,14 @@ UnmergedMap? buildUnmergedMap(Branches branches, HistoryGraph graph) {
 
   walk(root, null, 0);
   return UnmergedMap(root: root, branches: out, elsewhere: unmerged.length - (included.length - 1));
+}
+
+/// `git rev-list --count <parent>..<name>` over the loaded commits.
+int _ahead(HistoryGraph graph, String name, String parent) {
+  final mine = graph.reach[name];
+  if (mine == null) return 0;
+  final theirs = graph.reach[parent] ?? const <String>{};
+  return mine.where((sha) => !theirs.contains(sha)).length;
 }
 
 /// The checked-out local branch when there is one, else the default branch (main, master, first).

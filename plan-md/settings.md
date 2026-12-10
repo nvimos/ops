@@ -32,6 +32,24 @@ Part of [PLAN.md](../PLAN.md). This file owns every setting, its default and whe
 - DELETE: `To the trash` (default) or `For good` — what the Delete action of Add and Ignore does
 - CONFIRM: `Ask first` or `At once` (default, as in Purrage); the question names what goes and
   follows the trash choice
+- finding programs: one finder for every program Ops looks for (`lib/local/tool_finder.dart`):
+  `PATH` first (a real `.exe` before a `.bat`/`.cmd`, never the working folder), then the
+  program's install places, walked one folder level deep (no deep crawl), then Everything's
+  index (`es.exe -n 20 wfn:<name>.exe`, on `PATH` or `%ProgramFiles%\Everything`, 3 s at most,
+  only while Everything runs); kept for the session
+  - WinGet's places come first: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, then
+    `WinGet\Packages\<name>*`, one stat each
+  - editors and terminals: their names on `PATH`; nvim-qt also `%ProgramFiles%\neovim-qt*\bin`
+  - Meld: WinGet links, `%LOCALAPPDATA%\Programs\Meld*`, `%ProgramFiles%\Meld*`,
+    `%ProgramFiles(x86)%\Meld*`
+  - Mergiraf: WinGet links and `WinGet\Packages\mergiraf*`, `~\.cargo\bin`, scoop shims
+- MERGE TOOLS (Git tab): where Meld and Mergiraf were found, read-only and selectable, or "not
+  found" with the places searched; Look again searches anew (OpenSpec change `ops-merge-view`)
+- MERGE WORKTREES (Git tab): where a merge with conflicts waits while it is resolved and tested,
+  local mode, for the next merge (`mergeWorktrees`)
+  - In the temp folder (default): `%TEMP%\nvimos-ops\<repo>\merge-<branch>`
+  - Beside the checkout: `<repo>-merge-<branch>` next to the main checkout
+  - see `pull-request.md` (the merge steps, OpenSpec change `ops-merge-finish-split`)
 - WHEEL: rows one Shift + wheel notch moves a list
   - 2 to 1000, 5 until chosen; a number out of the range is said under the field and not saved
 - TOOLTIPS: the mouse pointer's size, which places every tooltip (`lib/ui/pointer_tooltip.dart`,
