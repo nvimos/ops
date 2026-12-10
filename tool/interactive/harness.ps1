@@ -12,8 +12,10 @@ if (-not ('OpsInteractive' -as [type])) {
 using System;
 using System.Runtime.InteropServices;
 public class OpsInteractive {
+  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam);
   [DllImport("user32.dll")] public static extern short GetAsyncKeyState(int vKey);
@@ -126,6 +128,186 @@ function Test-UiaContains([System.Windows.Automation.AutomationElement]$root, [s
   return $null -ne (Find-UiaText $root $text $waitMs)
 }
 
+# An element by its accessible name: exact first, then a name that contains it (a tappable row's
+# semantics often joins its label and hint). The probe forces Flutter's semantics bridge, so these
+# are in the UIA tree; hidden modes are not.
+function Find-UiaElement([System.Windows.Automation.AutomationElement]$root, [string]$name, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $exact = New-Object System.Windows.Automation.PropertyCondition(
+    [System.Windows.Automation.AutomationElement]::NameProperty, $name)
+  while ((Get-Date) -lt $deadline) {
+    $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $exact)
+    if ($null -ne $el) { return $el }
+    $all = $root.FindAll(
+      [System.Windows.Automation.TreeScope]::Descendants,
+      [System.Windows.Automation.Condition]::TrueCondition)
+    foreach ($node in $all) {
+      $n = [string]$node.Current.Name
+      if ($n -and $n.Contains($name)) { return $node }
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  return $null
+}
+
+# A screen rectangle's centre as client coordinates of the app's window: what the mouse tokens use.
+function ConvertTo-ClientPoint([System.Diagnostics.Process]$app, $rect, [int]$dx = 0, [int]$dy = 0) {
+  $p = New-Object OpsInteractive+POINT
+  $p.X = [int]($rect.Left + $rect.Width / 2) + $dx
+  $p.Y = [int]($rect.Top + $rect.Height / 2) + $dy
+  if (-not [OpsInteractive]::ScreenToClient($app.MainWindowHandle, [ref]$p)) { throw 'ScreenToClient failed' }
+  return $p
+}
+
+# A word on screen from the probe's boxes: exact first, then the first box that contains it. When
+# two words share a name (a sidebar entry and a rail item), -Rightmost picks the larger x.
+function Find-StatusBox($status, [string]$name, [switch]$Rightmost) {
+  $boxes = @($status.boxes)
+  $exact = @($boxes | Where-Object { [string]::Equals([string]$_.t, $name, [StringComparison]::Ordinal) })
+  $hits = if ($exact.Count -gt 0) { $exact } else {
+    @($boxes | Where-Object { ([string]$_.t).IndexOf($name, [StringComparison]::Ordinal) -ge 0 })
+  }
+  if ($hits.Count -eq 0) { return $null }
+  if ($Rightmost) { return ($hits | Sort-Object { [double]$_.x } -Descending | Select-Object -First 1) }
+  return $hits[0]
+}
+
+# A box's centre as client coordinates of the app's window: logical pixels times the device ratio.
+function Get-StatusBoxPoint($status, $box, [int]$dx = 0, [int]$dy = 0) {
+  $ratio = [double]$status.dpr
+  $p = New-Object OpsInteractive+POINT
+  $p.X = [int](([double]$box.x + [double]$box.w / 2) * $ratio) + $dx
+  $p.Y = [int](([double]$box.y + [double]$box.h / 2) * $ratio) + $dy
+  return $p
+}
+
+# Wait for a word's box, then click it. Fallback: the UIA tree (an older build or a native control).
+function Click-StatusBox([System.Diagnostics.Process]$app, [string]$name, [switch]$Rightmost, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  $last = $null
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $last = $s
+    $box = Find-StatusBox $s $name -Rightmost:$Rightmost
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+      Wait-Idle 500
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  $words = if ($null -eq $last) { 'no status' } else { @($last.boxes | ForEach-Object { [string]$_.t }) -join ' | ' }
+  throw "no on-screen word '$name' (have: $words)"
+}
+
+# The matches for a name, rightmost first: a sidebar entry ("Changes") shares its word with a mode
+# rail item, and the sidebar sits right of the rail.
+function Find-UiaRightmost([System.Windows.Automation.AutomationElement]$root, [string]$name, [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $all = $root.FindAll(
+      [System.Windows.Automation.TreeScope]::Descendants,
+      [System.Windows.Automation.Condition]::TrueCondition)
+    $hits = @($all | Where-Object {
+        $n = [string]$_.Current.Name
+        $n -and $n.Contains($name) -and $_.Current.BoundingRectangle.Width -gt 0
+      } | Sort-Object { $_.Current.BoundingRectangle.Left } -Descending)
+    if ($hits.Count -gt 0) { return $hits[0] }
+    Start-Sleep -Milliseconds 120
+  }
+  return $null
+}
+
+# Click the control whose word is [name]. The probe's boxes are the source (Flutter does not expose
+# them to UIA); the UIA tree is a fallback.
+function Click-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000, [int]$dx = 0, [int]$dy = 0) {
+  try { Click-StatusBox $app $name -waitMs $waitMs; return } catch {}
+  $el = Find-UiaElement $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
+  $rect = $el.Current.BoundingRectangle
+  if ($rect.Width -le 0 -or $rect.Height -le 0) { throw "word '$name' has no area (${rect})" }
+  $p = ConvertTo-ClientPoint $app $rect $dx $dy
+  Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+# Put the pointer on a control and leave it there (a tooltip's hover timer starts).
+function Move-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  $deadline = (Get-Date).AddMilliseconds($waitMs)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $box = Find-StatusBox $s $name
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("move:$($p.X),$($p.Y)")
+      Wait-Idle 300
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  $el = Find-UiaElement $root $name 1000
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("move:$($p.X),$($p.Y)")
+  Wait-Idle 300
+}
+
+# Click a sidebar entry (or anything whose word also names a rail mode), by its rightmost match.
+function Click-UiaRightmost([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  try { Click-StatusBox $app $name -Rightmost -waitMs $waitMs; return } catch {}
+  $el = Find-UiaRightmost $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("click:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+function RightClick-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root, [string]$name,
+    [int]$waitMs = 4000) {
+  try {
+    $s = Read-InteractiveStatus
+    $box = Find-StatusBox $s $name
+    if ($null -ne $box) {
+      $p = Get-StatusBoxPoint $s $box
+      Send-AhkKeys $app @("rclick:$($p.X),$($p.Y)")
+      Wait-Idle 500
+      return
+    }
+  } catch {}
+  $el = Find-UiaElement $root $name $waitMs
+  if ($null -eq $el) { throw "no on-screen word '$name'" }
+  $p = ConvertTo-ClientPoint $app $el.Current.BoundingRectangle
+  Send-AhkKeys $app @("rclick:$($p.X),$($p.Y)")
+  Wait-Idle 500
+}
+
+# Drag from the left of [from] to the right of [to] (one selection across a title and its text).
+function Drag-Uia([System.Diagnostics.Process]$app, [System.Windows.Automation.AutomationElement]$root,
+    [string]$from, [string]$to) {
+  $deadline = (Get-Date).AddMilliseconds(4000)
+  while ((Get-Date) -lt $deadline) {
+    $s = Read-InteractiveStatus
+    $a = Find-StatusBox $s $from
+    $b = Find-StatusBox $s $to
+    if ($null -ne $a -and $null -ne $b) {
+      $ratio = [double]$s.dpr
+      $x1 = [int](([double]$a.x + 2) * $ratio)
+      $y1 = [int](([double]$a.y + [double]$a.h / 2) * $ratio)
+      $x2 = [int](([double]$b.x + [double]$b.w - 2) * $ratio)
+      $y2 = [int](([double]$b.y + [double]$b.h / 2) * $ratio)
+      Send-AhkKeys $app @("drag:$x1,$y1,$x2,$y2")
+      Wait-Idle 400
+      return
+    }
+    Start-Sleep -Milliseconds 120
+  }
+  throw "no on-screen words '$from' and '$to'"
+}
+
 function Get-FocusedName {
   $el = [System.Windows.Automation.AutomationElement]::FocusedElement
   if ($null -eq $el) { return '' }
@@ -156,26 +338,37 @@ function Get-AutoHotkey {
 # Tokens: alt+6 enter down gi shift+c escape alt+] type:why? …
 function Send-AhkKeys([System.Diagnostics.Process]$app, [string[]]$tokens) {
   Assert-CaseTimeLeft
-  $start = [System.Diagnostics.ProcessStartInfo]::new((Get-AutoHotkey))
-  # /ErrorStdOut: a script error is text here, not a dialog that waits for someone.
-  $start.ArgumentList.Add('/ErrorStdOut')
-  $start.ArgumentList.Add((Join-Path $PSScriptRoot 'ahk\keys.ahk'))
-  $start.ArgumentList.Add("$($app.Id)")
-  foreach ($t in $tokens) { $start.ArgumentList.Add($t) }
-  $start.UseShellExecute = $false
-  $start.RedirectStandardOutput = $true
-  $start.RedirectStandardError = $true
-  $keys = [System.Diagnostics.Process]::Start($start)
-  if (-not $keys.WaitForExit(20000)) {
-    $keys.Kill()
-    throw "ahk keys hung: $($tokens -join ' ')"
-  }
-  if ($keys.ExitCode -ne 0) {
+  for ($try = 1; ; $try++) {
+    $start = [System.Diagnostics.ProcessStartInfo]::new((Get-AutoHotkey))
+    # /ErrorStdOut: a script error is text here, not a dialog that waits for someone.
+    $start.ArgumentList.Add('/ErrorStdOut')
+    $start.ArgumentList.Add((Join-Path $PSScriptRoot 'ahk\keys.ahk'))
+    $start.ArgumentList.Add("$($app.Id)")
+    foreach ($t in $tokens) { $start.ArgumentList.Add($t) }
+    $start.UseShellExecute = $false
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $keys = [System.Diagnostics.Process]::Start($start)
+    if (-not $keys.WaitForExit(20000)) {
+      $keys.Kill()
+      throw "ahk keys hung: $($tokens -join ' ')"
+    }
+    if ($keys.ExitCode -eq 0) {
+      Wait-Idle 200
+      Assert-CaseTimeLeft
+      return
+    }
     $output = $keys.StandardOutput.ReadToEnd() + $keys.StandardError.ReadToEnd()
+    # A window coming to the front can miss the activation by a moment (seen in unattended runs).
+    # It was never active, so no key was sent: bring it up once more and retry.
+    if ($try -lt 2 -and $output -match 'lost the foreground|WinWaitActive failed') {
+      Activate-App $app | Out-Null
+      Wait-Idle 400
+      Assert-CaseTimeLeft
+      continue
+    }
     throw "ahk keys failed (exit $($keys.ExitCode)): $($tokens -join ' ') $output"
   }
-  Wait-Idle 200
-  Assert-CaseTimeLeft
 }
 
 # One result line, the same layout for plain and verify cases, made to be split on whitespace into
@@ -307,7 +500,7 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
 # Verify cases (cases/verify-*.ps1) ----------------------------------------------------------------
 
 # The status fields they read; the app writes its own number (lib/ui/interactive_snapshot.dart).
-$global:InteractiveProbeVersion = 3
+$global:InteractiveProbeVersion = 5
 
 # Poll until $test, given the status, says true; the status then, or $null after $waitMs. A status
 # that could not be read (no probe field) is never handed to $test.
@@ -329,9 +522,18 @@ function Get-Status {
 }
 
 # Alt+<digit>; Enter only when that left the keyboard somewhere else than the mode's pane.
+# The rail key can be lost when the window was still coming to the front (seen once in a verify
+# run), so it is sent once more before the case is called unable to run.
 function Enter-Mode([System.Diagnostics.Process]$app, [int]$digit, [string]$mode, [string]$focus) {
-  Send-AhkKeys $app @("alt+$digit")
-  Wait-InteractiveMode $mode
+  for ($try = 1; ; $try++) {
+    Send-AhkKeys $app @("alt+$digit")
+    try {
+      Wait-InteractiveMode $mode 5000
+      break
+    } catch {
+      if ($try -ge 2) { throw }
+    }
+  }
   if ($null -eq (Wait-Status { param($s) $s.focus -eq $focus } 2000)) { Send-AhkKeys $app @('enter') }
   Wait-InteractiveFocus $focus
 }

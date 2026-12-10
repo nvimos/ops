@@ -7,6 +7,7 @@ import 'history_autofetch.dart';
 import 'history_columns.dart';
 import 'history_graph.dart';
 import 'history_panes.dart';
+import 'history_lanes.dart';
 import 'history_unmerged.dart';
 import 'session.dart';
 import 'shown_gate.dart';
@@ -14,6 +15,7 @@ import 'shown_gate.dart';
 export 'history_columns.dart';
 export 'history_graph.dart';
 export 'history_panes.dart';
+export 'history_lanes.dart';
 export 'history_unmerged.dart';
 
 /// The time ranges of the History graph, narrow to wide; the label steps to the next one, and from
@@ -48,6 +50,9 @@ enum HistoryRange {
 
 /// Which part of the History mode has the keys.
 enum HistoryPane { list, files, diff }
+
+/// The views of the History mode: the graph with its detail, and the full-pane ones beside it.
+enum HistorySub { graph, unmerged, lanes, worktrees }
 
 /// Commits per load; the next page comes when the list reaches its end.
 const historyPage = 500;
@@ -90,17 +95,43 @@ class HistoryState extends ChangeNotifier {
 
   // The unmerged map ------------------------------------------------------------------------------
 
-  /// The full-pane map of the checked-out branch and the branches not merged into it.
-  bool overview = false;
+  /// Which view fills the pane: the graph with its detail, or one of the full-pane sub views (all
+  /// but the graph read the same load, [loadUnmerged]).
+  HistorySub sub = HistorySub.graph;
 
-  /// Its data, and what it is doing while it loads; null with no error before the first load.
+  /// The map of the checked-out branch and the branches not merged into it.
+  bool get overview => sub == HistorySub.unmerged;
+
+  /// The Lanes view: one column per unmerged branch, no crossing lines.
+  bool get lanes => sub == HistorySub.lanes;
+
+  /// The table of the repository's worktrees.
+  bool get worktreeTable => sub == HistorySub.worktrees;
+
+  /// A full-pane view stands in for the graph.
+  bool get subView => sub != HistorySub.graph;
+
+  /// The map's and the lanes' data, and what it is doing while it loads; null with no error before
+  /// the first load.
   UnmergedMap? unmerged;
+  LanesMap? lanesMap;
   bool unmergedLoading = false;
   String? unmergedError;
 
-  /// Told when [overview] flips, so the shell swaps the split and the map without rebuilding both
-  /// on every other notification.
-  final overviewChanged = ValueNotifier<bool>(false);
+  /// Every worktree of the repository, the main checkout first (empty when it cannot be told), and
+  /// why it could not be told.
+  List<Worktree> worktreeList = const [];
+  String? worktreeError;
+
+  /// The branches checked out in a linked worktree: branch → folder.
+  Map<String, String> get worktrees => {
+    for (final w in worktreeList)
+      if (!w.isMain && w.branch != null) w.branch!: w.path,
+  };
+
+  /// Told when the shown [sub] changes (not on every other notification), so the shell swaps the
+  /// split and the sub views, and the view bar moves its highlight, without rebuilding both.
+  final overviewChanged = ValueNotifier<HistorySub>(HistorySub.graph);
 
   int _unmergedGen = 0;
 
@@ -255,7 +286,10 @@ class HistoryState extends ChangeNotifier {
     }
     final saved = session.prefs.text(_rangeKey) != null;
     loading = true;
-    if (overview) unmerged = null; // reloaded after this history load, below
+    if (subView) {
+      unmerged = null; // reloaded after this history load, below
+      lanesMap = null;
+    }
     notifyListeners();
     try {
       final remotesRead = _remoteBranches(b); // beside the branches: one round trip less on the relay
@@ -295,7 +329,7 @@ class HistoryState extends ChangeNotifier {
       }
     }
     // History changed under the map: load it again while it is the pane on screen.
-    if (gen == _gen && !_disposed && overview) loadUnmerged();
+    if (gen == _gen && !_disposed && subView) loadUnmerged();
   }
 
   /// The remotes and their branches, for the graph's labels and the ref filter; none when the
@@ -369,11 +403,36 @@ class HistoryState extends ChangeNotifier {
   void stepRange() => setRange(range.next);
 
   /// Open or close the unmerged map; opening loads it afresh.
-  void toggleOverview() {
-    overview = !overview;
+  void toggleOverview() => _toggle(HistorySub.unmerged);
+
+  /// Back to the graph from whichever sub view is shown.
+  void showGraph() {
+    if (subView) _toggle(sub);
+  }
+
+  /// The next view in the order of the view bar: Graph, Unmerged, Lanes, Worktrees, Graph...
+  void nextSub() {
+    sub = HistorySub.values[(sub.index + 1) % HistorySub.values.length];
+    _viewChanged();
+  }
+
+  /// Open or close the Lanes view (it shares the load with the map).
+  void toggleLanes() => _toggle(HistorySub.lanes);
+
+  /// Open or close the table of worktrees (the same load).
+  void toggleWorktrees() => _toggle(HistorySub.worktrees);
+
+  /// A view's own key opens it, or goes back to the graph when it is the one shown; from another
+  /// sub view it goes there.
+  void _toggle(HistorySub to) {
+    sub = sub == to ? HistorySub.graph : to;
+    _viewChanged();
+  }
+
+  void _viewChanged() {
     unmergedError = null;
-    overviewChanged.value = overview;
-    if (overview) loadUnmerged();
+    overviewChanged.value = sub;
+    if (subView) loadUnmerged();
     notifyListeners();
   }
 
@@ -387,14 +446,29 @@ class HistoryState extends ChangeNotifier {
     unmergedError = null;
     notifyListeners();
     try {
+      // first and on its own: an older relay lacks it, and the map and the lanes still load
+      try {
+        final list = await b.worktrees();
+        if (gen == _unmergedGen && !_disposed) {
+          worktreeList = list;
+          worktreeError = null;
+        }
+      } catch (e) {
+        if (gen == _unmergedGen && !_disposed) {
+          worktreeList = const [];
+          worktreeError = '$e';
+        }
+      }
       final br = await b.branches();
       final commits = await b.graph(limit: 4000, since: '');
       if (gen != _unmergedGen || _disposed) return;
       final graph = HistoryGraph.build(commits, br.list, current: br.current, complete: false);
       unmerged = buildUnmergedMap(br, graph);
+      lanesMap = buildLanes(br, graph);
     } catch (e) {
       if (gen != _unmergedGen || _disposed) return;
       unmerged = null;
+      lanesMap = null;
       unmergedError = '$e';
     } finally {
       if (gen == _unmergedGen && !_disposed) {

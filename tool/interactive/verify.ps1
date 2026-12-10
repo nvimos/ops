@@ -35,6 +35,27 @@ function Set-FixtureFile([string]$repo, [string]$name, [string]$text) {
   [IO.File]::WriteAllText((Join-Path $repo $name), "$text`n")
 }
 
+# Adds a bare origin beside the fixture and a remote-only branch, then leaves the fixture on main
+# with no local twin of it. [change] runs on the branch first (write files with Set-FixtureFile).
+# Returns the branch's commit sha, as the remote's ref holds it.
+function New-FixtureRemoteBranch {
+  param([string]$repo, [string]$branch, [scriptblock]$change = $null)
+  $bare = Join-Path (Split-Path -Parent $repo) 'origin.git'
+  New-Item -ItemType Directory -Force -Path $bare | Out-Null
+  $out = & git init --bare -q -b main $bare 2>&1
+  if ($LASTEXITCODE -ne 0) { throw "git init --bare $bare failed: $($out -join ' ')" }
+  Invoke-Git $repo remote add origin $bare | Out-Null
+  Invoke-Git $repo push -q -u origin main | Out-Null
+  Invoke-Git $repo switch -q -c $branch | Out-Null
+  if ($null -ne $change) { & $change $repo }
+  Invoke-Git $repo add -A | Out-Null
+  Invoke-Git $repo commit -q -m "on $branch" | Out-Null
+  Invoke-Git $repo push -q -u origin $branch | Out-Null
+  Invoke-Git $repo switch -q main | Out-Null
+  Invoke-Git $repo branch -q -D $branch | Out-Null
+  return (Invoke-Git $repo rev-parse "refs/remotes/origin/$branch")
+}
+
 # The file's text without the last newline; '<no file>' when it is not there.
 function Get-FixtureFile([string]$repo, [string]$name) {
   $path = Join-Path $repo $name

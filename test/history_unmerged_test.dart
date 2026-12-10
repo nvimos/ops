@@ -35,39 +35,50 @@ Branches branches({String? current = 'main', List<Branch>? list}) =>
     Branches({'current': current, 'branches': [for (final x in list ?? _branches) {'name': x.name, 'sha': x.sha, 'date': x.date.millisecondsSinceEpoch ~/ 1000, 'subject': x.subject}]});
 
 void main() {
-  test('root main: only branches off it, stacked ones at increasing depth; merged and elsewhere excluded', () {
+  test('root main: branches off it, stacked ones at increasing depth; merged excluded', () {
     final map = buildUnmergedMap(branches(), HistoryGraph.build(_commits, _branches, current: 'main'))!;
     expect(map.root, 'main');
-    expect(map.branches.map((x) => x.name), ['main', 'feature-a', 'feature-c', 'feature-b']);
-    expect(map.branches.map((x) => x.depth), [0, 1, 2, 1]);
-    expect(map.branches.map((x) => x.parentName), [null, 'main', 'feature-a', 'main']);
-    expect(map.branches.map((x) => x.isRoot), [true, false, false, false]);
-    expect(map.branches.map((x) => x.ahead), [2, 2, 1, 1]);
+    // off-merged forks from the merged branch, which is in main's history: it is off main too
+    expect(map.branches.map((x) => x.name), ['main', 'off-merged', 'feature-a', 'feature-c', 'feature-b']);
+    expect(map.branches.map((x) => x.depth), [0, 1, 1, 2, 1]);
+    expect(map.branches.map((x) => x.parentName), [null, 'main', 'main', 'feature-a', 'main']);
+    expect(map.branches.map((x) => x.isRoot), [true, false, false, false, false]);
+    expect(map.branches.map((x) => x.ahead), [2, 1, 2, 1, 1]);
     expect(map.branches.map((x) => x.name), isNot(contains('merged')));
-    expect(map.stacked, 3);
-    expect(map.elsewhere, 1); // off-merged, whose chain goes through a merged branch
+    expect(map.stacked, 4);
+    expect(map.elsewhere, 0);
   });
 
-  test('root a checked-out branch: its stacked child is included; a sibling off main is elsewhere', () {
+  test('root main moved past the fork points: the branches still sit under main', () {
+    // main gains m3 after feature-a, feature-b and off-merged were made: its tip is in none of them
+    final moved = [c('m3', ['m2'], 990, 'later on main', ['main']), ..._commits.map((x) => x.sha == 'm2' ? c('m2', ['m1', 'mg'], 900, "Merge branch 'merged'") : x)];
+    final list = [b('main', 'm3', 990, 'later on main'), ..._branches.where((x) => x.name != 'main')];
+    final map = buildUnmergedMap(branches(list: list), HistoryGraph.build(moved, list, current: 'main'))!;
+    expect(map.branches.map((x) => x.name), ['main', 'off-merged', 'feature-a', 'feature-c', 'feature-b']);
+    expect(map.branches.map((x) => x.parentName), [null, 'main', 'main', 'feature-a', 'main']);
+    expect(map.elsewhere, 0);
+  });
+
+  test('root a checked-out branch: what git branch --no-merged lists, siblings too; main is merged', () {
     final map = buildUnmergedMap(branches(current: 'feature-a'), HistoryGraph.build(_commits, _branches, current: 'feature-a'))!;
     expect(map.root, 'feature-a');
-    expect(map.branches.map((x) => x.name), ['feature-a', 'feature-c']);
-    expect(map.branches[1].parentName, 'feature-a');
-    expect(map.branches.map((x) => x.name), isNot(contains('feature-b')));
-    expect(map.elsewhere, 2); // feature-b (off main) and off-merged (off the merged branch)
+    expect(map.branches.map((x) => x.name), ['feature-a', 'off-merged', 'feature-c', 'feature-b']);
+    expect(map.branches.map((x) => x.parentName), [null, 'feature-a', 'feature-a', 'feature-a']);
+    expect(map.branches.map((x) => x.name), isNot(contains('main')));
+    expect(map.elsewhere, 0);
   });
 
   test('a detached HEAD falls back to the default branch', () {
     final map = buildUnmergedMap(branches(current: null), HistoryGraph.build(_commits, _branches, current: null))!;
     expect(map.root, 'main');
-    expect(map.branches.map((x) => x.name), ['main', 'feature-a', 'feature-c', 'feature-b']);
+    expect(map.branches.map((x) => x.name), ['main', 'off-merged', 'feature-a', 'feature-c', 'feature-b']);
   });
 
   test('a branch missing from the graph is counted elsewhere, not forced under the root', () {
     final loaded = _commits.where((x) => x.sha != 'b1').toList();
     final map = buildUnmergedMap(branches(), HistoryGraph.build(loaded, _branches, current: 'main'))!;
     expect(map.branches.map((x) => x.name), isNot(contains('feature-b')));
-    expect(map.elsewhere, 2); // feature-b (not loaded) and off-merged
+    expect(map.elsewhere, 1); // feature-b, not loaded
   });
 
   test('no branches or no root: no map', () {
