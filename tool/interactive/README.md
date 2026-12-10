@@ -83,6 +83,8 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-key-tokens               | TASK-303 | left, right, home, end, delete in a field   |
 | verify-planning-follows         | TASK-266 | Ops follows planning files changing on disk |
 | verify-no-console-window        | TASK-159 | no console window opening a local folder    |
+| verify-local-editor-open        | TASK-160 | Tasks: `o` opens the file in the editor     |
+| verify-local-editor-missing     | TASK-160 | an editor that cannot start: a message      |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
@@ -102,7 +104,7 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
   (the dialog button with the keyboard), `input` (the focused field), `texts` (the words on
   screen, deduplicated: `Text` and `SelectableText`), `boxes` (the same words with their position
   and size, for the pointer), `dpr` (logical to client pixels), `branch`, `statusRead` and `files`
-  (`lib/ui/interactive_snapshot.dart`)
+  (`lib/ui/interactive_snapshot.dart`), and `notice` (the notice bar's message, a failed action)
 - Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of

@@ -1,0 +1,46 @@
+{
+  "run": {
+    "started": "2026-12-09T06:51:50",
+    "commit": "ce0ab2b",
+    "checkout": "ce0ab2b interactive: a run of one case keeps the other cases' screenshots",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-160\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-local-editor-missing",
+      "task": "TASK-160",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "could-not-run",
+      "ms": 15185,
+      "declared": [
+        "message",
+        "still-running"
+      ],
+      "checks": [],
+      "problem": "after `o` no message came: the task may not have been selected",
+      "shots": [
+        "verify-local-editor-missing-message.png",
+        "verify-local-editor-missing-stopped.png"
+      ]
+    },
+    {
+      "case": "verify-local-editor-open",
+      "task": "TASK-160",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "could-not-run",
+      "ms": 15544,
+      "declared": [
+        "editor-started"
+      ],
+      "checks": [],
+      "problem": "after `o` the editor was not started: the task may not have been selected",
+      "shots": [
+        "verify-local-editor-open-task-selected.png",
+        "verify-local-editor-open-after-o.png",
+        "verify-local-editor-open-stopped.png"
+      ]
+    }
+  ]
+}

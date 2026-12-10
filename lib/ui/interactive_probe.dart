@@ -74,7 +74,11 @@ class InteractiveProbe {
       'mode': _session.shownMode.value ?? '',
       'done': _control.done,
       'error': _control.error,
-      ...interactiveSnapshot(connected ? _session.store.status : null, tasks: tasksSource?.call() ?? const []),
+      ...interactiveSnapshot(
+        connected ? _session.store.status : null,
+        tasks: tasksSource?.call() ?? const [],
+        notice: _session.notices.current?.message ?? '',
+      ),
     });
     if (!force && state == _written) return;
     // seq and ms lead, so the state itself compares equal from one write to the next.

@@ -62,6 +62,8 @@ void main() {
     expect(withTasks['tasks'], [
       {'id': 'TASK-1', 'verify': [1, 2]},
     ]);
+    expect(s['notice'], '');
+    expect(interactiveSnapshot(null, notice: 'Could not start X')['notice'], 'Could not start X');
   });
 
   testWidgets('the words on screen, Text and SelectableText', (t) async {
