@@ -82,6 +82,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-change-due-menu          | TASK-295 | the Due menu writes a proposal's Due: line  |
 | verify-key-tokens               | TASK-303 | left, right, home, end, delete in a field   |
 | verify-planning-follows         | TASK-266 | Ops follows planning files changing on disk |
+| verify-no-console-window        | TASK-159 | no console window opening a local folder    |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.

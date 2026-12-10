@@ -1,0 +1,35 @@
+{
+  "run": {
+    "started": "2026-12-09T06:49:21",
+    "commit": "595a54d",
+    "checkout": "595a54d interactive: verify case for no console window on opening a folder (TASK-159)",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-159\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-no-console-window",
+      "task": "TASK-159",
+      "proposal": "purrage-local-git-backend",
+      "verdict": "failed",
+      "ms": 1663,
+      "declared": [
+        "gui-subsystem",
+        "no-console-window"
+      ],
+      "checks": [
+        {
+          "id": "gui-subsystem",
+          "held": false,
+          "expected": "the PE subsystem of ops.exe is 2 (Windows GUI)",
+          "happened": "subsystem 3 of C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-159\\build\\windows\\x64\\runner\\Debug\\ops.exe"
+        }
+      ],
+      "problem": "check 'gui-subsystem' did not hold: expected the PE subsystem of ops.exe is 2 (Windows GUI); subsystem 3 of C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-159\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+      "shots": [
+        "verify-no-console-window-stopped.png"
+      ]
+    }
+  ]
+}
