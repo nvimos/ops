@@ -99,6 +99,14 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
     worktree holds the branch (`'main' is already used by worktree at '<folder>'`) shows
     "Switch to that worktree", which opens that folder (local backend; with Neovim no button)
 
+- A branch is never brought up to date by merging base into it (the user, 2026-12-10)
+  - such a merge pulls into the branch everything base gained meanwhile, work the branch is not
+    about, and its history then mixes the two
+  - when base moved: refuse what would need it, say why (name the new commits on base) and offer a
+    rebase onto the new base
+  - this holds for a PR branch and for a merge branch (`merge/<head>`) alike; the one merge of a
+    branch is into its base
+
 - Modals (the discard, merge and archive questions, the forms)
   - the title and the text of every modal are selectable, so a warning can be copied or quoted
     - one drag selects across the title and the text

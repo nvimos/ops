@@ -113,6 +113,17 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
             `=======` line; the error names the file and the first marker line, and the file stays
             unresolved
           - "finish" (enabled once every file is added) completes the merge; "abort" throws it away
+          - planned, not built (OpenSpec change `ops-merge-finish-split`, TASK-308); **not settled**:
+            the buttons, their names and where they sit may still change, read this as the
+            direction, not the final look
+            - "commit": commits the merge in its worktree on a branch `merge/<head>` and stops, so
+              it can be tested there and fixes committed on top
+            - "merge into <base>": fast-forwards base to `merge/<head>`, then removes the worktree
+              and the branch; base moved meanwhile: refused with the new commits named, and a
+              rebase of `merge/<head>` onto the new base offered (never base merged into it)
+            - "back into <head>": the work goes to the branch the merge started from; how is open
+            - "finish" stays as the one-click path for now, likely to go later
+            - Settings: merge worktrees in the temp folder (default) or beside the main checkout
           - the view checks again when it opens; when the branches now merge cleanly:
             - nothing was resolved or edited in the open merge: it is removed, the merge is made
               plain and a note says the conflicts are gone
