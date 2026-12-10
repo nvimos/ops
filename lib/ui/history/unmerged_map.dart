@@ -31,7 +31,7 @@ class UnmergedMapView extends StatelessWidget {
           ? const Center(child: Spinner())
           : const Empty('No local branches to map');
     }
-    if (map.branches.length <= 1) return Empty('No unmerged branches off ${map.root}.');
+    if (map.branches.length <= 1) return Empty(_emptyText(map));
     return Column(
       children: [
         _Legend(map: map),
@@ -39,6 +39,13 @@ class UnmergedMapView extends StatelessWidget {
         Expanded(child: _MapBody(map: map)),
       ],
     );
+  }
+
+  /// The empty state still says how many unmerged branches sit elsewhere, so it never reads as none.
+  static String _emptyText(UnmergedMap map) {
+    final n = map.elsewhere;
+    final none = 'No unmerged branches off ${map.root}.';
+    return n == 0 ? none : '$none $n unmerged branch${n == 1 ? '' : 'es'} elsewhere.';
   }
 }
 

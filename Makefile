@@ -63,16 +63,22 @@ crawl: ## the Repos crawl in the terminal (dir= depth= limit= skips=1)
 # off when done, including when a later step fails (tool/release_steps.ps1). The release workflow
 # does the same configure step; its runner is thrown away, so a failed job there leaves nothing on.
 
+# A running copy of the exe a build writes is moved aside, or, when Windows refuses that, closed
+# after a prompt; kill=1 kills it without asking. Only processes of that very file (tool/free_exe.ps1).
+kill ?=
+kill_flag = $(if $(kill),-Kill)
+
 # build/windows/x64/runner/Debug, the exe run and live use.
-dev: ## debug exe (fast, PDF off)
+dev: ## debug exe (fast, PDF off; kill=1)
+	pwsh -NoProfile -File tool/free_exe.ps1 -Exe 'build/windows/x64/runner/Debug/ops.exe' $(kill_flag)
 	$(flutter) build windows --debug
 
 version ?= $(shell pwsh -NoProfile -Command "Get-Date -Format yyyy-MM-dd")
 
 # dist/ops-windows-x64-<version>-single.exe (version= defaults to today), copied to
 # ~/.local/bin/ops.exe; needs Enigma Virtual Box. A bare Release ops.exe would need its dll and data/.
-single: ## one-file exe, all options, installed to ~/.local/bin
-	pwsh -NoProfile -File tool/release_steps.ps1 -Mode single -Version '$(version)' -Flutter '$(flutter)'
+single: ## one-file exe, all options, installed to ~/.local/bin (kill=1)
+	pwsh -NoProfile -File tool/release_steps.ps1 -Mode single -Version '$(version)' -Flutter '$(flutter)' $(kill_flag)
 
 # The zip and the one-file exe from one build, uploaded as a GitHub *prerelease* v<version> of
 # nvimos/ops. Promote it to Latest with `make promote tag=v…` or the Promote workflow after a try-out.

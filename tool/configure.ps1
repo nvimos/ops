@@ -9,8 +9,15 @@ param(
   [ValidateSet('', 'on', 'off')][string]$Markdown = '',
   [ValidateSet('', 'on', 'off')][string]$Html = '',
   [ValidateSet('', 'on', 'off')][string]$AsciiDoc = '',
+  # Every option at once; a named option given beside it wins (-AllOn -Pdf off).
+  [switch]$AllOn,
+  [switch]$AllOff,
+  # Every option back to its default (the everyday build: PDF off, the rest on).
+  [switch]$Defaults,
   [string]$Flutter = 'flutter'
 )
+if (@($AllOn, $AllOff, $Defaults | Where-Object { $_ }).Count -gt 1) { throw 'one of -AllOn, -AllOff, -Defaults' }
+$all = if ($AllOn) { 'on' } elseif ($AllOff) { 'off' } else { '' }
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $file = Join-Path $root 'pubspec_overrides.yaml'
@@ -22,6 +29,7 @@ $options = @(
   [pscustomobject]@{ Name = 'html'; Package = 'ops_html'; Default = 'on'; Want = $Html }
   [pscustomobject]@{ Name = 'asciidoc'; Package = 'ops_asciidoc'; Default = 'on'; Want = $AsciiDoc }
 )
+foreach ($o in $options) { if (-not $o.Want) { $o.Want = if ($Defaults) { $o.Default } else { $all } } }
 
 $text = if (Test-Path $file) { Get-Content -Raw $file } else { '' }
 foreach ($o in $options) {
@@ -34,8 +42,13 @@ if (-not $asked) {
   return
 }
 
+# Every option asked for is reported with its state, also one that already had it (make single asks
+# for all four and showed only `on pdf`, the one that changed).
 $changed = @($asked | Where-Object { $_.Want -ne $_.Now })
-if (-not $changed) { return }
+if (-not $changed) {
+  foreach ($o in $asked) { '{0,3} {1}' -f $o.Now, $o.Name }
+  return
+}
 foreach ($o in $changed) { $o.Now = $o.Want }
 
 $overrides = @($options | Where-Object { $_.Now -ne $_.Default })
@@ -49,4 +62,4 @@ try {
   & $Flutter pub get *> $null
   if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed' }
 } finally { Pop-Location }
-foreach ($o in $changed) { '{0,3} {1}' -f $o.Now, $o.Name }
+foreach ($o in $asked) { '{0,3} {1}' -f $o.Now, $o.Name }

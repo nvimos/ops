@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../local/diff_parse.dart' show parseCombinedDiff;
+import '../local/git_repo.dart' show GitException;
 import '../rpc/client.dart';
 import '../timing/ui_timing.dart';
 import 'models.dart';
@@ -216,6 +217,16 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<Set<String>> merged(String base) async => asList(await _git('merged', [base])).map(str).toSet();
   @override
+  Future<List<Worktree>> worktrees() async =>
+      [for (final e in asList(await _git('worktrees', const []))) Worktree.from(asMap(e))];
+  @override
+  Future<List<String>> worktreeChanges(String path) async =>
+      asList(await _git('worktree_changes', [path])).map(str).toList();
+  @override
+  Future<void> detachWorktree(String path) async {
+    await _git('detach_worktree', [path]);
+  }
+  @override
   Future<List<GraphCommit>> graph({
     int limit = 500,
     int skip = 0,
@@ -359,8 +370,54 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> mergeAdd(String path, String file) => _lua('nvimos.merge', 'add', [path, file]);
   @override
+  Future<MergeSides> mergeSides(String path, String file) async =>
+      throw GitException('nvimos: the relay has no merge view yet; open the repository in local mode');
+  @override
+  Future<void> mergeWrite(String path, String file, String text) async =>
+      throw GitException('nvimos: the relay has no merge view yet; open the repository in local mode');
+  @override
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async =>
       MergeOutcome.from(await _lua('nvimos.merge', 'finish', [base, head, path, how.name]));
+  /// The relay has no merge steps yet (OpenSpec change `ops-merge-finish-split`): Finish only.
+  static const _noSteps = 'nvimos: the relay cannot commit a merge apart from finishing it yet; use finish, '
+      'or open the repository in local mode';
+
+  @override
+  Future<String> mergeCommit(String base, String head, String path) async {
+    try {
+      return str(await _newLua('nvimos.merge', 'commit', [base, head, path]));
+    } on RelayLacks {
+      throw GitException(_noSteps);
+    }
+  }
+
+  @override
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async {
+    try {
+      return MergeOutcome.from(await _newLua('nvimos.merge', 'into', [base, head, path, how.name]));
+    } on RelayLacks {
+      throw GitException(_noSteps);
+    }
+  }
+
+  @override
+  Future<String> mergeRebaseCommitted(String base, String head, String path) async {
+    try {
+      return str(await _newLua('nvimos.merge', 'rebase_committed', [base, head, path]));
+    } on RelayLacks {
+      throw GitException(_noSteps);
+    }
+  }
+
+  @override
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way) async => throw GitException(_noSteps);
+
+  @override
+  Future<BackStep> mergeBackContinue(String base, String head, String path) async => throw GitException(_noSteps);
+
+  @override
+  Future<void> mergeBackAbort(String head, String path) async => throw GitException(_noSteps);
+
   @override
   Future<void> mergeAbort(String path) => _lua('nvimos.merge', 'abort', [path]);
 
