@@ -161,6 +161,18 @@ void main() {
     expect(await m.st.fastForward(how: CheckoutHow.stash), isNull);
     expect(m.st.fastForwardOffer, isNull);
     expect(await head(m.repo.work), (await git(m.repo.work, ['rev-parse', 'origin/main'])).trim());
+
+    // the upstream changed the edited file too: the edit stays in the stash, the file gets no
+    // conflict markers (verify-remote-fast-forward, 2026-12-10)
+    await m.repo.peerPush(peer, 'main', file: 'clash.txt');
+    await git(m.repo.work, ['fetch', '-q', 'origin']);
+    await File('${m.repo.work.path}/clash.txt').writeAsString('mine\n');
+    await git(m.repo.work, ['add', 'clash.txt']);
+    await m.st.refresh();
+    await m.st.loadRemotes();
+    expect(await m.st.fastForward(how: CheckoutHow.stash), contains('clash.txt'));
+    expect(await File('${m.repo.work.path}/clash.txt').readAsString(), isNot(contains('<<<<<<<')));
+    expect(await git(m.repo.work, ['stash', 'list']), contains('nvimos: before fast-forwarding'));
   }, timeout: const Timeout(Duration(seconds: 30))); // about 10 s of git on Windows
 
   group('settings:', () {

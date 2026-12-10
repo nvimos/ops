@@ -353,13 +353,24 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
       return;
     }
     // Unlike a switch, the changes come back: the branch is the same one, only further on (as the
-    // relay does). A pop that does not apply keeps them in the stash and says so.
+    // relay does). Changes to a file the fast-forward changed too stay in the stash: popping them
+    // conflicts, and git then writes its conflict markers into the user's file (found by the
+    // verify run of 2026-12-10, verify-remote-fast-forward).
+    final before = (await _git(['rev-parse', 'HEAD'])).stdout.trim();
     await _git(['stash', 'push', '-q', '-m', 'nvimos: before fast-forwarding $branch']);
     try {
       await _git(['merge', '--ff-only', '-q', upstream]);
     } on Object {
       await _git(['stash', 'pop', '-q'], ok: {0, 1});
       rethrow;
+    }
+    Iterable<String> names(ProcessOutput r) => '${r.stdout}'.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty);
+    final moved = names(await _git(['diff', '--name-only', before, 'HEAD'])).toSet();
+    final both = names(await _git(['stash', 'show', '--name-only', 'stash@{0}'])).where(moved.contains).toList();
+    if (both.isNotEmpty) {
+      throw GitException(
+        'nvimos: fast-forwarded; your changes stay in the stash, the fast-forward also changed ${both.join(', ')}',
+      );
     }
     final popped = await _git(['stash', 'pop', '-q'], ok: {0, 1});
     if (popped.exitCode != 0) {

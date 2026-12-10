@@ -42,7 +42,7 @@ function Setup-Case {
 }
 
 function Get-State([string]$Repo) {
-  return "branch='$(Invoke-Git $Repo rev-parse --abbrev-ref HEAD)' a.txt='$(Get-FixtureFile $Repo 'a.txt')' stashes='$(Invoke-Git $Repo stash list)'"
+  return "branch='$(Invoke-Git $Repo rev-parse --abbrev-ref HEAD)' head='$(Invoke-Git $Repo rev-parse --short HEAD)' origin='$(Invoke-Git $Repo rev-parse --short refs/remotes/origin/main)' a.txt='$(Get-FixtureFile $Repo 'a.txt')' stashes='$(Invoke-Git $Repo stash list)'"
 }
 
 function Run-Case {
@@ -62,10 +62,14 @@ function Run-Case {
   Save-Shot $App 'question'
 
   Click-Uia $App $root 'Stash and fast-forward'
-  [void](Wait-Status { (Invoke-Git $Repo rev-parse HEAD) -eq $upstreamSha } 12000)
+  # Both: HEAD and the working tree are written one after the other, and a check between the two
+  # failed (the corner window, 2026-12-10: HEAD moved, a.txt not yet).
+  [void](Wait-Status { (Invoke-Git $Repo rev-parse HEAD) -eq $upstreamSha -and (Get-FixtureFile $Repo 'a.txt') -eq 'upstream' } 12000)
   $state = Get-State $Repo
-  Assert-Check 'forwarded' ((Invoke-Git $Repo rev-parse HEAD) -eq $upstreamSha -and (Get-FixtureFile $Repo 'a.txt') -eq 'upstream') `
-    'HEAD is origin/main and a.txt is the upstream text' $state
+  $head = Invoke-Git $Repo rev-parse HEAD
+  $text = Get-FixtureFile $Repo 'a.txt'
+  Assert-Check 'forwarded' ($head -eq $upstreamSha -and $text -eq 'upstream') `
+    'HEAD is origin/main and a.txt is the upstream text' "$state seen: head=$head upstream=$upstreamSha a.txt='$text'"
   Assert-Check 'kept-work' ((Invoke-Git $Repo stash list) -ne '') 'the edit is in a stash' $state
   Save-Shot $App 'forwarded'
 }
