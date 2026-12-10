@@ -150,27 +150,68 @@ bool _same(List<String> a, List<String> b) {
 /// neighbouring lines, so "take both" also copies each side's old copy of the lines only the other
 /// side changed. Here line n of the region takes the side that changed it (ours on `b -> B`, theirs on
 /// `d -> d2`), the shared change when both made the same, and both, ours first, when both changed it
-/// differently; the lines one side added past the other's end follow. A suggestion the user sees and
-/// can undo: it lines the sides up by position, which is right for edits in place and may not be for
-/// a line inserted in the middle (found by the merge view trials, TASK-310).
+/// differently. Each side is lined up with the base first (lines it kept are matched, so a line
+/// inserted before a kept one stays an insertion); a run of base lines a side changed takes that
+/// side's lines one per base line, and the lines left over go after the run. Insertions at one spot
+/// from both sides are both kept, ours first. A suggestion the user sees and can undo (found by the
+/// merge view trials, TASK-310).
 List<String> combineLines(MergeChunk c) {
-  final b = c.base, o = c.ours, t = c.theirs;
+  final b = c.base;
+  final so = _sideParts(b, c.ours), st = _sideParts(b, c.theirs);
   final out = <String>[];
-  final n = [b.length, o.length, t.length].reduce(_max);
-  for (var i = 0; i < n; i++) {
-    final bl = i < b.length ? b[i] : null, ol = i < o.length ? o[i] : null, tl = i < t.length ? t[i] : null;
-    if (ol == tl) {
-      if (ol != null) out.add(ol);
-    } else if (ol == bl) {
-      if (tl != null) out.add(tl);
-    } else if (tl == bl) {
-      if (ol != null) out.add(ol);
+  void pick(List<String> base, List<String> o, List<String> t) {
+    if (_same(o, t)) {
+      out.addAll(o);
+    } else if (_same(o, base)) {
+      out.addAll(t);
+    } else if (_same(t, base)) {
+      out.addAll(o);
     } else {
-      if (ol != null) out.add(ol);
-      if (tl != null) out.add(tl);
+      out
+        ..addAll(o)
+        ..addAll(t);
     }
   }
+
+  for (var i = 0; i <= b.length; i++) {
+    pick(const [], so.before[i], st.before[i]);
+    if (i < b.length) pick([b[i]], so.line[i], st.line[i]);
+  }
   return out;
+}
+
+/// What one [side] made of each base line: [before] holds the lines it inserted before base line i
+/// (the last entry, i == base.length, the lines at the end), [line] what it put in base line i's
+/// place: the line itself when kept, its replacement, or nothing when deleted.
+({List<List<String>> before, List<List<String>> line}) _sideParts(List<String> base, List<String> side) {
+  final m = matchLines(base, side);
+  final before = [for (var i = 0; i <= base.length; i++) <String>[]];
+  final line = [for (var i = 0; i < base.length; i++) <String>[]];
+  var j = 0, i = 0;
+  while (i < base.length) {
+    if (m[i] != null) {
+      before[i].addAll(side.sublist(j, m[i]!));
+      line[i].add(side[m[i]!]);
+      j = m[i]! + 1;
+      i++;
+      continue;
+    }
+    // a run of base lines this side changed or deleted, up to the next one it kept
+    var i2 = i;
+    while (i2 < base.length && m[i2] == null) {
+      i2++;
+    }
+    final end = i2 < base.length ? m[i2]! : side.length;
+    final got = side.sublist(j, end);
+    for (var k = 0; k < i2 - i && k < got.length; k++) {
+      line[i + k].add(got[k]);
+    }
+    if (got.length > i2 - i) before[i2].addAll(got.sublist(i2 - i));
+    j = end;
+    i = i2;
+  }
+  before[base.length].addAll(side.sublist(j < side.length ? j : side.length));
+  return (before: before, line: line);
 }
 
 /// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
