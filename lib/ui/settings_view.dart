@@ -9,6 +9,7 @@ import 'error_view.dart';
 import 'mode_rail.dart' show Mode, ModeText, RailState;
 import 'nav_keys.dart';
 import 'page_step.dart';
+import 'settings_tools.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'pointer_tooltip.dart';
@@ -273,6 +274,7 @@ class SettingsViewState extends State<SettingsView> {
         _Choice(label: 'Off', query: q, hint: 'only the fetch button fetches', on: !st.fetchRemotes, onTap: () => st.setFetchRemotes(false)),
         _CheckLine.repoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
       ],
+      SettingId.mergeTools => const [MergeToolRows()],
       SettingId.mergeWorktrees => [
         _Choice(label: 'In the temp folder', query: q, hint: '%TEMP%\\nvimos-ops\\<repo>\\merge-<branch>', on: !st.mergeBeside, onTap: () => st.setMergeBeside(false)),
         _Choice(label: 'Beside the checkout', query: q, hint: '<repo>-merge-<branch> next to it', on: st.mergeBeside, onTap: () => st.setMergeBeside(true)),
