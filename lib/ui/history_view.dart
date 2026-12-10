@@ -182,12 +182,13 @@ class HistoryViewState extends State<HistoryView> {
     switch (choice) {
       case _CommitMenu.base:
         base(commit.sha);
-        logNote(context, 'Base set to ${commit.short}.');
+        final note = 'Base set to ${commit.short}. Right-click a commit for head.';
+        logNote(context, note);
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(
             SnackBar(
-              content: Text('Base set to ${commit.short}. Right-click a commit for head.'),
+              content: Text(note),
               duration: const Duration(seconds: 3),
             ),
           );

@@ -2,6 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/local/browser.dart';
+import 'package:nvimos_poc/state/action_failure.dart';
+import 'package:nvimos_poc/state/action_queue.dart';
 import 'package:nvimos_poc/state/log_state.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/auto_status.dart';
@@ -58,6 +60,31 @@ void main() {
     await tester.tap(find.byIcon(Icons.copy));
     expect(copied, contains('TASK-9 completed (status: Needs Test -> Done)'));
     await expectTooltipsInSemantics(tester);
+  });
+
+  // DeepSeek's review, 2026-12-10: the queue keeps 200 reports; the Log read by count and stopped.
+  test('actions past the queue\'s 200 still reach the Log; a failed one is one line, not two', () {
+    final session = Session();
+    final log = LogState(session);
+    addTearDown(log.dispose);
+    final q = session.actions;
+    void report(ActionResult r) {
+      q.reports.add(r);
+      if (q.reports.length > 200) q.reports.removeAt(0);
+      q.reportsChanged.value++;
+    }
+
+    for (var i = 0; i < 205; i++) {
+      report(ActionResult('stage $i', null));
+    }
+    expect(log.entries.first.title, 'stage 204: done');
+    expect(log.entries.where((e) => e.title.startsWith('stage ')).length, 200); // the Log keeps 200
+    report(const ActionResult('commit', 'nothing to commit',
+        failure: ActionFailure(summary: 'nothing to commit', detail: 'nothing to commit\ncommand: git commit')));
+    session.notices.show('nothing to commit', detail: 'nothing to commit');
+    expect(log.entries.where((e) => e.title == 'nothing to commit').length, 1);
+    session.notices.show('Folder not found');
+    expect(log.entries.first.title, 'Folder not found');
   });
 
   // The user, 2026-12-10: every message the UI shows is in the Log too, and the verify runs read it.

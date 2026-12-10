@@ -27,22 +27,34 @@ class LogEntry {
 /// scans, newest first. It never queries git or the filesystem itself.
 class LogState extends ChangeNotifier {
   LogState(this.session) {
-    _seen = session.actions.reports.length;
+    _last = session.actions.reports.lastOrNull;
     session.actions.reportsChanged.addListener(_readReports);
     session.notices.posted.addListener(_onNotice);
     _readReports();
   }
 
-  /// A message the UI showed (the notice bar or a note at the bottom).
+  /// A message the UI showed (the notice bar or a note at the bottom). A failed action's notice
+  /// repeats the action's own report, already in the Log: not a second line (DeepSeek's review,
+  /// 2026-12-10).
   void _onNotice() {
     final n = session.notices.posted.value;
     if (n == null) return;
+    final top = _entries.firstOrNull;
+    if (n.failure && top != null && top.error && identical(top, _lastReportEntry) &&
+        (top.detail == n.detail || top.title == n.message || top.detail.contains(n.message))) {
+      return;
+    }
     _add(LogEntry(at: DateTime.now(), title: n.message, detail: n.detail ?? '', error: n.failure));
   }
 
   final Session session;
   final List<LogEntry> _entries = [];
-  int _seen = 0;
+
+  /// The last action report read. The queue keeps 200 and drops the oldest, so a count of the
+  /// reports read stopped at 200 and every later action was missing from the Log (DeepSeek's
+  /// review, 2026-12-10).
+  ActionResult? _last;
+  LogEntry? _lastReportEntry;
   bool _disposed = false;
 
   List<LogEntry> get entries => List.unmodifiable(_entries);
@@ -50,10 +62,15 @@ class LogState extends ChangeNotifier {
 
   void _readReports() {
     final reports = session.actions.reports;
-    for (var i = _seen; i < reports.length; i++) {
-      _entries.insert(0, _entry(reports[i]));
+    var from = 0;
+    if (_last != null) {
+      final at = reports.lastIndexWhere((r) => identical(r, _last));
+      if (at >= 0) from = at + 1;
     }
-    _seen = reports.length;
+    for (var i = from; i < reports.length; i++) {
+      _entries.insert(0, _lastReportEntry = _entry(reports[i]));
+    }
+    _last = reports.lastOrNull ?? _last;
     _trim();
     notifyListeners();
   }
