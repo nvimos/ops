@@ -5,6 +5,7 @@ import '../dates.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'graph_list.dart';
+import 'lanes_merge.dart';
 
 /// The Lanes view: every branch not merged into the base is a column of its own, the stacks read
 /// downwards, and no line crosses another. Loading, an error with its retry, an empty state, or the
@@ -27,7 +28,7 @@ class LanesView extends StatelessWidget {
       children: [
         _Legend(map: map),
         const Divider(height: 1, color: C.border),
-        Expanded(child: _Body(map: map)),
+        Expanded(child: _Body(state: state, map: map)),
       ],
     );
   }
@@ -56,7 +57,8 @@ class LanesGeometry {
 
   final LanesMap map;
 
-  static const padX = 16.0, padY = 16.0, blockWidth = 136.0, blockHeight = 24.0, gapX = 10.0, gapY = 22.0;
+  /// The left pad has room for a whole name beside the first column (a pill centred on its line).
+  static const padX = 90.0, padY = 16.0, blockWidth = 136.0, blockHeight = 24.0, gapX = 10.0, gapY = 22.0;
 
   double get width => padX * 2 + map.columns * blockWidth + (map.columns - 1) * gapX;
   double get height => padY * 2 + map.tiers * blockHeight + (map.tiers - 1) * gapY;
@@ -67,14 +69,42 @@ class LanesGeometry {
   double centerX(LaneBranch b) => left(b) + blockWidth / 2;
 }
 
-class _Body extends StatelessWidget {
-  const _Body({required this.map});
+class _Body extends StatefulWidget {
+  const _Body({required this.state, required this.map});
 
+  final HistoryState state;
   final LanesMap map;
+
+  @override
+  State<_Body> createState() => _BodyState();
+}
+
+class _BodyState extends State<_Body> {
+  /// The branches whose pill shows its whole name (a click toggles it).
+  final _whole = <String>{};
+
+  LanesMap get map => widget.map;
+
+  void _toggle(LaneBranch b) => setState(() => _whole.remove(b.name) || _whole.add(b.name));
+
+  /// The pill's right-click menu: Merge into its parent. The base has no parent, so no menu.
+  Future<void> _menu(LaneBranch b, Offset at) async {
+    final parent = b.parentName;
+    if (parent == null) return;
+    final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final choice = await showMenu<bool>(
+      context: context,
+      position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
+      items: [PopupMenuItem(value: true, height: 32, child: Text('Merge into $parent'))],
+    );
+    if (choice == true && mounted) await mergeLane(context, widget.state, b);
+  }
 
   @override
   Widget build(BuildContext context) {
     final g = LanesGeometry(map);
+    // The pills that show their whole name come last, so they are drawn over their neighbours.
+    final ordered = [...map.branches.where((b) => !_whole.contains(b.name)), ...map.branches.where((b) => _whole.contains(b.name))];
     return SingleChildScrollView(
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
@@ -84,45 +114,72 @@ class _Body extends StatelessWidget {
           child: Stack(
             children: [
               Positioned.fill(child: CustomPaint(painter: _LinePainter(g))),
-              for (final b in map.branches)
-                Positioned(
-                  left: g.left(b),
-                  top: g.top(b),
-                  width: LanesGeometry.blockWidth,
-                  height: LanesGeometry.blockHeight,
-                  child: _Block(branch: b),
-                ),
+              for (final b in ordered) _placed(g, b),
             ],
           ),
         ),
       ),
     );
   }
+
+  /// A pill in its column box, cut to the box's width; a whole one is as wide as its name, centred
+  /// on the column's line all the same.
+  Widget _placed(LanesGeometry g, LaneBranch b) {
+    final whole = _whole.contains(b.name);
+    final block = _Block(branch: b, whole: whole, onTap: () => _toggle(b), onMenu: (at) => _menu(b, at));
+    return whole
+        ? Positioned(
+            key: ValueKey(b.name),
+            left: g.centerX(b),
+            top: g.top(b),
+            height: LanesGeometry.blockHeight,
+            child: FractionalTranslation(translation: const Offset(-0.5, 0), child: Align(widthFactor: 1, child: block)),
+          )
+        : Positioned(
+            key: ValueKey(b.name),
+            left: g.left(b),
+            top: g.top(b),
+            width: LanesGeometry.blockWidth,
+            height: LanesGeometry.blockHeight,
+            child: Align(child: block),
+          );
+  }
 }
 
 /// A branch: its pill, as the graph draws it; what it sits on and its commit count are in the
-/// tooltip, as in the graph.
+/// tooltip, as in the graph. A click shows its whole name or cuts it again; a right click opens the
+/// menu.
 class _Block extends StatelessWidget {
-  const _Block({required this.branch});
+  const _Block({required this.branch, required this.whole, required this.onTap, required this.onMenu});
 
   final LaneBranch branch;
+  final bool whole;
+  final VoidCallback onTap;
+  final ValueChanged<Offset> onMenu;
 
   String get _note {
     final own = '${branch.ahead} commit${branch.ahead == 1 ? '' : 's'} · ${age(branch.date)}';
-    return branch.isBase ? 'base · $own' : 'on ${branch.parentName} · $own';
+    final where = branch.isBase ? 'base · $own' : 'on ${branch.parentName} · $own';
+    return '$where\nClick: ${whole ? 'cut the name' : 'the whole name'}${branch.isBase ? '' : '; right click: merge into ${branch.parentName}'}';
   }
 
   @override
   Widget build(BuildContext context) => Semantics(
     container: true,
     label: '${branch.name}, $_note',
+    onTap: onTap,
     // Centred on its column's line, which runs behind it: the pill is translucent, so it sits on the
     // pane's own colour to hide the line.
-    child: Align(
-      child: SelectionContainer.disabled(
-        child: DecoratedBox(
-          decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(10)),
-          child: LabelPill(branch.name, color: laneColor(branch), note: _note),
+    child: GestureDetector(
+      onTap: onTap,
+      onSecondaryTapUp: (d) => onMenu(d.globalPosition),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: SelectionContainer.disabled(
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(10)),
+            child: LabelPill(branch.name, color: laneColor(branch), note: _note),
+          ),
         ),
       ),
     ),

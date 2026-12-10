@@ -1408,6 +1408,36 @@ void main() {
       expect(find.byType(GraphList), findsOneWidget);
     });
 
+    testWidgets('a click on a lane pill shows its whole name and cuts it again; a right click offers the merge', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await t.pump();
+      Finder pill(String name) => find.descendant(of: find.byType(LanesView), matching: find.text(name));
+      String tip(String name) => t.widget<Tooltip>(find.ancestor(of: pill(name), matching: find.byType(Tooltip)).first).message!;
+      final cut = t.getSize(pill('PR-a')).width;
+      expect(tip('PR-a'), contains('Click: the whole name'));
+      await t.tap(pill('PR-a'));
+      await t.pump();
+      expect(tip('PR-a'), contains('Click: cut the name'));
+      expect(pill('PR-a'), findsOneWidget);
+      await t.tap(pill('PR-a'));
+      await t.pump();
+      expect(tip('PR-a'), contains('Click: the whole name'));
+      expect(t.getSize(pill('PR-a')).width, cut);
+
+      // the base has no parent to merge into; a branch offers it, and Esc closes the menu unmerged
+      await t.tap(pill('main'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+      await t.tap(pill('PR-b'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.text('Merge into PR-a'), findsOneWidget);
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+    });
+
     testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {
       await mount(t, with_: FakeHistoryBackend(branches: const [{'name': 'main', 'sha': 'm2'}]));
       await key(t, LogicalKeyboardKey.keyU);

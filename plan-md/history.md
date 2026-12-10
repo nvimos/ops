@@ -102,6 +102,13 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
     - the forks of a stack get their columns from its top pill downwards, so a lower fork's line
       passes beneath the higher ones: no line crosses another. The colour of a line is its
       branch's
+    - a click on a pill toggles its width: a name cut with an ellipsis shows whole (drawn over its
+      neighbours, centred on the column's line), a second click cuts it again
+    - a right click on a pill (not the base's) opens a menu with **Merge into <its parent>**: the
+      same merge as Merge in the Pull request mode, with the same checks and questions (an unsaved
+      buffer on a merged file, my edits in the files it changes, a base that moved and the rebase
+      beside the checkout, a merge that waits, a conflict); no extra confirmation, the menu item is
+      the choice. Afterwards the history and the lanes load again, and the merged branch is gone
     - the colours are the graph's: the default branch takes the accent, the others a palette colour
       from a hash of the name, so a branch has the same colour in every load and launch
     - it shares the load with the map, so it opens as fast as the map does
