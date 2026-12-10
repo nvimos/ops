@@ -57,11 +57,9 @@ second grader, one-way doors, corrections become checks): read it before buildin
   - ask it before running tests to find what is slow: `make test-times` (slowest files, last line
     slowest), `show=cases`, `show=failed`, `history=<test file>`, `filter=<text>`, `n=<rows, 0 all>`
   - times rise on a busy machine; one run is no proof of a gain (`history=` shows the workers)
-- The Mac runs tests beside this machine (`make mac-test`, Build notes): from the main checkout or a
-  worktree alike, `make mac-test dirty=1 files="..."` in the background (shell tool
-  `run_in_background`) while work goes on, the one file being iterated on still here. Before a
-  merge, the whole suite there (`make mac-test dirty=1`) in place of `make test` here; a Mac failure
-  is rerun here before it counts. `make mac-prune` after removing a merged branch.
+- The Mac is gone (the user, 2026-12-10: no access to it any more). Don't run `make mac-test`,
+  `mac-snappy`, `mac-prune` or any other `mac-*` target: they only fail on ssh. Tests run here
+  (`tool/test.ps1`) and on GitHub. The Mac notes under Build notes are history.
 - Widget tests run on a fake clock: no real sockets or `await` on real I/O in the test body (it
   never completes), no `pumpAndSettle` with a repeating animation or timer (spinners, retry
   timers). Use `pump(duration)`. For real Neovim in a widget test, do the I/O inside
@@ -526,7 +524,8 @@ Moved from `PLAN.md`, which describes what the app does, not how it is built.
     the test job takes no longer
 - `build_concurrency ?= 4` in the Makefile is exported as `CMAKE_BUILD_PARALLEL_LEVEL` for the
   native build (2026-11-19; not yet checked that `flutter build windows` honours it)
-- the Mac runner (2026-12-03, TASK-255, OpenSpec change `ops-mac-runner`): a Mac on the network
+- the Mac runner (no longer reachable since 2026-12-10, kept as history; don't run its targets)
+  (2026-12-03, TASK-255, OpenSpec change `ops-mac-runner`): a Mac on the network
   (`ssh m1`, Apple silicon) runs checks while work goes on here; it can be reset at any time, so
   `make mac-bootstrap` sets it up from nothing (only git, curl and Xcode needed; a second run does
   nothing)
