@@ -142,9 +142,17 @@ class MergeViewState extends ChangeNotifier {
   /// Conflicts still open in this file.
   int get openCount => results.where((r) => r.open).length;
 
+  /// What the result column shows for chunk [i]: its lines, except an open conflict, which shows the
+  /// base's lines (in the conflict colour, with the pick buttons), as Meld's middle pane does. The
+  /// file still gets git's markers for it ([text]); on screen they only repeated the ours and
+  /// theirs columns (the user, 2026-12-10, `ops-merge-view-trials` task 2.1).
+  List<String> shownLines(int i) => shownOf(results[i]);
+
+  static List<String> shownOf(ChunkResult r) => r.open ? r.chunk.base : r.lines;
+
   /// Lines one row of [r] takes: the longest of the columns shown.
   int rowLines(ChunkResult r) {
-    var n = r.lines.length;
+    var n = shownOf(r).length;
     if (r.chunk.ours.length > n) n = r.chunk.ours.length;
     if (r.chunk.theirs.length > n) n = r.chunk.theirs.length;
     if (showBase && r.chunk.base.length > n) n = r.chunk.base.length;

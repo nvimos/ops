@@ -7,6 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/state/merge_chunks.dart' show hasMarkers, splitLines;
 import 'package:nvimos_poc/state/merge_view.dart';
 
 import '../tool/merge_fixtures.dart' as fx;
@@ -67,6 +68,13 @@ void main() {
         }
         final first = await load(sides);
         final open = [for (var i = 0; i < first.results.length; i++) if (first.results[i].open) i];
+        // task 2.1: the result column shows an open conflict without git's markers (the base's
+        // lines); the file still gets them while nothing was picked
+        for (final i in open) {
+          expect(hasMarkers(first.shownLines(i)), isFalse, reason: '${f.name}: markers on screen');
+          expect(first.shownLines(i), first.results[i].chunk.base);
+        }
+        if (open.isNotEmpty) expect(hasMarkers(splitLines(first.text)), isTrue, reason: '${f.name}: the file lost its markers');
         first.dispose();
         final got = <String>{};
         for (final pick in choices(open.length)) {

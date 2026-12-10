@@ -73,7 +73,7 @@ class _MergePanesState extends State<MergePanes> {
 
   void _changed() {
     for (final e in _texts.entries) {
-      final text = _state.results[e.key].lines.join('\n');
+      final text = _state.shownLines(e.key).join('\n');
       if (e.value.text != text) e.value.text = text;
     }
     _autoCommit();
@@ -93,7 +93,7 @@ class _MergePanesState extends State<MergePanes> {
   }
 
   TextEditingController _text(int i) =>
-      _texts.putIfAbsent(i, () => TextEditingController(text: _state.results[i].lines.join('\n')));
+      _texts.putIfAbsent(i, () => TextEditingController(text: _state.shownLines(i).join('\n')));
 
   void _next() {
     _state.nextConflict();
