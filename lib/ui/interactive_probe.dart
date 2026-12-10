@@ -36,6 +36,9 @@ class InteractiveProbe {
   /// Set by the shell: how to put the window back to its starting state. Unused without a probe.
   static InteractiveReset? resetHandler;
 
+  /// Set by the shell: the tasks the workspace holds, for the status file's `tasks`.
+  static List<Map<String, Object?>> Function()? tasksSource;
+
   static const _pollEvery = Duration(milliseconds: 100);
 
   /// No-op unless `OPS_INTERACTIVE=1`. Safe to call once from app start.
@@ -71,7 +74,7 @@ class InteractiveProbe {
       'mode': _session.shownMode.value ?? '',
       'done': _control.done,
       'error': _control.error,
-      ...interactiveSnapshot(connected ? _session.store.status : null),
+      ...interactiveSnapshot(connected ? _session.store.status : null, tasks: tasksSource?.call() ?? const []),
     });
     if (!force && state == _written) return;
     // seq and ms lead, so the state itself compares equal from one write to the next.

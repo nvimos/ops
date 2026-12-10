@@ -55,6 +55,13 @@ void main() {
       {'path': 'a.txt', 'staged': true, 'unstaged': false, 'untracked': false},
     ]);
     expect(interactiveSnapshot(null)['statusRead'], isFalse);
+    expect(s['tasks'], isEmpty);
+    final withTasks = interactiveSnapshot(null, tasks: [
+      {'id': 'TASK-1', 'verify': [1, 2]},
+    ]);
+    expect(withTasks['tasks'], [
+      {'id': 'TASK-1', 'verify': [1, 2]},
+    ]);
   });
 
   testWidgets('the words on screen, Text and SelectableText', (t) async {

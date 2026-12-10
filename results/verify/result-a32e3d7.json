@@ -1,0 +1,50 @@
+{
+  "run": {
+    "started": "2026-12-09T07:05:09",
+    "commit": "a32e3d7",
+    "checkout": "a32e3d7 interactive: a run of one case keeps the other cases' screenshots",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-ti4-266\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-planning-follows",
+      "task": "TASK-266",
+      "proposal": "ops-snappy-planning-churn",
+      "verdict": "verified",
+      "ms": 12324,
+      "declared": [
+        "follows-tick",
+        "follows-churn",
+        "follows-edit-and-add"
+      ],
+      "checks": [
+        {
+          "id": "follows-tick",
+          "held": true,
+          "expected": "task 1 shows one Verify box ticked after the file changed on disk",
+          "happened": "matched: one|To Do|acc=0/2|ver=1/3"
+        },
+        {
+          "id": "follows-churn",
+          "held": true,
+          "expected": "after 14 toggles every task in Ops matches its file",
+          "happened": "all three matched"
+        },
+        {
+          "id": "follows-edit-and-add",
+          "held": true,
+          "expected": "task 2 renamed and Done, task 4 present",
+          "happened": "4 tasks, matched"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-planning-follows-before.png",
+        "verify-planning-follows-after-churn.png",
+        "verify-planning-follows-after-edit.png"
+      ]
+    }
+  ]
+}

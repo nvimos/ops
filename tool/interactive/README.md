@@ -62,25 +62,26 @@ task, proposal, case, and the rest of the line as the detail (`-` for a missing 
 A run takes the keyboard and shows the window. A run that leaves the desktop alone is proposal
 `ops-interactive-own-session` (nvimos-meta).
 
-| case                            | task     | box                                        |
-|---------------------------------|----------|--------------------------------------------|
-| verify-commit-question-mark     | TASK-242 | a commit message accepts `?`               |
-| verify-switch-ignored           | TASK-290 | losing work, case 6: ignored file, switch  |
-| verify-help-keys                | TASK-242 | `?` and `/` in the modes with a search     |
-| verify-discard-modal            | TASK-142 | Esc, Cancel and Discard in the dialog      |
-| verify-142-copy                 | TASK-142 | drag the modal's words and copy them       |
-| verify-tooltip-hover            | TASK-210 | a tooltip appears on hover                 |
-| verify-tasks-facets-reload      | TASK-236 | facets and a file edit move the Tasks list |
-| verify-connect-error            | TASK-241 | a dead address says so; Recent reopens     |
-| verify-settings-search          | TASK-258 | `/` filters Settings; Esc restores the tab |
-| verify-settings-pdf-click       | TASK-258 | the PDF result works in place              |
-| verify-remote-detached-checkout | TASK-260 | a remote-only branch detaches              |
-| verify-remote-checkout-dirty    | TASK-260 | a remote checkout asks before overwriting  |
-| verify-remote-fast-forward      | TASK-260 | a fast-forward asks and stashes            |
-| verify-due-set-clear            | TASK-293 | set and clear a due date; the file says so |
-| verify-deadlines-facet          | TASK-294 | Deadlines lists the dated task only        |
-| verify-change-due-menu          | TASK-295 | the Due menu writes a proposal's Due: line |
-| verify-key-tokens               | TASK-303 | left, right, home, end, delete in a field  |
+| case                            | task     | box                                         |
+|---------------------------------|----------|---------------------------------------------|
+| verify-commit-question-mark     | TASK-242 | a commit message accepts `?`                |
+| verify-switch-ignored           | TASK-290 | losing work, case 6: ignored file, switch   |
+| verify-help-keys                | TASK-242 | `?` and `/` in the modes with a search      |
+| verify-discard-modal            | TASK-142 | Esc, Cancel and Discard in the dialog       |
+| verify-142-copy                 | TASK-142 | drag the modal's words and copy them        |
+| verify-tooltip-hover            | TASK-210 | a tooltip appears on hover                  |
+| verify-tasks-facets-reload      | TASK-236 | facets and a file edit move the Tasks list  |
+| verify-connect-error            | TASK-241 | a dead address says so; Recent reopens      |
+| verify-settings-search          | TASK-258 | `/` filters Settings; Esc restores the tab  |
+| verify-settings-pdf-click       | TASK-258 | the PDF result works in place               |
+| verify-remote-detached-checkout | TASK-260 | a remote-only branch detaches               |
+| verify-remote-checkout-dirty    | TASK-260 | a remote checkout asks before overwriting   |
+| verify-remote-fast-forward      | TASK-260 | a fast-forward asks and stashes             |
+| verify-due-set-clear            | TASK-293 | set and clear a due date; the file says so  |
+| verify-deadlines-facet          | TASK-294 | Deadlines lists the dated task only         |
+| verify-change-due-menu          | TASK-295 | the Due menu writes a proposal's Due: line  |
+| verify-key-tokens               | TASK-303 | left, right, home, end, delete in a field   |
+| verify-planning-follows         | TASK-266 | Ops follows planning files changing on disk |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.

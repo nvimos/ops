@@ -10,7 +10,7 @@ const interactiveProbeVersion = 5;
 /// What `make test-interactive` reads about the window besides focus and mode: the open dialog's
 /// words and which of its buttons has the keyboard, the text of the field with the keyboard, and the
 /// repository status the file modes show. Not to be called during a build.
-Map<String, Object?> interactiveSnapshot(Status? status) {
+Map<String, Object?> interactiveSnapshot(Status? status, {List<Map<String, Object?>> tasks = const []}) {
   final dialog = _openDialog();
   final focus = FocusManager.instance.primaryFocus;
   return {
@@ -24,6 +24,7 @@ Map<String, Object?> interactiveSnapshot(Status? status) {
     'dpr': WidgetsBinding.instance.platformDispatcher.views.first.devicePixelRatio,
     'branch': status?.branch ?? '',
     'statusRead': status != null,
+    'tasks': tasks,
     'files': [
       for (final f in status?.files ?? const <StatusFile>[])
         {'path': f.path, 'staged': f.staged, 'unstaged': f.unstaged, 'untracked': f.untracked},
