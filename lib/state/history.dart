@@ -105,6 +105,9 @@ class HistoryState extends ChangeNotifier {
   bool lanes = false;
   LanesMap? lanesMap;
 
+  /// The branches checked out in a linked worktree: branch → folder (empty when it cannot be told).
+  Map<String, String> worktrees = const {};
+
   /// A full-pane view stands in for the graph: the map or the lanes.
   bool get subView => overview || lanes;
 
@@ -420,6 +423,11 @@ class HistoryState extends ChangeNotifier {
       final graph = HistoryGraph.build(commits, br.list, current: br.current, complete: false);
       unmerged = buildUnmergedMap(br, graph);
       lanesMap = buildLanes(br, graph);
+      try {
+        worktrees = await b.worktrees();
+      } catch (_) {
+        worktrees = const {}; // an older relay, or a failed call: none, and the lanes still load
+      }
     } catch (e) {
       if (gen != _unmergedGen || _disposed) return;
       unmerged = null;

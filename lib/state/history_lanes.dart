@@ -49,6 +49,17 @@ class LanesMap {
   int get stacked => branches.length - (branches.isEmpty ? 0 : 1);
 }
 
+/// The changes of a worktree that count as work: the `git status --porcelain` [lines] without what a
+/// `pub get` leaves there (`pubspec.lock`, `windows/flutter/generated_plugin*`, `.flutter_tool_state`),
+/// as the project's worktree rules do. Each is `XY path`; the paths are returned.
+List<String> worktreeWork(List<String> lines) {
+  const noise = ['pubspec.lock', 'windows/flutter/generated_plugin', '.flutter_tool_state'];
+  return [
+    for (final l in lines)
+      if (l.length > 3 && !noise.any((n) => l.substring(3).trim().startsWith(n))) l.substring(3).trim(),
+  ];
+}
+
 /// The lanes of [graph]: the base is the graph's default branch. A branch is unmerged when its tip is
 /// not in what the base reaches. Its parent is the branch it is stacked on when that one is unmerged
 /// too, else the base (a branch off a merged branch, or off the base itself).

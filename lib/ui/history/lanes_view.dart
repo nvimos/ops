@@ -79,6 +79,8 @@ class _Body extends StatefulWidget {
   State<_Body> createState() => _BodyState();
 }
 
+enum _LaneAction { merge, detach }
+
 class _BodyState extends State<_Body> {
   /// The branches whose pill shows its whole name (a click toggles it).
   final _whole = <String>{};
@@ -87,17 +89,30 @@ class _BodyState extends State<_Body> {
 
   void _toggle(LaneBranch b) => setState(() => _whole.remove(b.name) || _whole.add(b.name));
 
-  /// The pill's right-click menu: Merge into its parent. The base has no parent, so no menu.
+  /// The pill's right-click menu: Merge into its parent (not on the base, which has none) and Detach
+  /// worktree (on a branch that is checked out in a linked worktree). Nothing to offer: no menu.
   Future<void> _menu(LaneBranch b, Offset at) async {
     final parent = b.parentName;
-    if (parent == null) return;
+    final folder = widget.state.worktrees[b.name];
+    if (parent == null && folder == null) return;
     final overlay = Overlay.of(context).context.findRenderObject()! as RenderBox;
-    final choice = await showMenu<bool>(
+    final choice = await showMenu<_LaneAction>(
       context: context,
       position: RelativeRect.fromRect(at & Size.zero, Offset.zero & overlay.size),
-      items: [PopupMenuItem(value: true, height: 32, child: Text('Merge into $parent'))],
+      items: [
+        if (parent != null) PopupMenuItem(value: _LaneAction.merge, height: 32, child: Text('Merge into $parent')),
+        if (folder != null) PopupMenuItem(value: _LaneAction.detach, height: 32, child: Text('Detach worktree')),
+      ],
     );
-    if (choice == true && mounted) await mergeLane(context, widget.state, b);
+    if (!mounted) return;
+    switch (choice) {
+      case _LaneAction.merge:
+        await mergeLane(context, widget.state, b);
+      case _LaneAction.detach:
+        await detachLane(context, widget.state, b);
+      case null:
+        break;
+    }
   }
 
   @override
@@ -126,7 +141,13 @@ class _BodyState extends State<_Body> {
   /// on the column's line all the same.
   Widget _placed(LanesGeometry g, LaneBranch b) {
     final whole = _whole.contains(b.name);
-    final block = _Block(branch: b, whole: whole, onTap: () => _toggle(b), onMenu: (at) => _menu(b, at));
+    final block = _Block(
+      branch: b,
+      whole: whole,
+      worktree: widget.state.worktrees[b.name],
+      onTap: () => _toggle(b),
+      onMenu: (at) => _menu(b, at),
+    );
     return whole
         ? Positioned(
             key: ValueKey(b.name),
@@ -150,17 +171,22 @@ class _BodyState extends State<_Body> {
 /// tooltip, as in the graph. A click shows its whole name or cuts it again; a right click opens the
 /// menu.
 class _Block extends StatelessWidget {
-  const _Block({required this.branch, required this.whole, required this.onTap, required this.onMenu});
+  const _Block({required this.branch, required this.whole, required this.onTap, required this.onMenu, this.worktree});
 
   final LaneBranch branch;
   final bool whole;
+
+  /// The linked worktree that has the branch checked out, when one does.
+  final String? worktree;
   final VoidCallback onTap;
   final ValueChanged<Offset> onMenu;
 
   String get _note {
     final own = '${branch.ahead} commit${branch.ahead == 1 ? '' : 's'} · ${age(branch.date)}';
     final where = branch.isBase ? 'base · $own' : 'on ${branch.parentName} · $own';
-    return '$where\nClick: ${whole ? 'cut the name' : 'the whole name'}${branch.isBase ? '' : '; right click: merge into ${branch.parentName}'}';
+    final tree = worktree == null ? '' : '\nWorktree: $worktree';
+    final menu = branch.isBase ? (worktree == null ? '' : '; right click: detach the worktree') : '; right click: merge${worktree == null ? '' : ' or detach the worktree'}';
+    return '$where$tree\nClick: ${whole ? 'cut the name' : 'the whole name'}$menu';
   }
 
   @override

@@ -216,6 +216,17 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<Set<String>> merged(String base) async => asList(await _git('merged', [base])).map(str).toSet();
   @override
+  Future<Map<String, String>> worktrees() async => {
+    for (final e in asList(await _git('worktrees', const [])).map(asMap)) str(e['branch']): str(e['path']),
+  };
+  @override
+  Future<List<String>> worktreeChanges(String path) async =>
+      asList(await _git('worktree_changes', [path])).map(str).toList();
+  @override
+  Future<void> detachWorktree(String path) async {
+    await _git('detach_worktree', [path]);
+  }
+  @override
   Future<List<GraphCommit>> graph({
     int limit = 500,
     int skip = 0,

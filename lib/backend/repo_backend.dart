@@ -104,6 +104,19 @@ abstract interface class RepoBackend {
   /// The local branches already merged into [base]: not [base] itself, nor a branch at its tip.
   Future<Set<String>> merged(String base);
 
+  /// The local branches checked out in a linked worktree (not the main checkout): branch → folder.
+  /// An older relay lacks it: the caller catches and shows none.
+  Future<Map<String, String>> worktrees();
+
+  /// The uncommitted changes of the linked worktree at [path] as `git status --porcelain` lines
+  /// (staged, unstaged, untracked): work that is on no branch.
+  Future<List<String>> worktreeChanges(String path);
+
+  /// Detach HEAD in the linked worktree at [path] (`git checkout --detach` there): its branch is free
+  /// to be merged into or checked out elsewhere; the files and uncommitted changes stay. Only a
+  /// worktree of this repository.
+  Future<void> detachWorktree(String path);
+
   /// The commits of every local branch that [base] has not, newest first, at most [limit], with
   /// their full messages: one call for all branches (see [BranchCommit]). Throws on a relay
   /// without it; the caller does without.

@@ -12,6 +12,7 @@ import 'local_ignore.dart';
 import 'local_merges.dart';
 import 'local_planning.dart';
 import 'local_status.dart';
+import 'local_worktrees.dart';
 import 'merge_beside.dart';
 import 'paths.dart';
 import 'planning_watcher.dart';
@@ -21,7 +22,7 @@ import 'system.dart';
 
 /// The repository without an editor: git, files, jobs and tracking through the
 /// local seams. Read-only for now; staging and commits arrive in TASK-163.
-class LocalBackend with LocalMergeCalls implements RepoBackend {
+class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBackend {
   LocalBackend._(this.root, this.repo, this.files, this.jobs) {
     _planning = LocalPlanning(
       rootOf: () => root,
@@ -31,8 +32,10 @@ class LocalBackend with LocalMergeCalls implements RepoBackend {
   }
 
   /// Absolute working-tree root, with forward slashes.
+  @override
   String root;
 
+  @override
   Repo repo;
   LocalFiles files;
   LocalJobs jobs;

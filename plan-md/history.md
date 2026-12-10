@@ -109,6 +109,13 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
       buffer on a merged file, my edits in the files it changes, a base that moved and the rebase
       beside the checkout, a merge that waits, a conflict); no extra confirmation, the menu item is
       the choice. Afterwards the history and the lanes load again, and the merged branch is gone
+    - a pill whose branch is checked out in a linked worktree (not the main checkout; the tooltip
+      names the folder) also has **Detach worktree** (the base's too): `git checkout --detach`
+      there, so the branch is free to be merged into or checked out elsewhere (git refuses a merge
+      into a branch another worktree holds); the files and changes stay. A worktree with
+      uncommitted work asks first (what a `pub get` leaves, `pubspec.lock`, `generated_plugin*`,
+      `.flutter_tool_state`, does not count): that work belongs to no branch afterwards, which
+      TASK-299 names as the danger of a cleanup. When that cannot be read it asks too
     - the colours are the graph's: the default branch takes the accent, the others a palette colour
       from a hash of the name, so a branch has the same colour in every load and launch
     - it shares the load with the map, so it opens as fast as the map does

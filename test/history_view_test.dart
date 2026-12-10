@@ -1433,9 +1433,25 @@ void main() {
       await t.tap(pill('PR-b'), buttons: kSecondaryButton);
       await t.pump();
       expect(find.text('Merge into PR-a'), findsOneWidget);
+      expect(find.text('Detach worktree'), findsNothing); // no worktree holds PR-b
       await key(t, LogicalKeyboardKey.escape);
       await t.pump();
       expect(find.textContaining('Merge into'), findsNothing);
+
+      // a branch checked out in a linked worktree also offers to detach it, the base too
+      state.worktrees = {'PR-b': 'C:/wt/pr-b', 'main': 'C:/wt/main'};
+      await t.tap(pill('PR-b'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.text('Merge into PR-a'), findsOneWidget);
+      expect(find.text('Detach worktree'), findsOneWidget);
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      await t.tap(pill('main'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+      expect(find.text('Detach worktree'), findsOneWidget);
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
     });
 
     testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {
