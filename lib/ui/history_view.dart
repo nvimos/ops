@@ -268,7 +268,7 @@ class HistoryViewState extends State<HistoryView> {
     return KeyEventResult.handled;
   }
 
-  /// `u` the map, `L` the lanes, `T` the worktrees: opens it, closes it when it is shown, goes to it
+  /// `v` steps Graph, Unmerged, Lanes, Worktrees and round; `u` the map, `L` the lanes, `T` the worktrees: opens it, closes it when it is shown, goes to it
   /// from another sub view. Whether [char] was one of them.
   bool _subViewKey(String? char) {
     switch (char) {
@@ -276,6 +276,8 @@ class HistoryViewState extends State<HistoryView> {
         st.toggleOverview();
       case 'L':
         st.toggleLanes();
+      case 'v':
+        st.nextSub();
       case 'T':
         st.toggleWorktrees();
       default:
@@ -292,10 +294,10 @@ class HistoryViewState extends State<HistoryView> {
       children: [
         ListenableBuilder(listenable: _barInputs, builder: (context, _) => _viewBar()),
         Expanded(
-          child: ValueListenableBuilder<bool>(
+          child: ValueListenableBuilder<HistorySub>(
             valueListenable: st.overviewChanged,
-            builder: (context, overview, _) =>
-                overview ? _overviewPane() : HistorySplit(state: st, graph: _graphPane(), detail: _detailPane()),
+            builder: (context, sub, _) =>
+                sub != HistorySub.graph ? _overviewPane() : HistorySplit(state: st, graph: _graphPane(), detail: _detailPane()),
           ),
         ),
       ],

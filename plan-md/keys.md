@@ -99,6 +99,7 @@ Pull request
 | `[f` / `]f`        | previous / next file                                    |
 | `]c` / `[c`        | next / previous hunk                                    |
 | `v`                | unified / side-by-side (also in Changes)                |
+| `v`                | History: the next view: graph, unmerged, lanes, worktrees, and round |
 | `Z`                | next view: unified, split, merge (also in Changes)      |
 | `zw`               | toggle line wrapping                                    |
 | `zh`               | toggle hunk headers                                     |

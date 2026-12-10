@@ -112,7 +112,7 @@ const keyTable = [
       ('c', 'timeline or grouped by stack'),
       ('f', 'only this stack; again: everything'),
       ('b', 'choose the branches to draw (local and remote)'),
-      ('u  L  T', 'the map of unmerged branches; the lanes, a column per branch; the worktrees; again or Esc: the history'),
+      ('v  u  L  T', 'v steps through the views; the map of unmerged branches; the lanes, a column per branch; the worktrees; again or Esc: the history'),
       ('/  p', 'search messages, authors, hashes; filter by path'),
       ('Esc', 'clear the filters'),
       ('m', 'a merge: what it did itself, or all it brought in'),

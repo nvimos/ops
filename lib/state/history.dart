@@ -129,9 +129,9 @@ class HistoryState extends ChangeNotifier {
       if (!w.isMain && w.branch != null) w.branch!: w.path,
   };
 
-  /// Told when [subView] flips, so the shell swaps the split and the map without rebuilding both
-  /// on every other notification.
-  final overviewChanged = ValueNotifier<bool>(false);
+  /// Told when the shown [sub] changes (not on every other notification), so the shell swaps the
+  /// split and the sub views, and the view bar moves its highlight, without rebuilding both.
+  final overviewChanged = ValueNotifier<HistorySub>(HistorySub.graph);
 
   int _unmergedGen = 0;
 
@@ -410,6 +410,12 @@ class HistoryState extends ChangeNotifier {
     if (subView) _toggle(sub);
   }
 
+  /// The next view in the order of the view bar: Graph, Unmerged, Lanes, Worktrees, Graph...
+  void nextSub() {
+    sub = HistorySub.values[(sub.index + 1) % HistorySub.values.length];
+    _viewChanged();
+  }
+
   /// Open or close the Lanes view (it shares the load with the map).
   void toggleLanes() => _toggle(HistorySub.lanes);
 
@@ -425,7 +431,7 @@ class HistoryState extends ChangeNotifier {
 
   void _viewChanged() {
     unmergedError = null;
-    overviewChanged.value = subView;
+    overviewChanged.value = sub;
     if (subView) loadUnmerged();
     notifyListeners();
   }

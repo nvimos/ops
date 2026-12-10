@@ -1522,6 +1522,31 @@ void main() {
       await expectTooltipsInSemantics(t);
     });
 
+    testWidgets('the view bar lights the button of the shown sub view, whichever it came from', (t) async {
+      await mount(t);
+      String lit() => [
+        for (final b in t.widgetList<ViewButton>(find.descendant(of: find.byType(ViewBar), matching: find.byType(ViewButton))))
+          if (b.selected && ['Graph', 'Unmerged', 'Lanes', 'Worktrees'].contains(b.label)) b.label,
+      ].join(',');
+      expect(lit(), 'Graph');
+      for (final name in ['Unmerged', 'Lanes', 'Worktrees', 'Lanes', 'Unmerged', 'Worktrees', 'Graph']) {
+        await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text(name)));
+        await t.pump();
+        await t.pump();
+        expect(lit(), name, reason: 'after a click on $name');
+      }
+    });
+
+    testWidgets('v steps through the views: graph, unmerged, lanes, worktrees, and round', (t) async {
+      await mount(t);
+      final seen = <HistorySub>[];
+      for (var i = 0; i < 5; i++) {
+        await capital(t, LogicalKeyboardKey.keyV, 'v');
+        seen.add(state.sub);
+      }
+      expect(seen, [HistorySub.unmerged, HistorySub.lanes, HistorySub.worktrees, HistorySub.graph, HistorySub.unmerged]);
+    });
+
     testWidgets('a worktree row is a button: pointer over its text, hover look, a click opens that folder', (t) async {
       await mount(t);
       await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
