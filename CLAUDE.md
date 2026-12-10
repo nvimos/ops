@@ -192,6 +192,9 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
   - an interactive item also has a tooltip saying what it does
   - inside a `SelectionArea` (the diff, lists) a `Text` brings its own I-beam cursor, which beats an
     outer `MouseRegion`: wrap the button's content in `SelectionContainer.disabled`
+  - when the text must stay selectable and still show the pointer (the Worktrees rows), set
+    `DefaultSelectionStyle(mouseCursor: SystemMouseCursors.click)` above it: `Text` takes its
+    cursor from there, and an inner `MouseRegion` does not win
   - check the new item for both before saying it is done
 - Mode rail: one plain icon per mode, nothing under it (sub entries made the rail move when they
   expanded; 2026-11-19). The diff views of Pull request and Changes are the view bar
@@ -456,6 +459,11 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
   `NvimBackend` calling the relay's Lua (`nvimos.git.<fn>` in `../nvimos-relay`, committed there
   on its own) and `LocalBackend` running git itself. An older relay lacks a new function: the
   caller catches and degrades (`PrState.merged` shows nothing struck through).
+- Worktrees (History's Lanes and Worktrees views; `RepoBackend.worktrees`, `worktreeChanges`,
+  `detachWorktree`; the relay's `nvimos.git.worktrees` and two more): a detach asks first when the
+  worktree has uncommitted work (what a `pub get` leaves does not count, `worktreeWork`), the same
+  rule as the worktree rule above; only a linked worktree of this repository is touched, never the
+  main checkout, and nothing removes a worktree folder.
 - Pushing this repo pushes `../nvimos-relay` too when it has commits for Ops (a new Lua function, a
   change the app calls): the release workflow tests against the relay's `main`, and an app whose
   relay lags degrades. Push only your own commits there; its uncommitted work stays.
