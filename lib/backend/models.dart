@@ -267,6 +267,15 @@ class ConflictHunk {
   final List<String> ours, theirs;
 }
 
+/// The texts of one conflicted file: the common ancestor (index stage 1), ours (stage 2, the base
+/// branch), theirs (stage 3, head) and the result in the merge worktree. A missing stage is empty
+/// (a file one side added).
+class MergeSides {
+  const MergeSides({this.base = '', this.ours = '', this.theirs = '', this.result = ''});
+
+  final String base, ours, theirs, result;
+}
+
 class Commit {
   Commit(Map<String, Object?> m)
     : sha = str(m['sha']),

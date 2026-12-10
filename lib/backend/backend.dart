@@ -370,6 +370,12 @@ class NvimBackend implements RepoBackend, EditorSession {
   @override
   Future<void> mergeAdd(String path, String file) => _lua('nvimos.merge', 'add', [path, file]);
   @override
+  Future<MergeSides> mergeSides(String path, String file) async =>
+      throw GitException('nvimos: the relay has no merge view yet; open the repository in local mode');
+  @override
+  Future<void> mergeWrite(String path, String file, String text) async =>
+      throw GitException('nvimos: the relay has no merge view yet; open the repository in local mode');
+  @override
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async =>
       MergeOutcome.from(await _lua('nvimos.merge', 'finish', [base, head, path, how.name]));
   /// The relay has no merge steps yet (OpenSpec change `ops-merge-finish-split`): Finish only.

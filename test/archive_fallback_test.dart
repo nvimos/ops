@@ -420,6 +420,10 @@ class _Gate implements RepoBackend {
   @override
   Future<void> mergeAdd(String path, String file) => inner.mergeAdd(path, file);
   @override
+  Future<MergeSides> mergeSides(String path, String file) => inner.mergeSides(path, file);
+  @override
+  Future<void> mergeWrite(String path, String file, String text) => inner.mergeWrite(path, file, text);
+  @override
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
       inner.mergeFinish(base, head, path, how: how);
   @override

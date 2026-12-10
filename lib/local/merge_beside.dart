@@ -425,7 +425,8 @@ class LocalMerge {
     Directory(path).parent.createSync(recursive: true);
     await _run(['worktree', 'add', '--detach', path, base]);
     // rerere records the resolution, so Rebase can make the merge again on a base that moved
-    final r = await _run([..._rerere, 'merge', '--no-commit', '--no-ff', head], cwd: path, ok: {0, 1, 128});
+    // zdiff3: the conflict shows the base and trims what both sides share
+    final r = await _run([..._rerere, '-c', 'merge.conflictStyle=zdiff3', 'merge', '--no-commit', '--no-ff', head], cwd: path, ok: {0, 1, 128});
     final files = await unmerged(path);
     if (r.exitCode != 0 && files.isEmpty) {
       await _removeWorktree(path);
@@ -561,6 +562,31 @@ class LocalMerge {
     // a hunk whose end marker is missing stays as it was
     out.addAll(raw ?? const []);
     File('$path/$file').writeAsBytesSync([if (bom) ...const [0xEF, 0xBB, 0xBF], ...utf8.encode(out.join())]);
+  }
+
+  /// The merge view's texts of [file]: the index stages 1 (base), 2 (ours) and 3 (theirs), empty
+  /// where a stage is missing, and the file in the worktree.
+  Future<MergeSides> sides(String path, String file) async {
+    Future<String> stage(int n) async {
+      final r = await _git.run(['show', ':$n:$file'], cwd: path);
+      return r.exitCode == 0 ? r.stdout : '';
+    }
+
+    final f = File('$path/$file');
+    return MergeSides(
+      base: await stage(1),
+      ours: await stage(2),
+      theirs: await stage(3),
+      result: f.existsSync() ? f.readAsStringSync() : '',
+    );
+  }
+
+  /// Write the merge view's result to [file] in the worktree; the file's line ends stay (CRLF
+  /// when it had them).
+  void write(String path, String file, String text) {
+    final f = File('$path/$file');
+    final crlf = f.existsSync() && f.readAsStringSync().contains('\r\n');
+    f.writeAsStringSync(crlf ? text.replaceAll('\n', '\r\n') : text);
   }
 
   /// Mark [file] resolved, refused while it has a conflict marker at the start of a line.

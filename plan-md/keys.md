@@ -100,6 +100,9 @@ Pull request
 | `]c` / `[c`        | next / previous hunk                                    |
 | `v`                | unified / side-by-side (also in Changes)                |
 | `v`                | History: the next view: graph, unmerged, lanes, worktrees, and round |
+| `zb`               | merge view: show / hide the base column; `]c` / `[c` move between conflicts |
+| `Alt+Left` / `Alt+Right` | merge view: take ours / theirs into the result    |
+| `Alt+Down` / `Alt+Up` | merge view: take both, ours first / theirs first     |
 | `Z`                | next view: unified, split, merge (also in Changes)      |
 | `zw`               | toggle line wrapping                                    |
 | `zh`               | toggle hunk headers                                     |

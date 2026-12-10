@@ -100,6 +100,9 @@ class ConflictController extends ChangeNotifier {
   final RunAction _run;
   final DiffPrefs _prefs;
 
+  /// The backend runner, for the merge view of one file (MergeViewState).
+  RunAction get run => _run;
+
   /// The open conflict, or null.
   MergeConflict? current;
 
