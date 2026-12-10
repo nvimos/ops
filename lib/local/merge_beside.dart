@@ -426,19 +426,17 @@ class LocalMerge {
     await _run(['worktree', 'add', '--detach', path, base]);
     // rerere records the resolution, so Rebase can make the merge again on a base that moved
     // zdiff3: the conflict shows the base and trims what both sides share
-    // autoUpdate off: a resolution rerere replays stays unmerged in the index, so it can be undone
-    final r = await _run(['-c', 'rerere.enabled=true', '-c', 'merge.conflictStyle=zdiff3', 'merge', '--no-commit', '--no-ff', head],
+    // autoUpdate off, set here so a user's own config cannot turn it on: a resolution rerere replays
+    // stays unmerged in the index, so it can be undone
+    final r = await _run([..._rerereRecord, '-c', 'merge.conflictStyle=zdiff3', 'merge', '--no-commit', '--no-ff', head],
         cwd: path, ok: {0, 1, 128});
     // a start shows the conflicts fresh: rerere replayed what an earlier, thrown-away merge resolved
     // (the user said start over), and with every file replayed git exited 1 with nothing unmerged,
-    // which read as a failed merge. Forget those and put git's markers back.
-    final replayed = [
-      for (final m in RegExp(r"^Resolved '(.+)' using previous resolution\.", multiLine: true).allMatches('${r.stdout}\n${r.stderr}'))
-        m.group(1)!,
-    ];
-    for (final f in replayed) {
+    // which read as a failed merge. Forget those (or a later Rebase replays the thrown-away fix) and
+    // put git's markers back.
+    for (final f in await _replayed(path)) {
       await _run(['rerere', 'forget', '--', f], cwd: path, ok: {0, 1});
-      await _run(['checkout', '-m', '--', f], cwd: path);
+      await _run(['checkout', '-m', '--conflict=zdiff3', '--', f], cwd: path, ok: {0, 1});
     }
     final files = await unmerged(path);
     if (r.exitCode != 0 && files.isEmpty) {
@@ -450,6 +448,31 @@ class LocalMerge {
   }
 
   static const _rerere = ['-c', 'rerere.enabled=true', '-c', 'rerere.autoUpdate=true'];
+  static const _rerereRecord = ['-c', 'rerere.enabled=true', '-c', 'rerere.autoUpdate=false'];
+
+  /// The files rerere resolved by itself in the merge at [path]: unmerged with both sides in the
+  /// index, but no conflict marker in the file. Read from the index and the files, not from git's
+  /// message, which is translated and quotes odd paths (Vibe's review, 2026-12-10). A binary file
+  /// has no markers either and rerere never resolves one: skipped.
+  Future<List<String>> _replayed(String path) async {
+    final sides = <String, Set<String>>{};
+    for (final line in _lines(await _out(['ls-files', '-u'], cwd: path))) {
+      final tab = line.indexOf('\t');
+      if (tab < 0) continue;
+      sides.putIfAbsent(line.substring(tab + 1), () => {}).add(line.substring(0, tab).split(' ').last);
+    }
+    return [
+      for (final e in sides.entries)
+        if (e.value.containsAll(['2', '3']) && !_hasMarkers(File('$path/${e.key}'))) e.key,
+    ];
+  }
+
+  static bool _hasMarkers(File f) {
+    if (!f.existsSync()) return true; // nothing to put markers back into
+    final bytes = f.readAsBytesSync();
+    if (bytes.contains(0)) return true; // binary
+    return const LineSplitter().convert(String.fromCharCodes(bytes)).any(_marker.hasMatch);
+  }
 
   // Throw away what waits for [head] in any of its places, and the branch of a committed one. A
   // folder beside the checkout that is no worktree of this repository is not ours: it stays, and

@@ -98,7 +98,10 @@ void main() {
     final fresh = await again.conflicts.merge('main', 'feature', over: kept);
     expect(fresh.error, isNull);
     expect(fresh.conflict!.files, ['a.txt', 'b.txt']);
-    expect(a.readAsStringSync(), contains('<<<<<<<'));
+    // both files get their markers back, in the zdiff3 style a first start shows (with the base)
+    for (final f in ['a.txt', 'b.txt']) {
+      expect(File('$path/$f').readAsStringSync(), allOf(contains('<<<<<<<'), contains('|||||||')), reason: f);
+    }
   }, timeout: const Timeout(Duration(seconds: 30))); // about 9 s of git calls alone
 
   test('Ignore and untrack drops a staged version only when asked about it', () async {
