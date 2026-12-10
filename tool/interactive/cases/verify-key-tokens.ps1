@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-303'
   proposal   = ''
+  label      = 'left, right, home, end, delete in a field'
   box        = 'a case that sends each new token runs in a window and the status shows the effect'
   did        = 'Tasks, / for the filter, typed abc; home x; end y; left left z; right w; delete; page down, page up'
   expected   = 'the field reads xabc, xabcy, xabzcy, xabzcwy, then xabzcw, and still xabzcw after the page keys'

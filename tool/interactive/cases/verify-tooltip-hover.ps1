@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-210'
   proposal   = ''
+  label      = 'a tooltip appears on hover'
   box        = 'a control at the top of the window: the tooltip shows below the pointer, clear of it'
   did        = 'Settings, moved the pointer onto the Files tab'
   expected   = 'the tooltip "Delete, confirm, and the PDF preview." appears'

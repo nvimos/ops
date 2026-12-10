@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-242'
   proposal   = 'ops-polish-2026'
+  label      = '`?` and `/` in the modes with a search'
   box        = 'Repos: `?` and back; every mode with a search field: Shift+slash opens Help, `/` focuses the field'
   did        = 'Repos, History, Add and Ignore, Tasks and Settings: typed ? twice, then / (Repos: ? twice as entered)'
   expected   = '? shows Help and ? again the mode it came from; / puts the keyboard in the mode''s search field'

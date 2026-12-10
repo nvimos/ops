@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-299'
   proposal   = 'ops-unmerged-map-dirty-worktrees'
+  label      = 'a dirty worktree''s merged branch on the map'
   box        = 'make a worktree for a merged branch, change a file in it, open History > Unmerged: the branch is there with the mark; revert the change, reload: it is gone'
   did        = 'History, `u` with the merged branch''s worktree holding wip.txt; removed it, `r`'
   expected   = 'merged is on the map while the worktree is dirty, and gone after the reload'

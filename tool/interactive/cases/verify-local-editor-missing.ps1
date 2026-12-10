@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-160'
   proposal   = 'purrage-local-git-backend'
+  label      = 'an editor that cannot start: a message'
   box        = 'Settings, Editor: a command that does not exist; an open action shows "Could not start", nothing crashes'
   did        = 'Settings pre-seeded with a command for a program that does not exist; Tasks, Down to the task, `o`'
   expected   = 'the notice bar says "Could not start"; the window is still there, in Tasks'

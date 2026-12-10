@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-236'
   proposal   = 'ops-tasks-incremental-reload'
+  label      = 'facets and a file edit move the Tasks list'
   box        = 'with a filter typed, clicking through the facets moves the list at once while an agent edits tasks'
   did        = 'Tasks: clicked the Tasks facet, then Changes; back to Tasks, `/` TASK-1, rewrote the task title on disk'
   expected   = 'the facets change the list; the filtered row takes the new title without r'

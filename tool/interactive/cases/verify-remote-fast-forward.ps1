@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-260'
   proposal   = 'ops-remote-branches'
+  label      = 'a fast-forward asks and stashes'
   box        = 'checked-out branch behind its upstream: the bar asks; Fast-forward updates the working tree'
   did        = 'Changes with a.txt edited, clicked Fast-forward, then Stash and fast-forward'
   expected   = 'the question names a.txt; after it, HEAD is origin/main and a.txt is the upstream text, with the edit stashed'

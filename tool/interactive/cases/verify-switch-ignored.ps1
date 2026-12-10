@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-290'
   proposal   = 'ops-ask-before-losing-work'
+  label      = 'losing work, case 6: ignored file, switch'
   box        = 'ops-ask-before-losing-work, case 6: switch with a clean tree and an ignored file the target tracks'
   did        = 'Changes, Shift+C, typed the branch name, Enter; then Enter on the question as it opened'
   expected   = 'a question naming local.cfg with Cancel as the default button; Enter leaves branch and file as they were'

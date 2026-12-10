@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-294'
   proposal   = 'ops-deadlines'
+  label      = 'Deadlines lists the dated task only'
   box        = 'open Deadlines and say what to change'
   did        = 'Tasks, clicked the Deadlines facet'
   expected   = 'the dated task is listed under Today and the undated task is not'

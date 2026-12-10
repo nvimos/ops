@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-293'
   proposal   = 'ops-deadlines'
+  label      = 'set and clear a due date; the file says so'
   box        = 'set and clear a date, then look at the file'
   did        = 'Tasks, opened task-1, clicked "No due date", Today; then the date, No date'
   expected   = "the file gains due_date: '<today>', then loses the line"

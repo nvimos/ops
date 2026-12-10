@@ -6,6 +6,7 @@
 $CaseInfo = @{
   task       = 'TASK-160'
   proposal   = 'purrage-local-git-backend'
+  label      = 'Tasks: `o` opens the file in the editor'
   box        = 'Tasks: a task''s Open in editor button (and `o`) opens the file in nvim-qt'
   did        = 'Settings pre-seeded with a stand-in editor command; Tasks, Down to the task, `o`'
   expected   = 'the stand-in editor was started once with the task file''s absolute path and line 1'

@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-258'
   proposal   = 'ops-settings-search'
+  label      = 'the PDF result works in place'
   box        = '`/` then `pdf` shows only the PDF setting; unticking it there works'
   did        = 'Settings, Files tab, `/` pdf, clicked "Draw the first pages of a PDF" twice'
   expected   = 'the choice turns on, then off, while the search stays'

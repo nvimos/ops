@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-295'
   proposal   = 'ops-deadlines'
+  label      = 'the Due menu writes a proposal''s Due: line'
   box        = 'the menu, the colours and the tooltips'
   did        = 'Tasks, clicked the Changes facet, opened demo change, clicked "No due date", Tomorrow'
   expected   = "the proposal gains a Due: <tomorrow> line under Status"

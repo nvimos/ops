@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-266'
   proposal   = 'ops-snappy-planning-churn'
+  label      = 'Ops follows planning files changing on disk'
   box        = '`make planning-churn dir=<a temp copy of nvimos-meta>` prints one line per toggled box, and Ops open on that copy follows each change'
   did        = 'Tasks mode open on a repository with three tasks; the case ticked a box, then toggled 14 random boxes 250-700 ms apart (seed 266), then renamed a task and added a task file, all on disk'
   expected   = 'after each step the tasks Ops holds (title, status, ticked and total boxes) match the files on disk, with no key pressed and no restart'

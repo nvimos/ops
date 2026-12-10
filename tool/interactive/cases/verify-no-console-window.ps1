@@ -9,6 +9,7 @@
 $CaseInfo = @{
   task       = 'TASK-159'
   proposal   = 'purrage-local-git-backend'
+  label      = 'no console window opening a local folder'
   box        = 'manual: no console window appears when opening a local folder'
   did        = 'the folder as the command-line argument (the runner); then Changes, History and Add and Ignore opened in turn and 4 s left alone, a watcher thread looking for new console windows throughout'
   expected   = 'the manifest inside ops.exe says consoleAllocationPolicy detached; no console window (ConsoleWindowClass, Windows Terminal) appeared'

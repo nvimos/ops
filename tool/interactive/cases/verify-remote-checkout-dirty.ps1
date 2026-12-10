@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-260'
   proposal   = 'ops-remote-branches'
+  label      = 'a remote checkout asks before overwriting'
   box        = 'with an edited file: the switch asks stash or discard first'
   did        = 'Changes, Shift+C, typed origin/feature, Enter; Enter on the question as it opened'
   expected   = 'a question "Switch to origin/feature?" listing a.txt, Cancel as the default; Enter keeps branch and edit'

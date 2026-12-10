@@ -7,6 +7,7 @@
 $CaseInfo = @{
   task       = 'TASK-142'
   proposal   = ''
+  label      = 'Esc, Cancel and Discard in the dialog'
   box        = 'the discard modal: Esc closes it; Cancel then Discard both work as before'
   did        = 'Changes: `X` on a.txt, Esc; `X` again, Tab to Cancel, Enter; `X` again, Tab to Discard, Enter'
   expected   = 'the question names a.txt and changes nothing; Esc and Cancel keep the edit; Discard reverts it'

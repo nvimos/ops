@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-241'
   proposal   = ''
+  label      = 'a dead address says so; Recent reopens'
   box        = 'an address nobody listens on: the error shows, a recent entry reopens the old repo'
   did        = 'Repos: Esc to the start screen, Tab to the address, ctrl+a, typed 127.0.0.1:1, Enter; Esc, Enter on the recent entry'
   expected   = 'the screen says "no Neovim listening on 127.0.0.1:1"; Enter on Recent opens the folder again with main'

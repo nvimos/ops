@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-242'
   proposal   = 'ops-polish-2026'
+  label      = 'a commit message accepts `?`'
   box        = 'a commit message accepts `?`'
   did        = 'Changes: `t` on the changed file, `cc`, typed why? key by key, Ctrl+Enter'
   expected   = 'a.txt staged; the field reads why? and Help does not open; a commit with the subject why? holds the change'

@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-260'
   proposal   = 'ops-remote-branches'
+  label      = 'a remote-only branch detaches'
   box        = 'pick `origin/<branch>` with no local twin: detached checkout, the header says so at once'
   did        = 'Changes, Shift+C, typed origin/feature, Enter'
   expected   = 'HEAD is the remote commit, no local feature branch, a clean tree, and the header reads "detached at origin/feature"'

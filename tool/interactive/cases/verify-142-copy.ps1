@@ -4,6 +4,7 @@
 $CaseInfo = @{
   task       = 'TASK-142'
   proposal   = ''
+  label      = 'drag the modal''s words and copy them'
   box        = 'Changes, discard a hunk; drag over "Discard changes?" and the text below it; Ctrl+C'
   did        = 'Changes: `X` on a.txt, dragged from the title through the text, Ctrl+C'
   expected   = 'the clipboard holds both the title and the warning text'

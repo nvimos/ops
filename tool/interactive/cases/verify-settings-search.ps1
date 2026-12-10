@@ -5,6 +5,7 @@
 $CaseInfo = @{
   task       = 'TASK-258'
   proposal   = 'ops-settings-search'
+  label      = '`/` filters Settings; Esc restores the tab'
   box        = '`/` then `pdf` shows only the PDF setting; a word only in a description finds the setting; Escape brings back the tab; a no-match query says so'
   did        = 'Settings: `l` to the Files tab, `/`, typed pdf, Esc; `/`, typed recycle, Esc; `/`, typed zzz, Esc'
   expected   = 'the field has the keys; only Preview shows for pdf; Delete shows for recycle; "No setting matches zzz"; Esc brings the Files tab back'
