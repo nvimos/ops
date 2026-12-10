@@ -38,16 +38,18 @@ final _list = [
 LanesMap build() => buildLanes(branches(_list), HistoryGraph.build(_commits, _list, current: 'main'))!;
 
 void main() {
-  test('the base first, then each stack depth first, newest sibling first; merged branches are left out', () {
+  test('stacks are columns: the newest child continues the stack, the others fork to the right', () {
     final map = build();
     expect(map.base, 'main');
-    // off-merged is newest, so first; it hangs on the base because its parent is merged
+    // off-merged is newest, so it stands above the base (it hangs on it because its parent is merged);
+    // feature-a and feature-b fork off the base, feature-c continues feature-a's stack
     expect(map.branches.map((x) => x.name), ['main', 'off-merged', 'feature-a', 'feature-c', 'feature-b']);
     expect(map.branches.map((x) => x.tier), [0, 1, 1, 2, 1]);
     expect(map.branches.map((x) => x.parentName), [null, 'main', 'main', 'feature-a', 'main']);
-    expect(map.branches.map((x) => x.column), [0, 1, 2, 3, 4]);
+    expect(map.branches.map((x) => x.column), [0, 0, 1, 1, 2]);
     expect(map.branches.map((x) => x.name), isNot(contains('merged')));
     expect(map.tiers, 3);
+    expect(map.columns, 3);
     expect(map.stacked, 4);
   });
 
@@ -63,19 +65,66 @@ void main() {
     expect(map.notLoaded, 1);
   });
 
-  test('no line crosses another: a bar spans only its parent and children, and nothing sits under it', () {
-    // lines: parent bottom -> bar at gap `tier`, bar from min to max x of parent and children,
-    // child verticals from the bar down to the child. Crossing: another block's vertical in the
-    // bar's x range in the same gap, i.e. a branch of the same tier inside the span.
-    final map = build();
-    for (final p in map.branches) {
-      final kids = map.branches.where((x) => x.parentName == p.name).toList();
-      if (kids.isEmpty) continue;
-      final lo = [p.column, ...kids.map((k) => k.column)].reduce((a, b) => a < b ? a : b);
-      final hi = [p.column, ...kids.map((k) => k.column)].reduce((a, b) => a > b ? a : b);
-      for (final other in map.branches) {
-        if (other.column <= lo || other.column >= hi || other.tier != p.tier) continue;
-        fail('${other.name} stands under the bar of ${p.name}');
+  /// main m; stack p1 - p2 - p3 - z (p3's newest child continues it); x forks off p1 (low), y off p3
+  /// (high), w off main.
+  final stackCommits = [
+    c('z1', ['c1'], 900, 'z', ['z']),
+    c('y1', ['c1'], 800, 'y', ['y']),
+    c('c1', ['b1'], 700, 'c', ['p3']),
+    c('b1', ['a1'], 600, 'b', ['p2']),
+    c('x1', ['a1'], 500, 'x', ['x']),
+    c('w1', ['m'], 450, 'w', ['w']),
+    c('a1', ['m'], 400, 'a', ['p1']),
+    c('m', [], 100, 'root', ['main']),
+  ];
+  final stackList = [
+    b('main', 'm', 100),
+    b('p1', 'a1', 400),
+    b('p2', 'b1', 600),
+    b('p3', 'c1', 700),
+    b('z', 'z1', 900),
+    b('y', 'y1', 800),
+    b('x', 'x1', 500),
+    b('w', 'w1', 50),
+  ];
+  LanesMap stacks() =>
+      buildLanes(branches(stackList), HistoryGraph.build(stackCommits, stackList, current: 'main'))!;
+
+  test('forks take columns from the top of a stack downwards, so a lower fork passes beneath', () {
+    final map = stacks();
+    LaneBranch at(String n) => map.branches.firstWhere((x) => x.name == n);
+    // the stack of p1 (the base's newest child) is column 0, straight up from the base
+    expect([for (final n in ['main', 'p1', 'p2', 'p3', 'z']) at(n).column], [0, 0, 0, 0, 0]);
+    expect([for (final n in ['p1', 'p2', 'p3', 'z']) at(n).tier], [1, 2, 3, 4]);
+    // y forks off p3 (tier 3), x off p1 (tier 1): the higher fork is nearer; w, off the base, is last
+    expect(at('y').column, 1);
+    expect(at('x').column, 2);
+    expect(at('w').column, 3);
+    expect(at('y').tier, 4);
+    expect(at('x').tier, 2);
+  });
+
+  test('no line crosses another', () {
+    // A fork's line runs sideways at its parent's height from the parent's column to its own, then
+    // rises. It must meet no pill at that height, and no column that rises through that height.
+    for (final map in [build(), stacks()]) {
+      final tops = <int, int>{}; // column -> highest tier
+      final origin = <int, int>{}; // column -> the tier the column rises from (its parent's)
+      for (final x in map.branches) {
+        tops[x.column] = tops[x.column] == null || x.tier > tops[x.column]! ? x.tier : tops[x.column]!;
+        final parent = map.branches.where((p) => p.name == x.parentName).firstOrNull;
+        if (parent != null && parent.column != x.column) origin[x.column] = parent.tier;
+      }
+      for (final x in map.branches) {
+        final parent = map.branches.where((p) => p.name == x.parentName).firstOrNull;
+        if (parent == null || parent.column == x.column) continue;
+        final t = parent.tier;
+        for (var col = parent.column + 1; col < x.column; col++) {
+          final pill = map.branches.where((o) => o.column == col && o.tier == t);
+          expect(pill, isEmpty, reason: '${x.name}: a pill at tier $t in column $col');
+          final rises = (origin[col] ?? 0) < t && t <= (tops[col] ?? -1);
+          expect(rises, isFalse, reason: '${x.name}: column $col rises through tier $t');
+        }
       }
     }
   });

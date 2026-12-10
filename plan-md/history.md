@@ -87,14 +87,21 @@ the Stack view of `history-mode` (TASK-190) is not built yet.
   - **Unmerged**: the map of the current branch and the local branches not merged into it (`u`; `u`
     or Esc goes back)
   - **Lanes** (`L`; Esc goes back, `u` goes to the map; OpenSpec change `ops-history-lanes`): the
-    default branch and every local branch not merged into it, one column each
+    default branch and every local branch not merged into it, as stacks; a sketch by the user
+    (2026-12-10) gave the shape
     - only the branch's pill, as the graph draws it (no card, no summary in the row); what it sits
       on, its commit count and age are in the pill's tooltip
-    - the direction is the graph's: newer above older, so the default branch is at the bottom and a
-      branch stacked on another stands above it, in a column to the right of it; a branch off a
-      merged branch hangs on the default branch
-    - one line up from a parent to a bar above it, one up from the bar to each child: no line
-      crosses another, and the colour of a line is its branch's
+    - the direction is the graph's: newer above older. The default branch is the trunk at the
+      bottom left; a **stack** is a column, one vertical line through its pills, the oldest at the
+      bottom, each branch stacked on the one below. A branch off a merged branch hangs on the
+      default branch
+    - a branch with more than one child continues its column through the newest child; each other
+      child **forks**: a line leaves the parent's pill sideways, turns up with a rounded corner
+      and rises in a column of its own to the right. The default branch's newest child is the
+      column right above it, its other children fork at its height
+    - the forks of a stack get their columns from its top pill downwards, so a lower fork's line
+      passes beneath the higher ones: no line crosses another. The colour of a line is its
+      branch's
     - the colours are the graph's: the default branch takes the accent, the others a palette colour
       from a hash of the name, so a branch has the same colour in every load and launch
     - it shares the load with the map, so it opens as fast as the map does

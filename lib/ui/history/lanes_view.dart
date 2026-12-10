@@ -50,13 +50,13 @@ class _Legend extends StatelessWidget {
   }
 }
 
-/// Where the blocks stand: a column pitch and a tier pitch, with a gap under each block for the bar.
+/// Where the pills stand: a column pitch and a tier pitch (newer above older).
 class LanesGeometry {
   const LanesGeometry(this.map);
 
   final LanesMap map;
 
-  static const padX = 16.0, padY = 16.0, blockWidth = 136.0, blockHeight = 24.0, gapX = 10.0, gapY = 26.0;
+  static const padX = 16.0, padY = 16.0, blockWidth = 136.0, blockHeight = 24.0, gapX = 10.0, gapY = 22.0;
 
   double get width => padX * 2 + map.columns * blockWidth + (map.columns - 1) * gapX;
   double get height => padY * 2 + map.tiers * blockHeight + (map.tiers - 1) * gapY;
@@ -65,9 +65,6 @@ class LanesGeometry {
   /// on it rise above it.
   double top(LaneBranch b) => padY + (map.tiers - 1 - b.tier) * (blockHeight + gapY);
   double centerX(LaneBranch b) => left(b) + blockWidth / 2;
-
-  /// The y of the bar above the blocks of [tier], in the gap between them and the next tier up.
-  double barY(int tier) => padY + (map.tiers - 1 - tier) * (blockHeight + gapY) - gapY / 2;
 }
 
 class _Body extends StatelessWidget {
@@ -119,10 +116,14 @@ class _Block extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
     container: true,
     label: '${branch.name}, $_note',
+    // Centred on its column's line, which runs behind it: the pill is translucent, so it sits on the
+    // pane's own colour to hide the line.
     child: Align(
-      alignment: Alignment.centerLeft,
       child: SelectionContainer.disabled(
-        child: LabelPill(branch.name, color: laneColor(branch), note: _note),
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(10)),
+          child: LabelPill(branch.name, color: laneColor(branch), note: _note),
+        ),
       ),
     ),
   );
@@ -132,11 +133,15 @@ class _Block extends StatelessWidget {
 /// keeps its colour between loads and launches.
 Color laneColor(LaneBranch b) => b.isBase ? C.accent : branchColor(b.name);
 
-/// A line down from each parent to a bar under its tier, and one down from the bar to each child.
+/// The stacks as lines: up from a pill to the next one in its column, and for a fork a line that
+/// leaves the parent's pill sideways, runs to the new column (a rounded corner) and rises to the
+/// first pill there.
 class _LinePainter extends CustomPainter {
   _LinePainter(this.g);
 
   final LanesGeometry g;
+
+  static const _corner = 10.0;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -145,21 +150,26 @@ class _LinePainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.6
       ..strokeCap = StrokeCap.round;
-    final children = <String, List<LaneBranch>>{};
     for (final b in g.map.branches) {
-      if (b.parentName != null) children.putIfAbsent(b.parentName!, () => []).add(b);
-    }
-    for (final MapEntry(key: parentName, value: kids) in children.entries) {
-      final parent = byName[parentName]!;
-      final y = g.barY(parent.tier);
-      final xs = [g.centerX(parent), for (final k in kids) g.centerX(k)]..sort();
-      paint.color = laneColor(parent);
-      canvas.drawLine(Offset(g.centerX(parent), g.top(parent)), Offset(g.centerX(parent), y), paint);
-      canvas.drawLine(Offset(xs.first, y), Offset(xs.last, y), paint);
-      for (final k in kids) {
-        paint.color = laneColor(k);
-        canvas.drawLine(Offset(g.centerX(k), y), Offset(g.centerX(k), g.top(k) + LanesGeometry.blockHeight), paint);
+      final parent = byName[b.parentName];
+      if (parent == null) continue;
+      paint.color = laneColor(b);
+      final x = g.centerX(b);
+      final bottom = g.top(b) + LanesGeometry.blockHeight;
+      final path = Path();
+      if (parent.column == b.column) {
+        path
+          ..moveTo(x, g.top(parent) + LanesGeometry.blockHeight / 2)
+          ..lineTo(x, bottom - LanesGeometry.blockHeight / 2);
+      } else {
+        final y = g.top(parent) + LanesGeometry.blockHeight / 2;
+        path
+          ..moveTo(g.centerX(parent), y)
+          ..lineTo(x - _corner, y)
+          ..quadraticBezierTo(x, y, x, y - _corner)
+          ..lineTo(x, bottom - LanesGeometry.blockHeight / 2);
       }
+      canvas.drawPath(path, paint);
     }
   }
 

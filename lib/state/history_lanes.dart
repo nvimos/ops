@@ -21,8 +21,7 @@ class LaneBranch {
   /// How many branches it is away from the base (the base is 0): the row of blocks it stands in.
   final int tier;
 
-  /// Its own column, left to right in depth-first order, so a branch is always right of its parent
-  /// and the whole subtree of a branch lies between the branch and the next sibling.
+  /// Its stack's column, left to right; the stack of the base's newest child shares the base's.
   final int column;
 
   /// Commits of its own (from its segment).
@@ -45,7 +44,7 @@ class LanesMap {
   final List<LaneBranch> branches;
   final int notLoaded;
 
-  int get columns => branches.length;
+  int get columns => branches.fold(0, (m, b) => b.column > m ? b.column : m) + 1;
   int get tiers => branches.fold(0, (m, b) => b.tier > m ? b.tier : m) + 1;
   int get stacked => branches.length - (branches.isEmpty ? 0 : 1);
 }
@@ -54,11 +53,11 @@ class LanesMap {
 /// not in what the base reaches. Its parent is the branch it is stacked on when that one is unmerged
 /// too, else the base (a branch off a merged branch, or off the base itself).
 ///
-/// No crossings, by construction: columns come in depth-first order (children newest tip first), a
-/// child's tier is its parent's plus one, and a parent reaches its children by one line down from
-/// its block to a bar across the gap below it, then one line down to each child. Everything that
-/// stands under that bar is in the subtree of the parent and deeper than its children, so nothing
-/// else touches the bar. Null when there is no base branch to show.
+/// Each column is a stack: a chain of branches, one tier higher each (newer above older, as in the
+/// graph), through the newest child of each. A child that is not the newest forks to the right: a
+/// line leaves its parent sideways at the parent's height and rises in a column of its own. The
+/// forks of a stack are given columns from its top branch downwards, so a lower fork's line passes
+/// beneath the columns of the higher ones, and nothing crosses. Null when there is no base branch.
 LanesMap? buildLanes(Branches branches, HistoryGraph graph) {
   final base = graph.defaultBranch;
   final local = {for (final b in branches.list) b.name: b};
@@ -87,25 +86,51 @@ LanesMap? buildLanes(Branches branches, HistoryGraph graph) {
   }
 
   final out = <LaneBranch>[];
-  void walk(String name, String? parent, int tier) {
+  void add(String name, String? parent, int tier, int column) {
     final b = local[name]!;
-    final seg = segOf[name];
     out.add(
       LaneBranch(
         name: name,
         parentName: parent,
         tier: tier,
-        column: out.length,
-        ahead: seg?.commits ?? 0,
+        column: column,
+        ahead: segOf[name]?.commits ?? 0,
         date: b.date,
         tip: b.sha,
       ),
     );
-    for (final child in children[name] ?? const <String>[]) {
-      walk(child, name, tier + 1);
-    }
   }
 
-  walk(base, null, 0);
+  // A stack is a column: from [start] the chain goes straight up through the newest child of each
+  // branch. The other children fork off to the right, one new column each, taken from the top pill
+  // of the stack downwards, so that a lower fork's way sideways passes under the higher ones.
+  // Returns the next free column.
+  int place(String start, String? parent, int tier, int column) {
+    final chain = <(String, String?, int)>[];
+    for (String? at = start, on = parent; at != null; on = at, at = children[at]?.firstOrNull) {
+      chain.add((at, on, tier + chain.length));
+    }
+    for (final (name, on, t) in chain) {
+      add(name, on, t, column);
+    }
+    var next = column + 1;
+    for (final (name, _, t) in chain.reversed) {
+      for (final fork in (children[name] ?? const <String>[]).skip(1)) {
+        next = place(fork, name, t + 1, next);
+      }
+    }
+    return next;
+  }
+
+  add(base, null, 0, 0);
+  // The base is the trunk: its newest child's stack goes straight up above it, the others leave it
+  // to the right at its height.
+  var next = 1;
+  final kids = children[base] ?? const <String>[];
+  if (kids.isNotEmpty) next = place(kids.first, base, 1, 0);
+  for (final fork in kids.skip(1)) {
+    next = place(fork, base, 1, next);
+  }
+  out.sort((a, b) => a.column != b.column ? a.column.compareTo(b.column) : a.tier.compareTo(b.tier));
   return LanesMap(base: base, branches: out, notLoaded: notLoaded);
 }
