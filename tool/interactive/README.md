@@ -16,8 +16,16 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 - Per-case timeout: **20s** default (`interactive_timeout=30` to raise). Startup wait is separate (45s).
 - Takes the keyboard for a few minutes; run from a console you can leave alone. Keys are sent only
   while the app's window is the active one.
+- One run at a time on a machine (`run_lock.ps1`, a named mutex): a second run says who holds the
+  desktop and waits up to `-LockWaitSeconds` (600), then stops with exit 2. A killed run frees the
+  lock by itself. An older runner without the lock still collides; a failed case then says another
+  run is on the machine.
 - Add a case: drop `cases/<name>.ps1` that defines `Run-Case` (see existing cases).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
+  - the tokens a case can send (`Send-AhkKeys $App @(...)`): `type:<text>` (each character on its
+    own), `enter`, `escape`, `tab`, `space`, `down`, `up`, `left`, `right`, `home`, `end`, `pageup`,
+    `pagedown`, `delete`, `ctrl+enter`, `shift+i`, `shift+c`, `shift+p`, `gi`, `alt+]`, `alt+[`,
+    `alt+<digit>`, and any single letter or digit; anything else stops the run with `unknown token`
 - The mouse goes through the same window check: `Click-Uia`, `RightClick-Uia` and `Drag-Uia` find a
   control by one of its words in the probe's `boxes` (text and position; Flutter's UIA tree does not
   expose the labels), turn the box into client coordinates with `dpr`, and send `click:`, `rclick:`,
@@ -36,10 +44,17 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 ## Verify checks
 
 `cases/verify-*.ps1` work through `## Verify` boxes (TASK-298). Each has its own window, throwaway
-repository, `APPDATA` and git global config, and writes a line to `results/verify/report.md` with
-screenshots beside it, and the same results for a program in `results/verify/result-<commit>.json`
+repository, `APPDATA` and git global config, and writes a line to `results/verify/report-<n>.md` with
+screenshots beside it, and the same results for a program in `results/verify/result-<commit>-<n>.json`
 (`-dirty` when the checkout has uncommitted changes). `results/` is tracked by git, unlike `out/`.
 The run ticks no box: the user reads the report and does that.
+
+Nothing is overwritten, for now (the user, 2026-12-09: the point is to gather evidence of how the
+checks prove things; how to keep results without piling them up comes later). Each run has a number,
+one above the highest in the folder, and its files end in it: `report-<n>.md`,
+`result-<commit>[-dirty]-<n>.json` and `<case>-<label>-<n>.png`. The report of a run holds only
+the cases that run ran. Files from before the numbering (`report.md`, `result-<commit>.json`,
+pictures without a number) stay as they are.
 
 On the console each case is one line that splits on whitespace into six fields: verdict, time,
 task, proposal, case, and the rest of the line as the detail (`-` for a missing field).
@@ -65,6 +80,7 @@ A run takes the keyboard and shows the window. A run that leaves the desktop alo
 | verify-due-set-clear            | TASK-293 | set and clear a due date; the file says so |
 | verify-deadlines-facet          | TASK-294 | Deadlines lists the dated task only        |
 | verify-change-due-menu          | TASK-295 | the Due menu writes a proposal's Due: line |
+| verify-key-tokens               | TASK-303 | left, right, home, end, delete in a field  |
 
 A one-off case moves to `archive/` once its result is recorded in its task. The first run, of all five, is
 `results/verify/result-2464a78.json`.
@@ -126,7 +142,7 @@ or move a real pointer. The real-window cases run in `.github/workflows/interact
   `gh workflow run interactive.yml`). Deliberately **not** `pull_request`: `nvimos/ops` is public,
   and a self-hosted runner must never accept jobs from forks. Keep it on a dedicated,
   low-privilege machine.
-- The run uploads `results/verify/report.md`, the result JSON and the screenshots as the
+- The run uploads `results/verify/` (the run's `report-<n>.md`, result JSON and screenshots) as the
   `interactive-results` artifact.
 - This machine's own desktop: a runner in your logged-in session still takes the keyboard and puts
   the window in front. For quiet runs, put the runner in its own VM or Windows session (see

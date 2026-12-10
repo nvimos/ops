@@ -100,8 +100,19 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
   return [pscustomobject]@{
     name = $name; info = $info; records = @($records); problem = $problem
-    verdict = $verdict; ms = $ms; shots = @($shots)
+    verdict = $verdict; ms = $ms; shots = @($shots); started = (Get-Date).ToString('s')
   }
+}
+
+# The number of the next run: one above the highest n of the result-<commit>[-dirty]-<n>.json files in
+# [folder]. The files of older runs, which end in the commit alone, count as none.
+function Get-NextRunNumber([string]$folder) {
+  $highest = 0
+  foreach ($f in Get-ChildItem -LiteralPath $folder -Filter 'result-*.json' -File -ErrorAction SilentlyContinue) {
+    $m = [regex]::Match($f.Name, '^result-[0-9a-f]+(-dirty)?-(\d+)\.json$')
+    if ($m.Success) { $highest = [Math]::Max($highest, [int]$m.Groups[2].Value) }
+  }
+  return $highest + 1
 }
 
 # A case that did not get as far as being run.
@@ -135,6 +146,7 @@ function Format-Report([object[]]$results, [string[]]$header, [int]$planned) {
     $lines.Add('')
     $lines.Add("- task and box: $($r.info.task), `"$($r.info.box)`"")
     if ($r.info.proposal) { $lines.Add("- proposal: $($r.info.proposal)") }
+    if ($r.started) { $lines.Add("- run: $($r.started -replace 'T', ' ')") }
     $lines.Add("- done: $($r.info.did)")
     $lines.Add("- expected: $($r.info.expected)")
     $lines.Add('- happened:')
@@ -161,7 +173,12 @@ function Format-ResultJson([object[]]$results, [System.Collections.IDictionary]$
         task     = "$($r.info.task)"
         proposal = "$($r.info.proposal)"
         verdict  = ($r.verdict -replace '\s+', '-')
+        started  = "$($r.started)"
         ms       = $r.ms
+        info     = [ordered]@{
+          box = "$($r.info.box)"; did = "$($r.info.did)"; expected = "$($r.info.expected)"
+          notCovered = "$($r.info.notCovered)"; keep = "$($r.info.keep)"
+        }
         declared = @($r.info.checks)
         checks   = @($r.records | ForEach-Object {
             [ordered]@{ id = $_.id; held = $_.held; expected = $_.expected; happened = $_.happened } })

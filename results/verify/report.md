@@ -24,6 +24,7 @@
 | verified      | TASK-290 | ops-ask-before-losing-work |    3/3 | ops-ask-before-losing-work, case 6: switch with a clean tree and an ignored file the target tracks |
 | verified      | TASK-236 | ops-tasks-incremental-reload |    3/3 | with a filter typed, clicking through the facets moves the list at once while an agent edits tasks |
 | verified      | TASK-210 | - |    1/1 | a control at the top of the window: the tooltip shows below the pointer, clear of it |
+| verified      | TASK-303 | - |    4/4 | a case that sends each new token runs in a window and the status shows the effect |
 
 ## verify-142-copy: verified
 
@@ -141,6 +142,22 @@
 - keep or one-off: keep: depends on the keyboard layout, which widget tests only imitate
 - time: 29219 ms
 - screenshot: ![verify-help-keys-repos.png](verify-help-keys-repos.png)
+
+## verify-key-tokens: verified
+
+- task and box: TASK-303, "a case that sends each new token runs in a window and the status shows the effect"
+- run: 2026-12-09 07:24:42
+- done: Tasks, / for the filter, typed abc; home x; end y; left left z; right w; delete; page down, page up
+- expected: the field reads xabc, xabcy, xabzcy, xabzcwy, then xabzcw, and still xabzcw after the page keys
+- happened:
+  - home-end, held: xabc, then xabcy (expected home puts the cursor before the first letter, end after the last)
+  - left-right, held: xabzcy, then xabzcwy (expected left twice puts z before c, right once puts w after c)
+  - delete, held: xabzcw (expected delete removes the letter after the cursor)
+  - page-keys-accepted, held: xabzcw (expected the sender takes pagedown and pageup and the field is untouched)
+- not covered: what Page Up and Page Down do in a list (only that the sender takes them); the tokens in a Neovim backend
+- keep or one-off: one-off: retire once recorded in the task
+- time: 11273 ms
+- screenshot: ![verify-key-tokens-field.png](verify-key-tokens-field.png)
 
 ## verify-remote-checkout-dirty: verified
 

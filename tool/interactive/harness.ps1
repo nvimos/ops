@@ -500,7 +500,7 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
 # Verify cases (cases/verify-*.ps1) ----------------------------------------------------------------
 
 # The status fields they read; the app writes its own number (lib/ui/interactive_snapshot.dart).
-$global:InteractiveProbeVersion = 4
+$global:InteractiveProbeVersion = 5
 
 # Poll until $test, given the status, says true; the status then, or $null after $waitMs. A status
 # that could not be read (no probe field) is never handed to $test.
@@ -542,6 +542,7 @@ function Enter-Mode([System.Diagnostics.Process]$app, [int]$digit, [string]$mode
 # fails is not a failed check.
 $global:VerifyShotDir = ''
 $global:VerifyShotPrefix = ''
+$global:VerifyRunNumber = 0
 $global:VerifyShots = [System.Collections.Generic.List[string]]::new()
 
 function Save-Shot([System.Diagnostics.Process]$app, [string]$label) {
@@ -568,7 +569,8 @@ public class OpsShot {
       $hdc = $g.GetHdc()
       try { $drawn = [OpsShot]::PrintWindow($app.MainWindowHandle, $hdc, 2) } finally { $g.ReleaseHdc($hdc); $g.Dispose() }
       if (-not $drawn) { throw 'PrintWindow failed' }
-      $name = "$($global:VerifyShotPrefix)-$label.png"
+      $suffix = if ($global:VerifyRunNumber -gt 0) { "-$($global:VerifyRunNumber)" } else { '' }
+      $name = "$($global:VerifyShotPrefix)-$label$suffix.png"
       $bmp.Save((Join-Path $global:VerifyShotDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
       $global:VerifyShots.Add($name)
     } finally {

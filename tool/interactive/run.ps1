@@ -2,8 +2,8 @@
 # make test-interactive → this script. Not part of make test.
 #
 # Plain cases share one window over one throwaway repository. A verify case (cases/verify-*.ps1)
-# gets its own window, repository and APPDATA, and a line in results/verify/report.md
-# (tracked by git) and results/verify/result-<commit>.json.
+# gets its own window, repository and APPDATA, and a line in results/verify/report-<n>.md
+# (tracked by git) and results/verify/result-<commit>-<n>.json; <n> is the run's number.
 #
 # Usage:
 #   pwsh -File tool/interactive/run.ps1
@@ -19,7 +19,9 @@ param(
   # A verify case that declares more gets what it declares.
   [int]$CaseTimeoutSeconds = 20,
   # Wait for ops.exe to show a window (startup only).
-  [int]$StartupTimeoutSeconds = 45
+  [int]$StartupTimeoutSeconds = 45,
+  # Another run holds the keyboard: wait this long for it (run_lock.ps1), then give up.
+  [int]$LockWaitSeconds = 600
 )
 
 $ErrorActionPreference = 'Stop'
@@ -36,6 +38,7 @@ $Exe = (Resolve-Path -LiteralPath $Exe).Path
 
 . (Join-Path $PSScriptRoot 'harness.ps1')
 . (Join-Path $PSScriptRoot 'verify.ps1')
+. (Join-Path $PSScriptRoot 'run_lock.ps1')
 
 # This checkout's build must be as new as its sources; a build named with -Exe is only reported.
 $stale = Get-StaleReason $root $Exe
@@ -45,6 +48,12 @@ if ($stale -and $ownBuild) {
   exit 2
 }
 Get-AutoHotkey | Out-Null
+
+# Two runs would fight over the keyboard and the foreground window: one at a time.
+if (-not (Enter-RunLock $root $LockWaitSeconds)) {
+  Write-Host "the desktop stayed with $(Read-RunHolder) for $LockWaitSeconds s: not run"
+  exit 2
+}
 
 $casesDir = Join-Path $PSScriptRoot 'cases'
 $caseFiles = @(Get-ChildItem -LiteralPath $casesDir -Filter '*.ps1' | Sort-Object Name)
@@ -166,7 +175,7 @@ function Invoke-PlainCases([object[]]$files) {
         Write-CaseResult $name $true $sw.ElapsedMilliseconds
       } catch {
         $failures++
-        Write-CaseResult $name $false $sw.ElapsedMilliseconds $_.Exception.Message
+        Write-CaseResult $name $false $sw.ElapsedMilliseconds ($_.Exception.Message + (Get-UnlockedRunNote))
       } finally {
         $global:InteractiveCaseDeadline = $null
       }
@@ -174,7 +183,8 @@ function Invoke-PlainCases([object[]]$files) {
   } catch {
     # No window for them: every plain case counts, and the verify cases still run.
     $failures = $files.Count
-    foreach ($file in $files) { Write-CaseResult $file.BaseName $false -1 $_.Exception.Message }
+    $why = $_.Exception.Message + (Get-UnlockedRunNote)
+    foreach ($file in $files) { Write-CaseResult $file.BaseName $false -1 $why }
   } finally {
     try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
   }
@@ -211,7 +221,7 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
     Activate-App $app | Out-Null
     Run-Case -App $app -Repo $repo | Out-Host
   } catch {
-    $problem = $_.Exception.Message
+    $problem = $_.Exception.Message + (Get-UnlockedRunNote)
     $global:InteractiveCaseDeadline = $null
     if ($app -and -not $app.HasExited) { Save-Shot $app 'stopped' }
   } finally {
@@ -230,10 +240,14 @@ function Invoke-VerifyCases([object[]]$files) {
   # results/ is tracked by git (out/ is not): a verify run's report, screenshots and JSON are kept.
   $out = Join-Path $root 'results\verify'
   New-Item -ItemType Directory -Force -Path $out | Out-Null
-  Get-ChildItem -LiteralPath $out -File | Where-Object { $_.Name -eq 'report.md' -or $_.Name -like 'verify-*.png' } |
-    Remove-Item -Force
+  # Nothing is overwritten (the user, 2026-12-09, for now, to gather evidence of how the checks
+  # prove things): a run's files end in its number, report-<n>.md, result-<commit>-<n>.json and
+  # <case>-<label>-<n>.png, n one above the highest run number in the folder. How to keep results
+  # without piling them up is for later.
+  $n = Get-NextRunNumber $out
+  $global:VerifyRunNumber = $n
   $global:VerifyShotDir = $out
-  $report = Join-Path $out 'report.md'
+  $report = Join-Path $out "report-$n.md"
   $head = & git -C $root log -1 '--format=%h %s' 2>$null
   $header = @(
     "run: $(Get-Date -Format 'yyyy-MM-dd HH:mm')"
@@ -243,12 +257,11 @@ function Invoke-VerifyCases([object[]]$files) {
   )
   if ($stale) { $header += "WARNING, stale build: $stale" }
 
-  # results/verify/result-<commit>[-dirty].json: the same results for a program; one file per checkout
-  # state, so runs on different commits sit side by side.
+  # results/verify/result-<commit>[-dirty]-<n>.json: the same results for a program.
   $commit = & git -C $root rev-parse --short HEAD 2>$null
-  # results/ is left out: the old report and screenshots were just removed above.
+  # results/ is left out: this run's own files are not changes to the checkout.
   if (& git -C $root status --porcelain --untracked-files=no -- . ':(exclude)results' 2>$null) { $commit += '-dirty' }
-  $json = Join-Path $out "result-$commit.json"
+  $json = Join-Path $out "result-$commit-$n.json"
   $run = [ordered]@{
     started = (Get-Date).ToString('s'); commit = $commit; checkout = "$head"; exe = $Exe; stale = "$stale"
   }
@@ -279,6 +292,7 @@ try {
     try { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction Stop } catch { Start-Sleep -Seconds 1 }
   }
   if (Test-Path -LiteralPath $work) { Write-Host "left behind, delete by hand: $work" }
+  Exit-RunLock
 }
 
 if ($bad -gt 0) {
