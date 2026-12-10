@@ -1547,6 +1547,18 @@ void main() {
       expect(seen, [HistorySub.unmerged, HistorySub.lanes, HistorySub.worktrees, HistorySub.graph, HistorySub.unmerged]);
     });
 
+    testWidgets('the open worktree is marked as in Repos: Active Directory label', (t) async {
+      await mount(t);
+      state.session.repo = RepoInfo({'cwd': 'C:/wt/pr-a', 'root': 'C:/wt/pr-a', 'head': 'PR-a'});
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Active Directory'), findsOneWidget);
+      // on the row of PR-a
+      final y = t.getCenter(find.text('Active Directory')).dy;
+      expect((t.getCenter(find.descendant(of: find.byType(WorktreesView), matching: find.text('PR-a'))).dy - y).abs(), lessThan(4));
+    });
+
     testWidgets('a worktree row is a button: pointer over its text, hover look, a click opens that folder', (t) async {
       await mount(t);
       await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));

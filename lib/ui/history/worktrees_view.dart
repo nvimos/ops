@@ -11,7 +11,7 @@ import 'graph_list.dart';
 
 /// The worktrees of this repository as a table: the branch each has checked out as a pill, as the
 /// graph draws it (a detached HEAD is a muted pill with its hash), and the folder. The main checkout
-/// first, then the others by branch. All the text can be selected; a click on a row makes that
+/// first, then the others by branch. The open one is marked as in Repos (accent bar, current-row background, "Active Directory"). All the text can be selected; a click on a row makes that
 /// worktree the open folder (local mode), so this is where the worktree is switched. The open one
 /// has the accent bar.
 class WorktreesView extends StatelessWidget {
@@ -87,7 +87,7 @@ List<Worktree> sortedWorktrees(List<Worktree> list) {
 }
 
 /// Two columns, the pills narrower than the paths: the same split in the heading and in every row.
-const _leftFlex = 2, _rightFlex = 5;
+const _leftFlex = 2, _rightFlex = 5, _labelWidth = 110.0;
 const _rowPadding = EdgeInsets.symmetric(horizontal: 12, vertical: 6);
 
 class _Heading extends StatelessWidget {
@@ -100,6 +100,7 @@ class _Heading extends StatelessWidget {
       children: [
         Expanded(flex: _leftFlex, child: Text('BRANCH', style: T.small)),
         Expanded(flex: _rightFlex, child: Text('PATH', style: T.small)),
+        const SizedBox(width: _labelWidth),
       ],
     ),
   );
@@ -130,6 +131,8 @@ class _Row extends StatelessWidget {
       active ? 'Open now\n$_tip' : 'Click to open this worktree\n$_tip',
       child: HoverRow(
         onTap: onOpen,
+        selected: active,
+        selectedColor: C.current,
         bar: active ? C.accent : Colors.transparent,
         child: Row(
           children: [
@@ -140,6 +143,16 @@ class _Row extends StatelessWidget {
             Expanded(
               flex: _rightFlex,
               child: Text(w.path, style: T.code.copyWith(fontSize: 11.5, color: C.muted), maxLines: 1),
+            ),
+            SizedBox(
+              width: _labelWidth,
+              child: Text(
+                active ? 'Active Directory' : '',
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: T.tiny.copyWith(color: C.accent),
+              ),
             ),
           ],
         ),
