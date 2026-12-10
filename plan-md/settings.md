@@ -34,10 +34,15 @@ Part of [PLAN.md](../PLAN.md). This file owns every setting, its default and whe
   follows the trash choice
 - finding programs: one finder for every program Ops looks for (`lib/local/tool_finder.dart`):
   `PATH` first (a real `.exe` before a `.bat`/`.cmd`, never the working folder), then the
-  program's install places, walked one folder level deep (no deep crawl), kept for the session
+  program's install places, walked one folder level deep (no deep crawl), then Everything's
+  index (`es.exe -n 20 wfn:<name>.exe`, on `PATH` or `%ProgramFiles%\Everything`, 3 s at most,
+  only while Everything runs); kept for the session
+  - WinGet's places come first: `%LOCALAPPDATA%\Microsoft\WinGet\Links`, then
+    `WinGet\Packages\<name>*`, one stat each
   - editors and terminals: their names on `PATH`; nvim-qt also `%ProgramFiles%\neovim-qt*\bin`
-  - Meld: `%ProgramFiles%\Meld*`, `%ProgramFiles(x86)%\Meld*`, `%LOCALAPPDATA%\Programs\Meld*`
-  - Mergiraf: `~\.cargo\bin`, scoop shims, WinGet links and `WinGet\Packages\mergiraf*`
+  - Meld: WinGet links, `%LOCALAPPDATA%\Programs\Meld*`, `%ProgramFiles%\Meld*`,
+    `%ProgramFiles(x86)%\Meld*`
+  - Mergiraf: WinGet links and `WinGet\Packages\mergiraf*`, `~\.cargo\bin`, scoop shims
 - MERGE TOOLS (Git tab): where Meld and Mergiraf were found, read-only and selectable, or "not
   found" with the places searched; Look again searches anew (OpenSpec change `ops-merge-view`)
 - MERGE WORKTREES (Git tab): where a merge with conflicts waits while it is resolved and tested,

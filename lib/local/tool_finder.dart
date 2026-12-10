@@ -32,16 +32,18 @@ enum Tool {
     ToolPlace('ProgramFiles', 'bin/nvim-qt.exe', prefix: 'neovim-qt'),
     ToolPlace('ProgramFiles(x86)', 'bin/nvim-qt.exe', prefix: 'neovim-qt'),
   ]),
+  // WinGet's places first: one stat each, and where `winget install` puts most programs now.
   meld('meld', [
+    ToolPlace('LOCALAPPDATA', 'Microsoft/WinGet/Links/meld.exe'),
+    ToolPlace('LOCALAPPDATA', 'Meld.exe', under: 'Programs', prefix: 'Meld'),
     ToolPlace('ProgramFiles', 'Meld.exe', prefix: 'Meld'),
     ToolPlace('ProgramFiles(x86)', 'Meld.exe', prefix: 'Meld'),
-    ToolPlace('LOCALAPPDATA', 'Meld.exe', under: 'Programs', prefix: 'Meld'),
   ]),
   mergiraf('mergiraf', [
-    ToolPlace('USERPROFILE', '.cargo/bin/mergiraf.exe'),
-    ToolPlace('USERPROFILE', 'scoop/shims/mergiraf.exe'),
     ToolPlace('LOCALAPPDATA', 'Microsoft/WinGet/Links/mergiraf.exe'),
     ToolPlace('LOCALAPPDATA', 'mergiraf.exe', under: 'Microsoft/WinGet/Packages', prefix: 'mergiraf'),
+    ToolPlace('USERPROFILE', '.cargo/bin/mergiraf.exe'),
+    ToolPlace('USERPROFILE', 'scoop/shims/mergiraf.exe'),
   ]);
 
   const Tool(this.exe, this.places);
@@ -51,7 +53,8 @@ enum Tool {
   final List<ToolPlace> places;
 
   /// What a search looks through, for Settings' "not found".
-  String get searched => ['PATH ($exe)', for (final p in places) p.describe].join(', ');
+  String get searched =>
+      ['PATH ($exe)', for (final p in places) p.describe, 'Everything (es.exe), when installed'].join(', ');
 }
 
 /// Finds a program: `PATH` first, then its known install places, with one level of folder walk
@@ -80,8 +83,37 @@ class ToolFinder {
   /// The full path of [tool], or null; asked once per session.
   Future<String?> find(Tool tool) async {
     if (_found.containsKey(tool)) return _found[tool];
-    final path = await (_which ?? (e) => onPath(e, _env))(tool.exe) ?? await _installed(tool);
+    final path = await (_which ?? (e) => onPath(e, _env))(tool.exe) ?? await _installed(tool) ?? await _indexed(tool);
     return _found[tool] = path;
+  }
+
+  /// Ask Everything's index (`es.exe`), the last resort: it finds an install anywhere at once,
+  /// but only while Everything runs. No es.exe, an error or 3 s without an answer: null.
+  Future<String?> _indexed(Tool tool) async {
+    final es = await (_which ?? (e) => onPath(e, _env))('es') ?? await _everythingCli();
+    if (es == null) return null;
+    try {
+      final r = await Process.run(es, ['-n', '20', 'wfn:${tool.exe}.exe']).timeout(const Duration(seconds: 3));
+      if (r.exitCode != 0) return null;
+      for (final line in '${r.stdout}'.split(RegExp(r'\r?\n'))) {
+        final p = line.trim();
+        if (p.isEmpty || p.toLowerCase().contains(r'\windows\prefetch\')) continue;
+        if (await _lister.exists(p)) return p;
+      }
+    } on Exception {
+      // Everything not running, or es.exe refused: not found this way
+    }
+    return null;
+  }
+
+  Future<String?> _everythingCli() async {
+    for (final root in ['ProgramFiles', 'ProgramFiles(x86)']) {
+      final dir = _env[root];
+      if (dir == null || dir.isEmpty) continue;
+      final p = '${dir.replaceAll(r'\', '/')}/Everything/es.exe';
+      if (await _lister.exists(p)) return p;
+    }
+    return null;
   }
 
   /// Forget every answer: the next [find] looks again (Settings' refresh).
