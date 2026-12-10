@@ -5,6 +5,7 @@ import '../state/merge_conflict.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'merge_dialogs.dart';
+import 'merge_steps.dart';
 import 'widgets.dart';
 
 /// The conflict layout, in Changes and Pull request alike: the open merge's files on the left, the
@@ -137,35 +138,94 @@ class _ConflictBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final left = conflict.unresolved.length;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          Expanded(
-            child: Text(
-              'Merge ${conflict.head} into ${conflict.base}: '
-              '${left == 0 ? 'all files resolved' : '$left file${left == 1 ? '' : 's'} left'}',
-            ),
-          ),
-          _OwnTooltip(
-            message: 'Complete the merge on ${conflict.base}',
-            child: SmallButton(
-              'finish',
-              icon: Icons.check,
-              primary: true,
-              onPressed: left == 0 ? () => finishMerge(context, controller, conflict) : null,
-            ),
-          ),
+          Expanded(child: Text(_title())),
+          ...conflict.backing
+              ? _backButtons(context)
+              : conflict.committed
+              ? _committedButtons(context)
+              : _openButtons(context),
           const SizedBox(width: 8),
-          _OwnTooltip(
-            message: 'Throw the merge away; ${conflict.base} is not touched',
+          if (!conflict.backing) _OwnTooltip(
+            message: conflict.committed
+                ? 'Throw the merge away with its folder and branch; ${conflict.base} is not touched'
+                : 'Throw the merge away; ${conflict.base} is not touched',
             child: SmallButton('abort', icon: Icons.close, onPressed: () => _run(context, controller.abort)),
           ),
         ],
       ),
     );
   }
+
+  String _title() {
+    final c = conflict;
+    final left = c.unresolved.length;
+    if (c.backing) {
+      return 'Back into ${c.head}: a commit conflicts, '
+          '${left == 0 ? 'all files resolved, Continue' : '$left file${left == 1 ? '' : 's'} left'}';
+    }
+    if (c.committed) {
+      final on = c.branch.isEmpty ? 'on no branch' : 'on ${c.branch}';
+      final top = c.onTop == 0 ? '' : ', ${c.onTop} commit${c.onTop == 1 ? '' : 's'} on top';
+      return 'Merge of ${c.head} committed $on$top: test it in ${c.path}, then merge it into ${c.base}';
+    }
+    return 'Merge ${c.head} into ${c.base}: ${left == 0 ? 'all files resolved' : '$left file${left == 1 ? '' : 's'} left'}';
+  }
+
+  /// Resolving: Commit keeps the merge for testing, Finish puts it into base at once.
+  List<Widget> _openButtons(BuildContext context) {
+    final done = conflict.unresolved.isEmpty;
+    return [
+      _OwnTooltip(
+        message: 'Commit the merge on merge/${conflict.head} and keep its folder for testing; '
+            '${conflict.base} does not move',
+        child: SmallButton('commit', icon: Icons.save_outlined, onPressed: done ? () => commitMerge(context, controller) : null),
+      ),
+      const SizedBox(width: 8),
+      _OwnTooltip(
+        message: 'Commit the merge and put it on ${conflict.base} at once',
+        child: SmallButton('finish', icon: Icons.check, primary: true, onPressed: done ? () => finishMerge(context, controller, conflict) : null),
+      ),
+    ];
+  }
+
+  /// Back into head stopped on a commit: Continue once its files are added, or stop.
+  List<Widget> _backButtons(BuildContext context) => [
+    _OwnTooltip(
+      message: 'Go on with the next commit once these files are added',
+      child: SmallButton(
+        'continue',
+        icon: Icons.play_arrow,
+        primary: true,
+        onPressed: conflict.unresolved.isEmpty ? () => continueBack(context, controller) : null,
+      ),
+    ),
+    const SizedBox(width: 8),
+    _OwnTooltip(
+      message: 'Stop: ${conflict.head} is not touched, the merge waits as it was committed',
+      child: SmallButton('stop', icon: Icons.stop, onPressed: () => _run(context, controller.backAbort)),
+    ),
+  ];
+
+  List<Widget> _committedButtons(BuildContext context) => [
+    _OwnTooltip(
+      message: 'Put the merge and the commits on top of it into ${conflict.head}; you pick how',
+      child: SmallButton('back into ${conflict.head}', icon: Icons.undo, onPressed: () => backIntoHead(context, controller, conflict)),
+    ),
+    const SizedBox(width: 8),
+    _OwnTooltip(
+      message: 'Move ${conflict.base} to the tested merge and the commits on top of it; the folder and the branch go',
+      child: SmallButton(
+        'merge into ${conflict.base}',
+        icon: Icons.call_merge,
+        primary: true,
+        onPressed: () => mergeIntoBase(context, controller, conflict),
+      ),
+    ),
+  ];
 }
 
 class _ConflictFiles extends StatelessWidget {

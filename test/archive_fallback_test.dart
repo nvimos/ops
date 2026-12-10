@@ -423,6 +423,20 @@ class _Gate implements RepoBackend {
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
       inner.mergeFinish(base, head, path, how: how);
   @override
+  Future<String> mergeCommit(String base, String head, String path) => inner.mergeCommit(base, head, path);
+  @override
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
+      inner.mergeInto(base, head, path, how: how);
+  @override
+  Future<String> mergeRebaseCommitted(String base, String head, String path) =>
+      inner.mergeRebaseCommitted(base, head, path);
+  @override
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way) => inner.mergeBack(base, head, path, way);
+  @override
+  Future<BackStep> mergeBackContinue(String base, String head, String path) => inner.mergeBackContinue(base, head, path);
+  @override
+  Future<void> mergeBackAbort(String head, String path) => inner.mergeBackAbort(head, path);
+  @override
   Future<void> mergeAbort(String path) => inner.mergeAbort(path);
   @override
   Future<List<FileEntry>> listFiles(List<String> dirs) => inner.listFiles(dirs);

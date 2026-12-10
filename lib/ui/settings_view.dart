@@ -273,6 +273,10 @@ class SettingsViewState extends State<SettingsView> {
         _Choice(label: 'Off', query: q, hint: 'only the fetch button fetches', on: !st.fetchRemotes, onTap: () => st.setFetchRemotes(false)),
         _CheckLine.repoOnly(value: st.fetchRemotesOwn, onChanged: st.hasRepo ? st.setFetchRemotesOwn : null),
       ],
+      SettingId.mergeWorktrees => [
+        _Choice(label: 'In the temp folder', query: q, hint: '%TEMP%\\nvimos-ops\\<repo>\\merge-<branch>', on: !st.mergeBeside, onTap: () => st.setMergeBeside(false)),
+        _Choice(label: 'Beside the checkout', query: q, hint: '<repo>-merge-<branch> next to it', on: st.mergeBeside, onTap: () => st.setMergeBeside(true)),
+      ],
       SettingId.crawlLimit => [
         _NumberField(
           controller: _folderLimit,

@@ -20,8 +20,12 @@ class MergeConflict {
   /// The worktree the merge is in.
   final String path;
 
-  /// Every conflicted file, as the pre-flight named them.
-  final List<String> files;
+  /// Every conflicted file, as the pre-flight named them (during Back into head: the stopped
+  /// commit's).
+  List<String> files;
+
+  /// Back into head stopped on a conflicting commit: Continue goes on once its files are added.
+  bool backing = false;
 
   /// The files that still have conflicts or are not yet marked resolved.
   List<String> unresolved;
@@ -29,6 +33,15 @@ class MergeConflict {
   /// The file open in the conflict view, and its hunks.
   String? file;
   List<ConflictHunk> hunks = const [];
+
+  /// Committed in its worktree (Commit), not yet in base: it waits there for testing.
+  bool committed = false;
+
+  /// The branch the committed merge is on (`merge/<head>`); empty: on no branch.
+  String branch = '';
+
+  /// Commits on top of the merge commit (fixes made while testing).
+  int onTop = 0;
 }
 
 /// What a merge did: an error, a note for the user, and the conflict it stopped on (the conflict
@@ -135,7 +148,10 @@ class ConflictController extends ChangeNotifier {
   /// Open the merge that [waiting] describes, as it was left.
   Future<String?> goOn(String base, String head, MergeWaiting waiting) {
     current = MergeConflict(base: base, head: head, path: waiting.path, files: waiting.files)
-      ..unresolved = List.of(waiting.unresolved);
+      ..unresolved = List.of(waiting.unresolved)
+      ..committed = waiting.committed
+      ..branch = waiting.branch
+      ..onTop = waiting.onTop;
     return _show(waiting.unresolved.firstOrNull ?? waiting.files.first);
   }
 
@@ -189,7 +205,8 @@ class ConflictController extends ChangeNotifier {
   /// [MergeResult.gone] then asks for [mergeCleanly] or [keepMerge].
   Future<MergeResult> recheck() async {
     final c = current;
-    if (c == null || _rechecking) return const MergeResult();
+    // a committed merge is the result to test: a clean merge now would drop it and its fixes
+    if (c == null || c.committed || _rechecking) return const MergeResult();
     _rechecking = true;
     var clean = false;
     List<String>? held;
@@ -276,6 +293,86 @@ class ConflictController extends ChangeNotifier {
     if (current == null) _prefs.setLayout(DiffLayout.unified);
     notifyListeners();
     return MergeResult(error: err, note: note);
+  }
+
+  /// Commit the merge in its worktree on `merge/<head>` and keep the worktree for testing; base
+  /// does not move. The conflict view stays open, now offering Merge into base.
+  Future<MergeResult> commit() async {
+    String? note;
+    final err = await _action((x, c) async {
+      c.branch = await x.mergeCommit(c.base, c.head, c.path);
+      c.committed = true;
+      note = 'Committed the merge on ${c.branch} in ${c.path}; test it there, then Merge into ${c.base}';
+    });
+    return MergeResult(error: err, note: note);
+  }
+
+  /// Fast-forward base to the committed merge and what is on top of it; the worktree and its branch
+  /// go. Base that moved meanwhile is refused ([MergeResult.baseMoved]): [rebaseCommitted] helps.
+  Future<MergeResult> mergeInto({MergeHow how = MergeHow.refuse}) async {
+    final c = current;
+    String? note;
+    final err = await _action((x, _) async {
+      note = mergedNote(c!.head, c.base, await x.mergeInto(c.base, c.head, c.path, how: how));
+      current = null;
+    });
+    if (current == null) _prefs.setLayout(DiffLayout.unified);
+    notifyListeners();
+    return MergeResult(error: err, note: note);
+  }
+
+  /// Make the committed merge again on base as it is now, with its resolution and the commits on
+  /// top; nothing goes into base. The note says to test again.
+  Future<MergeResult> rebaseCommitted() async {
+    String? note;
+    final err = await _action((x, c) async {
+      final next = await x.mergeRebaseCommitted(c.base, c.head, c.path);
+      note = next == RepoBackend.upToDate
+          ? '${c.branch.isEmpty ? 'The merge' : c.branch} is on ${c.base} already'
+          : 'Rebased ${c.branch.isEmpty ? 'the merge' : c.branch} onto ${c.base}; test it again, then Merge into ${c.base}';
+    });
+    return MergeResult(error: err, note: note);
+  }
+
+  /// Back into head the [way] picked; a stop on a conflicting commit shows its files here.
+  Future<MergeResult> back(BackWay way) =>
+      _backStep((x, c) => x.mergeBack(c.base, c.head, c.path, way), way == BackWay.fastForward ? 'Moved' : 'Rebased');
+
+  /// Go on with Back into head after the stopped commit's files are added.
+  Future<MergeResult> backContinue() => _backStep((x, c) => x.mergeBackContinue(c.base, c.head, c.path), 'Rebased');
+
+  Future<MergeResult> _backStep(Future<BackStep> Function(RepoBackend x, MergeConflict c) step, String verb) async {
+    final c = current;
+    String? note;
+    BackStep? s;
+    final err = await _action((x, m) async => s = await step(x, m));
+    if (err == null && s != null && c != null) {
+      if (s!.done) {
+        current = null;
+        _prefs.setLayout(DiffLayout.unified);
+        note = '$verb the work of the merge into ${c.head}; the merge folder and ${c.branch.isEmpty ? 'its branch' : c.branch} are gone';
+      } else {
+        c
+          ..backing = true
+          ..files = s!.files
+          ..unresolved = List.of(s!.files);
+        await openFile(s!.files.first);
+        note = 'A commit of ${c.head} conflicts in ${s!.files.join(', ')}: resolve and add them, then Continue';
+      }
+    }
+    notifyListeners();
+    return MergeResult(error: err, note: note);
+  }
+
+  /// Stop Back into head: the merge folder is back on the committed merge, head untouched.
+  Future<String?> backAbort() async {
+    final err = await _action((x, c) async {
+      await x.mergeBackAbort(c.head, c.path);
+      c
+        ..backing = false
+        ..unresolved = [];
+    });
+    return err;
   }
 
   /// Throw the merge away: the worktree is removed, base is not touched.

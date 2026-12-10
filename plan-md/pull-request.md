@@ -66,8 +66,9 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
           - done: a short note "Merged head into base" (or "no conflicts after all"); with a kept stash
             or a folder left behind, the note says that too; the lists refresh
         - the merge worktree, for a merge with conflicts
-          - `%TEMP%\nvimos-ops\merge.<repo>.<branch>` (`<branch>` is head, `/` becomes `-`; the
-            system's temp folder when `TEMP` is unset), one per head branch
+          - `%TEMP%\nvimos-ops\<repo>\merge-<branch>`, or beside the main checkout by the setting
+            below (`<branch>` is head, `/` becomes `-`; the system's temp folder when `TEMP` is
+            unset), one per head branch; older versions used `%TEMP%\nvimos-ops\merge.<repo>.<branch>`
           - made detached at base's commit with the merge in progress (`merge --no-commit --no-ff`);
             the record of a folder deleted by hand is pruned first, so Merge makes it anew
           - a merge that waits there (in progress, or committed and not yet in base) is never thrown
@@ -113,17 +114,43 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
             `=======` line; the error names the file and the first marker line, and the file stays
             unresolved
           - "finish" (enabled once every file is added) completes the merge; "abort" throws it away
-          - planned, not built (OpenSpec change `ops-merge-finish-split`, TASK-308); **not settled**:
-            the buttons, their names and where they sit may still change, read this as the
-            direction, not the final look
-            - "commit": commits the merge in its worktree on a branch `merge/<head>` and stops, so
-              it can be tested there and fixes committed on top
-            - "merge into <base>": fast-forwards base to `merge/<head>`, then removes the worktree
-              and the branch; base moved meanwhile: refused with the new commits named, and a
-              rebase of `merge/<head>` onto the new base offered (never base merged into it)
-            - "back into <head>": the work goes to the branch the merge started from; how is open
-            - "finish" stays as the one-click path for now, likely to go later
-            - Settings: merge worktrees in the temp folder (default) or beside the main checkout
+          - the merge steps (OpenSpec change `ops-merge-finish-split`, TASK-308; local mode only, the
+            relay says it cannot yet); **not settled**: the buttons, their names and where they sit
+            may still change, read this as the direction, not the final look
+            - "commit" (beside "finish", once every file is added): commits the merge in its
+              worktree on a branch `merge/<head>` and stops, so it can be tested there and fixes
+              committed on top; base does not move, the view stays open
+            - a committed merge shows "back into <head>", "merge into <base>" and "abort" (abort
+              also deletes the branch)
+            - "merge into <base>": fast-forwards base to `merge/<head>` and the commits on top, the
+              same questions as Merge, then removes the worktree and the branch; refused while the
+              folder has uncommitted changes
+              - base moved meanwhile: refused, naming base's new commits (up to five); a red
+                "Rebase" asks first and says what can be lost: the merge is made again on the new
+                base with the resolution git recorded (rerere), the commits on top picked after
+                it; an edit made in the merge outside the conflicted hunks is not carried over, and
+                a merge started before resolutions were recorded conflicts again and is undone.
+                Base is never merged into the branch
+            - "back into <head>": a dialog with the three ways and their costs, Cancel changes
+              nothing
+              - Rebase <head> (the default): head's own commits and the fixes replayed onto base;
+                a commit that conflicts stops in the conflict view ("continue" once its files are
+                added, "stop" puts the folder back on the committed merge, head untouched)
+              - Fast-forward: head moves to the merge; its history then holds base's work
+              - Fixes only: only the commits on top of the merge go onto head; the conflict comes
+                back at the next merge
+              - refused up front when head moved since the merge started, is checked out here or
+                in another worktree, or the folder has uncommitted changes
+              - done: head moves (guarded by where it was), the worktree and `merge/<head>` go;
+                it stops on head, base is not touched
+            - "finish" stays as the one-click path (commit, then merge into base), likely to go later
+            - a waiting merge that is committed is found by its branch, commits on top included;
+              the waiting dialog names the branch and the commits on top, and Go on with it is
+              offered after base moved too
+            - Settings → Git → Merge worktrees: in the temp folder (default,
+              `%TEMP%\nvimos-ops\<repo>\merge-<branch>`) or beside the main checkout
+              (`<repo>-merge-<branch>`); merges in the older flat temp layout are still found; a
+              folder beside the checkout that is no worktree of this repository is never deleted
           - the view checks again when it opens; when the branches now merge cleanly:
             - nothing was resolved or edited in the open merge: it is removed, the merge is made
               plain and a note says the conflicts are gone

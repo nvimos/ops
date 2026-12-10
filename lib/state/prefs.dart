@@ -403,6 +403,9 @@ abstract final class Settings {
   /// Fetch the remotes automatically in History (a scoped flag, on until turned off); the fetch
   /// itself comes with TASK-263.
   static const fetchRemotesKey = 'fetchRemotes';
+
+  /// Where a merge with conflicts waits: 'beside' the main checkout; unset: the temp folder.
+  static const mergeWorktreesKey = 'mergeWorktrees';
 }
 
 /// What picking a remote branch that no local branch tracks does (Settings: Picking a remote branch).

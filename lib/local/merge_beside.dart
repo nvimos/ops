@@ -18,9 +18,12 @@ import 'system.dart';
 /// - with base checked out and changes in the folder, it is made without a work tree too and the
 ///   folder is brought forward (`read-tree -m -u`); [MergeHow] says what happens to my changes in
 ///   the files the merge changes
-/// - a merge with conflicts waits in a worktree of its own, `<temp>/nvimos-ops/merge.<repo>.<branch>`
+/// - a merge with conflicts waits in a worktree of its own: `<temp>/nvimos-ops/<repo>/merge-<branch>`,
+///   or beside the main checkout, `<parent>/<repo>-merge-<branch>` (Settings: Merge worktrees)
+/// - committed there, it is on the branch `merge/<head>` until it goes into base: commits on top of
+///   it (a fix found while testing) go with it
 class LocalMerge {
-  LocalMerge(this.root, this._git, {String? tempRoot})
+  LocalMerge(this.root, this._git, {String? tempRoot, this.beside = false})
     : tempRoot = tempRoot ?? Platform.environment['TEMP'] ?? Directory.systemTemp.path;
 
   /// The main checkout, forward slashes.
@@ -28,6 +31,9 @@ class LocalMerge {
 
   /// Where the `nvimos-ops` folder of merge worktrees goes (tests pass a temp folder).
   final String tempRoot;
+
+  /// A new merge worktree goes beside the main checkout, not into [tempRoot].
+  final bool beside;
 
   final GitCommand _git;
 
@@ -40,7 +46,8 @@ class LocalMerge {
     final r = await _git.run(['-c', 'core.quotepath=false', ...args], cwd: cwd ?? root, stdin: stdin);
     if (!ok.contains(r.exitCode)) {
       final text = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
-      throw GitException('nvimos: git ${args.first}: $text', detail: 'command: git ${args.join(' ')}\ncwd: ${cwd ?? root}');
+      final verb = args.firstWhere((a) => !a.startsWith('-') && !a.contains('='), orElse: () => args.first);
+      throw GitException('nvimos: git $verb: $text', detail: 'command: git ${args.join(' ')}\ncwd: ${cwd ?? root}');
     }
     return r;
   }
@@ -57,9 +64,20 @@ class LocalMerge {
     return b.isEmpty ? null : b;
   }
 
-  // The worktree a merge of [head] waits in: '/' in the branch name becomes '-'.
-  String pathFor(String head) =>
-      '${tempRoot.replaceAll('\\', '/')}/nvimos-ops/merge.${root.split('/').last}.${head.replaceAll('/', '-')}';
+  // The worktree a new merge of [head] goes to: '/' in the branch name becomes '-'.
+  String pathFor(String head) => _places(head)[beside ? 1 : 0];
+
+  // Every place a merge of [head] may wait in: the temp folder, beside the checkout, and the flat
+  // temp layout of older versions.
+  List<String> _places(String head) {
+    final name = root.split('/').last, branch = head.replaceAll('/', '-');
+    final temp = '${tempRoot.replaceAll('\\', '/')}/nvimos-ops';
+    final parent = root.substring(0, root.lastIndexOf('/'));
+    return ['$temp/$name/merge-$branch', '$parent/$name-merge-$branch', '$temp/merge.$name.$branch'];
+  }
+
+  /// The branch a committed merge of [head] is on until it goes into base.
+  static String branchFor(String head) => 'merge/$head';
 
   Future<void> _removeWorktree(String path) async {
     await _run(['worktree', 'remove', '--force', path], ok: {0, 128});
@@ -154,22 +172,46 @@ class LocalMerge {
   /// The merge that waits in [head]'s folder, which [start] would delete; null when there is none.
   /// A folder git cannot read throws: nothing is deleted then.
   Future<MergeWaiting?> waiting(String base, String head) async {
-    final path = pathFor(head);
-    if (FileSystemEntity.typeSync('$path/.git') == FileSystemEntityType.notFound) return null;
-    final at = await _out(['rev-parse', 'HEAD'], cwd: path);
+    for (final path in _places(head)) {
+      if (FileSystemEntity.typeSync('$path/.git') != FileSystemEntityType.notFound) return _waitingAt(base, head, path);
+    }
+    return null;
+  }
+
+  Future<MergeWaiting?> _waitingAt(String base, String head, String path) async {
     var sides = ['HEAD', 'MERGE_HEAD'];
-    if (!await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
-      // committed already (a refused finish keeps it): it waits while base lacks it
-      if (!await _ok(['rev-parse', '-q', '--verify', 'HEAD^2'], cwd: path)) return null;
-      if (await _ok(['merge-base', '--is-ancestor', at, 'refs/heads/$base'])) return null;
-      sides = ['HEAD^1', 'HEAD^2'];
+    var branch = '';
+    var onTop = 0;
+    final committed = !await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path);
+    if (committed) {
+      // committed already (Commit, or a refused finish): it waits while base lacks it
+      final merge = await mergeCommit(base, path);
+      if (merge == null) return null;
+      sides = ['$merge^1', '$merge^2'];
+      branch = await _out(['branch', '--show-current'], cwd: path);
+      onTop = int.parse(await _out(['rev-list', '--count', '$merge..HEAD'], cwd: path));
     }
     final [ours, theirs] = _lines(await _out(['rev-parse', ...sides], cwd: path));
     final unresolved = await unmerged(path);
     final files = {...await preflight(ours, theirs), ...unresolved}.toList();
-    final now = _lines(await _out(['rev-parse', 'refs/heads/$base', head]));
-    return MergeWaiting(path: path, files: files, unresolved: unresolved, canGoOn: files.isNotEmpty && '$now' == '${[ours, theirs]}');
+    final [baseNow, headNow] = _lines(await _out(['rev-parse', 'refs/heads/$base', head]));
+    // a committed merge goes on after base moved too: Merge into base offers its rebase then
+    final same = headNow == theirs && (committed || baseNow == ours);
+    return MergeWaiting(
+      path: path,
+      files: files,
+      unresolved: unresolved,
+      canGoOn: files.isNotEmpty && same,
+      committed: committed,
+      branch: branch,
+      onTop: onTop,
+    );
   }
+
+  /// The merge commit of the committed merge at [path]: the oldest merge on HEAD's first-parent line
+  /// that [base] lacks; null when there is none (base has it all).
+  Future<String?> mergeCommit(String base, String path) async =>
+      _lines(await _out(['rev-list', '--first-parent', '--merges', '--reverse', 'refs/heads/$base..HEAD'], cwd: path)).firstOrNull;
 
   // Of [paths]: the ones with uncommitted changes to tracked files.
   Future<List<String>> _dirty(List<String> paths) async {
@@ -190,7 +232,8 @@ class LocalMerge {
     final List<String> paths;
     if (path != null) {
       final inProgress = await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path);
-      paths = _lines(await _out(['diff', '--name-only', '--no-renames', if (inProgress) ...['--cached', 'HEAD'] else ...['HEAD^1', 'HEAD']], cwd: path));
+      final from = inProgress ? null : await mergeCommit(base, path);
+      paths = _lines(await _out(['diff', '--name-only', '--no-renames', if (inProgress) ...['--cached', 'HEAD'] else ...['${from ?? 'HEAD'}^1', 'HEAD']], cwd: path));
     } else {
       final (old, next) = await treeMerge(base, head, commit: false);
       paths = await _changed(old, next);
@@ -378,10 +421,11 @@ class LocalMerge {
   Future<MergeStart> start(String base, String head) async {
     await _git.preflight('merge', root);
     final path = pathFor(head);
+    await _clearPlaces(head);
     Directory(path).parent.createSync(recursive: true);
-    await _removeWorktree(path);
     await _run(['worktree', 'add', '--detach', path, base]);
-    final r = await _run(['merge', '--no-commit', '--no-ff', head], cwd: path, ok: {0, 1, 128});
+    // rerere records the resolution, so Rebase can make the merge again on a base that moved
+    final r = await _run([..._rerere, 'merge', '--no-commit', '--no-ff', head], cwd: path, ok: {0, 1, 128});
     final files = await unmerged(path);
     if (r.exitCode != 0 && files.isEmpty) {
       await _removeWorktree(path);
@@ -389,6 +433,27 @@ class LocalMerge {
     }
     await _record(path, files);
     return MergeStart({'path': path, 'files': files});
+  }
+
+  static const _rerere = ['-c', 'rerere.enabled=true', '-c', 'rerere.autoUpdate=true'];
+
+  // Throw away what waits for [head] in any of its places, and the branch of a committed one. A
+  // folder beside the checkout that is no worktree of this repository is not ours: it stays, and
+  // a merge that would go there is refused.
+  Future<void> _clearPlaces(String head) async {
+    final listed = {
+      for (final l in _lines(await _out(['worktree', 'list', '--porcelain'])))
+        if (l.startsWith('worktree ')) l.substring(9).replaceAll('\\', '/').toLowerCase(),
+    };
+    final besidePath = _places(head)[1];
+    for (final p in _places(head)) {
+      if (p == besidePath && Directory(p).existsSync() && !listed.contains(p.toLowerCase())) {
+        if (p == pathFor(head)) throw GitException('nvimos: $p exists and is not a merge worktree; move it away first');
+        continue;
+      }
+      await _removeWorktree(p);
+    }
+    await _run(['branch', '-D', branchFor(head)], ok: {0, 1});
   }
 
   Future<List<String>> unmerged(String path) async => _lines(await _out(['diff', '--name-only', '--diff-filter=U'], cwd: path));
@@ -510,12 +575,26 @@ class LocalMerge {
   }
 
   /// Complete the merge in its worktree, then move base (and bring the folder forward when base is
-  /// checked out here). Guarded by the commit the merge started from; a refusal keeps the worktree.
+  /// checked out here): [commit] and [into] in one go. A refusal keeps the worktree.
   Future<MergeOutcome> finish(String base, String head, String path, MergeHow how) async {
     await _git.preflight('merge', root);
+    await _commit(base, head, path);
+    return into(base, head, path, how);
+  }
+
+  // Commit the merge in progress at [path] (nothing when it is committed already), after checking
+  // that no file is left unresolved or with a conflict marker.
+  Future<void> _commit(String base, String head, String path) async {
+    if (!await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) return;
     final left = await unmerged(path);
     if (left.isNotEmpty) throw GitException('nvimos: still unresolved: ${left.join(', ')}');
-    for (final file in _lines(await _out(['diff', '--cached', '--name-only'], cwd: path))) {
+    _noMarkers(path, _lines(await _out(['diff', '--cached', '--name-only'], cwd: path)));
+    await _run([..._rerere, 'commit', '-q', '-m', "Merge branch '$head' into $base"], cwd: path);
+  }
+
+  void _noMarkers(String path, List<String> files) {
+    for (final file in files) {
+      if (!File('$path/$file').existsSync()) continue;
       final text = _read(path, file);
       for (var i = 0; i < text.length; i++) {
         if (_marker.hasMatch(text[i])) {
@@ -523,28 +602,212 @@ class LocalMerge {
         }
       }
     }
-    final String old;
+  }
+
+  /// Commit the merge in its worktree and put it on the branch [branchFor] head; base does not move,
+  /// the worktree stays for testing. A committed merge only gets its branch. Returns the branch.
+  Future<String> commit(String base, String head, String path) async {
+    await _git.preflight('merge', root);
+    await _commit(base, head, path);
+    final branch = branchFor(head);
+    if (await _out(['branch', '--show-current'], cwd: path) == branch) return branch;
+    if (await _ok(['show-ref', '--verify', '-q', 'refs/heads/$branch'])) {
+      throw GitException('nvimos: the branch $branch exists already; the merge is committed, on no branch');
+    }
+    final r = await _git.run(['switch', '-q', '-c', branch], cwd: path);
+    if (r.exitCode != 0) {
+      final blocked = await _ok(['show-ref', '--verify', '-q', 'refs/heads/merge']);
+      throw GitException(
+        blocked
+            ? 'nvimos: a branch named merge blocks every merge/<branch>; the merge is committed, on no branch'
+            : 'nvimos: cannot make the branch $branch: ${r.stderr.trim()}',
+      );
+    }
+    return branch;
+  }
+
+  /// Move base to the committed merge at [path] and every commit on top of it, then remove the
+  /// worktree and its branch. Only a fast-forward of what was tested: refused when base moved since
+  /// the merge started (the error says "base moved during the merge"; [rebaseMerge] helps), and while the
+  /// folder has uncommitted changes.
+  Future<MergeOutcome> into(String base, String head, String path, MergeHow how) async {
+    await _git.preflight('merge', root);
     if (await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
-      old = await _out(['rev-parse', 'HEAD'], cwd: path);
-      await _run(['commit', '-q', '-m', "Merge branch '$head' into $base"], cwd: path);
-    } else {
-      old = await _out(['rev-parse', 'HEAD^1'], cwd: path);
+      throw GitException('nvimos: the merge is not committed yet');
     }
-    final commit = await _out(['rev-parse', 'HEAD'], cwd: path);
-    var result = MergeOutcome(commit);
+    final dirty = _lines(await _out(['status', '--porcelain', '--untracked-files=no'], cwd: path));
+    if (dirty.isNotEmpty) {
+      throw GitException('nvimos: uncommitted changes in the merge folder $path: commit them there or undo them');
+    }
+    final merge = await mergeCommit(base, path);
+    if (merge == null) throw GitException('nvimos: $path holds nothing that $base lacks');
+    final old = await _out(['rev-parse', '$merge^1'], cwd: path);
+    final tip = await _out(['rev-parse', 'HEAD'], cwd: path);
+    final now = await _out(['rev-parse', 'refs/heads/$base']);
+    if (now != old) throw GitException(await _movedText(base, old, now));
+    var result = MergeOutcome(tip);
     if (await _current() == base) {
-      result = await forward(base, head, old, commit, how, kept: path);
+      result = await forward(base, head, old, tip, how, kept: path);
     } else {
-      await _moveBase(base, commit, old, head);
+      if (await _checkedOutElsewhere(base) case final where?) {
+        throw GitException('nvimos: $base is checked out in $where; merge it there or detach that worktree');
+      }
+      await _moveBase(base, tip, old, head);
     }
-    await _removeWorktree(path);
+    await _dropMerge(path);
     return result;
   }
 
-  /// Throw the merge away: `merge --abort` and remove the worktree.
+  // Why [into] refused: base's new commits, newest first, at most five named.
+  Future<String> _movedText(String base, String old, String now) async {
+    final news = _lines(await _out(['log', '--format=%h %s', '$old..$now']));
+    final named = [...news.take(5), if (news.length > 5) '... ${news.length - 5} more'];
+    return 'nvimos: base moved during the merge: $base has ${news.length} new '
+        'commit${news.length == 1 ? '' : 's'} since it started, so merging now would not be what '
+        'you tested; nothing was saved\n${named.join('\n')}';
+  }
+
+  // Remove the merge worktree at [path], and its branch.
+  Future<void> _dropMerge(String path) async {
+    final branch = await _out(['branch', '--show-current'], cwd: path);
+    await _removeWorktree(path);
+    if (branch.isNotEmpty) await _run(['branch', '-D', branch], ok: {0, 1});
+  }
+
+  /// Make the committed merge at [path] again on base as it is now, then pick the commits that were
+  /// on top of it: the resolution comes from what git recorded at the commit (rerere). A conflict
+  /// it cannot resolve undoes it all and names the files. Never merges base into the branch.
+  /// Returns the new tip, or [RepoBackend.upToDate].
+  Future<String> rebaseMerge(String base, String head, String path) async {
+    await _git.preflight('rebase', root);
+    if (_lines(await _out(['status', '--porcelain', '--untracked-files=no'], cwd: path)).isNotEmpty) {
+      throw GitException('nvimos: uncommitted changes in the merge folder $path: commit them there or undo them');
+    }
+    final merge = await mergeCommit(base, path);
+    if (merge == null) throw GitException('nvimos: $path holds nothing that $base lacks');
+    final [old, theirs, tip] = _lines(await _out(['rev-parse', '$merge^1', '$merge^2', 'HEAD'], cwd: path));
+    final now = await _out(['rev-parse', 'refs/heads/$base']);
+    if (now == old) return RepoBackend.upToDate;
+    final branch = await _out(['branch', '--show-current'], cwd: path);
+    final onTop = _lines(await _out(['rev-list', '--reverse', '--first-parent', '$merge..HEAD'], cwd: path));
+    await _run(['checkout', '-q', '--detach', now], cwd: path);
+    try {
+      await _run([..._rerere, 'merge', '--no-ff', '--no-commit', theirs], cwd: path, ok: {0, 1});
+      final left = await unmerged(path);
+      if (left.isNotEmpty) {
+        throw GitException('nvimos: rebase conflict in ${left.join(', ')}: the new $base conflicts where no '
+            'resolution was recorded (rebase undone)');
+      }
+      _noMarkers(path, _lines(await _out(['diff', '--cached', '--name-only'], cwd: path)));
+      if (await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
+        await _run([..._rerere, 'commit', '-q', '-C', merge], cwd: path);
+      }
+      for (final c in onTop) {
+        final r = await _run(['cherry-pick', '--allow-empty', c], cwd: path, ok: {0, 1});
+        if (r.exitCode != 0) {
+          final files = await unmerged(path);
+          throw GitException('nvimos: rebase conflict in ${files.join(', ')}: commit ${c.substring(0, 9)} does not '
+              'apply on the new $base (rebase undone)');
+        }
+      }
+    } on GitException {
+      await _run(['merge', '--abort'], cwd: path, ok: {0, 128});
+      await _run(['cherry-pick', '--abort'], cwd: path, ok: {0, 128});
+      await _run(['checkout', '-q', '-f', branch.isEmpty ? tip : branch], cwd: path);
+      rethrow;
+    }
+    if (branch.isNotEmpty) await _run(['checkout', '-q', '-B', branch], cwd: path);
+    return _out(['rev-parse', 'HEAD'], cwd: path);
+  }
+
+  /// Put the committed merge's work onto [head] (Back into head): fast-forward head to it, pick only
+  /// the commits on top of the merge onto head, or replay head's own commits and those onto base.
+  /// Head must be where the merge took it from and not checked out anywhere. The picks run as one
+  /// `rebase -i` in the merge worktree; a conflict stops there for the conflict view.
+  Future<BackStep> back(String base, String head, String path, BackWay way) async {
+    await _git.preflight('rebase', root);
+    if (await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path)) {
+      throw GitException('nvimos: the merge is not committed yet');
+    }
+    if (_lines(await _out(['status', '--porcelain', '--untracked-files=no'], cwd: path)).isNotEmpty) {
+      throw GitException('nvimos: uncommitted changes in the merge folder $path: commit them there or undo them');
+    }
+    final merge = await mergeCommit(base, path);
+    if (merge == null) throw GitException('nvimos: $path holds nothing that $base lacks');
+    final [theirs, tip] = _lines(await _out(['rev-parse', '$merge^2', 'HEAD'], cwd: path));
+    if (await _out(['rev-parse', '--verify', 'refs/heads/$head']) != theirs) {
+      throw GitException('nvimos: $head moved since the merge started; nothing was changed');
+    }
+    if (await _current() == head) {
+      throw GitException('nvimos: $head is checked out here; switch to another branch first');
+    }
+    if (await _checkedOutElsewhere(head) case final where?) {
+      throw GitException('nvimos: $head is checked out in $where; detach that worktree first');
+    }
+    await (await _gitFile(path, 'ops-back')).writeAsString(theirs);
+    if (way == BackWay.fastForward) return _backDone(head, path, tip);
+    final fixes = _lines(await _out(['rev-list', '--reverse', '--first-parent', '$merge..HEAD'], cwd: path));
+    final own = way == BackWay.fixes
+        ? const <String>[]
+        : _lines(await _out(['rev-list', '--reverse', '--no-merges', 'refs/heads/$base..$theirs']));
+    final start = way == BackWay.fixes ? theirs : await _out(['rev-parse', 'refs/heads/$base']);
+    final picks = [...own, ...fixes];
+    await _run(['checkout', '-q', '--detach', start], cwd: path);
+    if (picks.isEmpty) return _backDone(head, path, start);
+    final todo = await _gitFile(path, 'ops-back-todo');
+    await todo.writeAsString(picks.map((c) => 'pick $c\n').join());
+    final editor = "cp '${todo.path.replaceAll('\\', '/')}'";
+    await _run(['-c', 'sequence.editor=$editor', ..._rerere, 'rebase', '-i', start], cwd: path, ok: {0, 1});
+    return _backState(head, path);
+  }
+
+  /// Go on after the conflicts of the stopped commit are resolved and added.
+  Future<BackStep> backContinue(String base, String head, String path) async {
+    final left = await unmerged(path);
+    if (left.isNotEmpty) throw GitException('nvimos: still unresolved: ${left.join(', ')}');
+    _noMarkers(path, _lines(await _out(['diff', '--cached', '--name-only'], cwd: path)));
+    await _run(['-c', 'core.editor=true', ..._rerere, 'rebase', '--continue'], cwd: path, ok: {0, 1});
+    return _backState(head, path);
+  }
+
+  /// Stop Back into head: the worktree goes back to the committed merge on its branch.
+  Future<void> backAbort(String head, String path) async {
+    await _run(['rebase', '--abort'], cwd: path, ok: {0, 128});
+    final branch = branchFor(head);
+    if (await _ok(['show-ref', '--verify', '-q', 'refs/heads/$branch'])) {
+      await _run(['checkout', '-q', '-f', branch], cwd: path);
+    }
+  }
+
+  Future<File> _gitFile(String path, String name) async =>
+      File('${await _out(['rev-parse', '--absolute-git-dir'], cwd: path)}/$name');
+
+  Future<BackStep> _backState(String head, String path) async {
+    final dir = await _out(['rev-parse', '--git-path', 'rebase-merge'], cwd: path);
+    final inRebase = Directory(dir.contains(':') || dir.startsWith('/') ? dir : '$path/$dir').existsSync();
+    if (inRebase) {
+      final files = await unmerged(path);
+      if (files.isEmpty) throw GitException('nvimos: the rebase stopped without a conflict; see $path');
+      return BackStep.stopped(files);
+    }
+    return _backDone(head, path, await _out(['rev-parse', 'HEAD'], cwd: path));
+  }
+
+  // Move head to [tip], guarded by where it was when Back into head started; then the merge
+  // worktree and its branch go.
+  Future<BackStep> _backDone(String head, String path, String tip) async {
+    final was = (await (await _gitFile(path, 'ops-back')).readAsString()).trim();
+    final r = await _git.run(['update-ref', '-m', 'nvimos: back into $head', 'refs/heads/$head', tip, was], cwd: root);
+    if (r.exitCode != 0) throw GitException('nvimos: $head moved meanwhile; nothing was saved, the work is in $path');
+    await _removeWorktree(path);
+    await _run(['branch', '-D', branchFor(head)], ok: {0, 1});
+    return BackStep.done(tip);
+  }
+
+  /// Throw the merge away: `merge --abort`, remove the worktree and the branch of a committed one.
   Future<void> abort(String path) async {
     await _run(['merge', '--abort'], cwd: path, ok: {0, 128});
-    await _removeWorktree(path);
+    await _dropMerge(path);
   }
 
   /// Rebase [head] onto [base] beside the checkout (a worktree of its own); see RepoBackend.

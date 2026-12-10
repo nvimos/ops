@@ -40,12 +40,16 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
   LocalFiles files;
   LocalJobs jobs;
 
-  /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/merge.<repo>.<branch>`); null: `%TEMP%`.
+  /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/<repo>/merge-<branch>`); null: `%TEMP%`.
   /// Tests set a folder of their own.
   String? mergeTemp;
 
+  /// Whether a new merge worktree goes beside the main checkout (Settings: Merge worktrees); the
+  /// session reads it from the settings at each merge.
+  bool Function() mergeBeside = () => false;
+
   @override
-  LocalMerge get merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
+  LocalMerge get merges => LocalMerge(root, repo.git, tempRoot: mergeTemp, beside: mergeBeside());
   LocalStatus get _status => LocalStatus(root, repo, _git);
   LocalIgnore get _ignore => LocalIgnore(root, repo);
   late final LocalPlanning _planning;

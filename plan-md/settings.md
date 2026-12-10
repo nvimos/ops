@@ -32,6 +32,11 @@ Part of [PLAN.md](../PLAN.md). This file owns every setting, its default and whe
 - DELETE: `To the trash` (default) or `For good` — what the Delete action of Add and Ignore does
 - CONFIRM: `Ask first` or `At once` (default, as in Purrage); the question names what goes and
   follows the trash choice
+- MERGE WORKTREES (Git tab): where a merge with conflicts waits while it is resolved and tested,
+  local mode, for the next merge (`mergeWorktrees`)
+  - In the temp folder (default): `%TEMP%\nvimos-ops\<repo>\merge-<branch>`
+  - Beside the checkout: `<repo>-merge-<branch>` next to the main checkout
+  - see `pull-request.md` (the merge steps, OpenSpec change `ops-merge-finish-split`)
 - WHEEL: rows one Shift + wheel notch moves a list
   - 2 to 1000, 5 until chosen; a number out of the range is said under the field and not saved
 - TOOLTIPS: the mouse pointer's size, which places every tooltip (`lib/ui/pointer_tooltip.dart`,

@@ -209,6 +209,27 @@ abstract interface class RepoBackend {
   Future<void> mergePick(String path, String file, int index, String side);
   Future<void> mergeAdd(String path, String file);
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse});
+
+  /// Commit the merge at [path] on the branch `merge/<head>` and keep its worktree for testing; base
+  /// does not move. Returns the branch.
+  Future<String> mergeCommit(String base, String head, String path);
+
+  /// Fast-forward base to the committed merge at [path] and the commits on top of it, then remove
+  /// the worktree and its branch; refused when base moved since the merge started.
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse});
+
+  /// Make the committed merge at [path] again on base as it is now, with its recorded resolution,
+  /// and pick the commits on top; a conflict undoes it. Returns the new tip, or [upToDate].
+  Future<String> mergeRebaseCommitted(String base, String head, String path);
+
+  /// Put the committed merge's work onto head the [way] picked; head must not have moved or be
+  /// checked out. Done: head moved, the worktree and its branch are gone. Stopped: a commit
+  /// conflicts, resolve it in the worktree, then [mergeBackContinue].
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way);
+  Future<BackStep> mergeBackContinue(String base, String head, String path);
+
+  /// Stop Back into head: the worktree goes back to the committed merge, head is untouched.
+  Future<void> mergeBackAbort(String head, String path);
   Future<void> mergeAbort(String path);
 
   // Files (Tasks mode) ------------------------------------------------------------------------
