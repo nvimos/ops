@@ -108,8 +108,29 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
         - "merge conflict view": a third diff mode beside unified and side-by-side, in Pull request and
           Changes, opened by a Merge that found conflicts
           - the conflicted files at the left, each with "nvim" (a new nvim-qt instance on the file in
-            the merge worktree, not in diff mode) and "add"; the open file's conflict hunks at the
-            right, with a pick of either side per hunk (modeled on Meld)
+            the merge worktree, not in diff mode) and "add"; the open file in the merge view at the
+            right
+          - the merge view (OpenSpec change `ops-merge-view`, TASK-309; local mode); **not
+            settled**: its look, buttons and keys may still change
+            - three columns, ours (base branch) | result | theirs (head), whole files in aligned
+              chunks of a three-way comparison of the index stages; one scroll; the base column on
+              demand ("base", `zb`)
+            - bands: what one side changed (blue), an open conflict (red), a resolved one (green);
+              the gutter between a side and the result carries the band, with an arrow that takes
+              that side (Alt+Left / Alt+Right)
+            - per changed chunk in the result: take both, ours first or theirs first (Alt+Down /
+              Alt+Up), a suggestion when one exists (tiers 2 and 3, later), and back to the open
+              conflict; "undo" steps back through picks and edits
+            - the result is editable text; it is written to the file in the merge worktree a moment
+              after each change; an open conflict keeps git's markers there, so add still refuses
+            - tier 1 on open: chunks only one side changed, or both the same, are taken as they are
+              ("safe", undoable); conflicts stay open; new merges use the zdiff3 conflict style
+            - `]c` / `[c` and "next" / "previous" go from conflict to conflict
+            - "auto commit": off at every start of Ops; on, a file with nothing open is added and
+              the merge committed on `merge/<head>` once no file is left (never into base)
+            - a file with no markers left (resolved in nvim) shows its whole result, editable
+            - known gap: an edit made in nvim to a still conflicted file, outside its conflicts, is
+              written over by the first pick here
           - add refuses a file that still has a line starting with `<<<<<<<` or `>>>>>>>`, or a
             `=======` line; the error names the file and the first marker line, and the file stays
             unresolved

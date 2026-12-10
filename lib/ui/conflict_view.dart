@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../backend/models.dart';
 import '../state/merge_conflict.dart';
 import 'confirm_dialog.dart';
 import 'error_view.dart';
 import 'merge_dialogs.dart';
+import 'merge/merge_panes.dart';
 import 'merge_steps.dart';
 import 'widgets.dart';
 
@@ -302,95 +302,26 @@ class _FileRow extends StatelessWidget {
   }
 }
 
+/// The open file in the merge view (lib/ui/merge/): three panes, a fresh state per file.
 class _ConflictHunks extends StatelessWidget {
-  const _ConflictHunks({required this.controller, required this.conflict});
+  const _ConflictHunks({required this.controller, required this.conflict, this.onOpenInMeld});
 
   final ConflictController controller;
   final MergeConflict conflict;
+
+  /// Open the file in Meld (the tool finder decides whether there is one); null: no button.
+  final void Function(String file)? onOpenInMeld;
 
   @override
   Widget build(BuildContext context) {
     final file = conflict.file;
     if (file == null) return const Center(child: Text('Pick a file'));
-    if (controller.loadError != null) {
-      return ErrorPane(controller.loadError!, onRetry: () => controller.openFile(file));
-    }
-    if (conflict.hunks.isEmpty) return Center(child: Text('$file has no conflict hunks'));
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
-      itemCount: conflict.hunks.length,
-      itemBuilder: (context, i) => _HunkCard(
-        index: i,
-        hunk: conflict.hunks[i],
-        oursLabel: conflict.base,
-        theirsLabel: conflict.head,
-        onOurs: () => _run(context, () => controller.pickHunk(i, 'ours')),
-        onTheirs: () => _run(context, () => controller.pickHunk(i, 'theirs')),
-      ),
-    );
-  }
-}
-
-class _HunkCard extends StatelessWidget {
-  const _HunkCard({
-    required this.index,
-    required this.hunk,
-    required this.oursLabel,
-    required this.theirsLabel,
-    required this.onOurs,
-    required this.onTheirs,
-  });
-
-  final int index;
-  final ConflictHunk hunk;
-  final String oursLabel, theirsLabel;
-  final VoidCallback onOurs, onTheirs;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Conflict ${index + 1}', style: const TextStyle(fontSize: 12)),
-          const SizedBox(height: 4),
-          _Side(label: 'ours: $oursLabel', lines: hunk.ours, button: 'take ours', tip: 'Keep the $oursLabel side', onTap: onOurs),
-          const SizedBox(height: 4),
-          _Side(label: 'theirs: $theirsLabel', lines: hunk.theirs, button: 'take theirs', tip: 'Keep the $theirsLabel side', onTap: onTheirs),
-        ],
-      ),
-    );
-  }
-}
-
-class _Side extends StatelessWidget {
-  const _Side({required this.label, required this.lines, required this.button, required this.tip, required this.onTap});
-
-  final String label, button, tip;
-  final List<String> lines;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label, style: const TextStyle(fontSize: 12))),
-            _OwnTooltip(message: tip, child: SmallButton(button, onPressed: onTap)),
-          ],
-        ),
-        Container(
-          padding: const EdgeInsets.all(8),
-          color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          child: Text(
-            lines.isEmpty ? '(nothing)' : lines.join('\n'),
-            style: const TextStyle(fontFamily: 'Consolas', fontSize: 12),
-          ),
-        ),
-      ],
+    return MergePanes(
+      key: ValueKey('${conflict.path}|$file|${conflict.backing}'),
+      controller: controller,
+      conflict: conflict,
+      file: file,
+      onOpenInMeld: onOpenInMeld == null ? null : () => onOpenInMeld!(file),
     );
   }
 }

@@ -1,0 +1,163 @@
+import 'dart:typed_data';
+
+/// What a chunk of the three-way comparison is.
+enum ChunkKind {
+  /// All three agree.
+  stable,
+
+  /// Only ours changed it.
+  ours,
+
+  /// Only theirs changed it.
+  theirs,
+
+  /// Both changed it the same way.
+  same,
+
+  /// Both changed it differently: a conflict.
+  conflict,
+}
+
+/// A suggestion for a conflict from a tier past the safe one: a structural merge (Mergiraf) or an
+/// agent. [source] names it ("mergiraf", "agent"), [reason] says in a line why.
+class ConflictSuggestion {
+  const ConflictSuggestion({required this.lines, required this.source, this.reason = ''});
+
+  final List<String> lines;
+  final String source, reason;
+}
+
+/// One aligned piece of the three files.
+class MergeChunk {
+  MergeChunk(this.kind, this.base, this.ours, this.theirs);
+
+  final ChunkKind kind;
+  final List<String> base, ours, theirs;
+
+  /// From tier 2 or 3, when one proposed something.
+  ConflictSuggestion? suggestion;
+
+  /// What tier 1 takes without asking; null for a conflict (and for stable, which is base).
+  List<String>? get safe => switch (kind) {
+    ChunkKind.stable => base,
+    ChunkKind.ours || ChunkKind.same => ours,
+    ChunkKind.theirs => theirs,
+    ChunkKind.conflict => null,
+  };
+}
+
+/// Split [text] into lines without their line ends (a final line end adds no empty line).
+List<String> splitLines(String text) {
+  if (text.isEmpty) return const [];
+  final lines = text.split('\n').map((l) => l.endsWith('\r') ? l.substring(0, l.length - 1) : l).toList();
+  if (lines.last.isEmpty) lines.removeLast();
+  return lines;
+}
+
+/// For each line of [a], the index of the line of [b] it is matched to by a longest common
+/// subsequence, or null. Common ends are matched first; a middle too large for the table
+/// (over [limit] cells) is left unmatched, which shows as one changed block.
+List<int?> matchLines(List<String> a, List<String> b, {int limit = 4000000}) {
+  final out = List<int?>.filled(a.length, null);
+  var start = 0;
+  while (start < a.length && start < b.length && a[start] == b[start]) {
+    out[start] = start;
+    start++;
+  }
+  var endA = a.length, endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] == b[endB - 1]) {
+    out[--endA] = --endB;
+  }
+  final n = endA - start, m = endB - start;
+  if (n == 0 || m == 0 || n * m > limit) return out;
+  // lengths of the common subsequence of a[i..] and b[j..], row by row
+  final table = Int32List((n + 1) * (m + 1));
+  for (var i = n - 1; i >= 0; i--) {
+    for (var j = m - 1; j >= 0; j--) {
+      table[i * (m + 1) + j] = a[start + i] == b[start + j]
+          ? table[(i + 1) * (m + 1) + j + 1] + 1
+          : _max(table[(i + 1) * (m + 1) + j], table[i * (m + 1) + j + 1]);
+    }
+  }
+  var i = 0, j = 0;
+  while (i < n && j < m) {
+    if (a[start + i] == b[start + j]) {
+      out[start + i] = start + j;
+      i++;
+      j++;
+    } else if (table[(i + 1) * (m + 1) + j] >= table[i * (m + 1) + j + 1]) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+  return out;
+}
+
+int _max(int a, int b) => a > b ? a : b;
+
+/// The three-way comparison of [base], [ours] and [theirs] (diff3): runs where all three agree,
+/// and between them the pieces each side changed, classified by [ChunkKind].
+List<MergeChunk> diff3(List<String> base, List<String> ours, List<String> theirs) {
+  final mo = matchLines(base, ours), mt = matchLines(base, theirs);
+  final chunks = <MergeChunk>[];
+  var i = 0, j = 0, k = 0;
+  bool synced(int at) => mo[at] != null && mt[at] != null;
+  while (i < base.length || j < ours.length || k < theirs.length) {
+    final i0 = i;
+    while (i < base.length && synced(i) && mo[i] == j && mt[i] == k) {
+      i++;
+      j++;
+      k++;
+    }
+    if (i > i0) chunks.add(MergeChunk(ChunkKind.stable, base.sublist(i0, i), ours.sublist(j - (i - i0), j), theirs.sublist(k - (i - i0), k)));
+    if (i >= base.length && j >= ours.length && k >= theirs.length) break;
+    var i2 = i;
+    while (i2 < base.length && !(synced(i2) && mo[i2]! >= j && mt[i2]! >= k)) {
+      i2++;
+    }
+    final j2 = i2 < base.length ? mo[i2]! : ours.length, k2 = i2 < base.length ? mt[i2]! : theirs.length;
+    if (i2 == i && j2 == j && k2 == k) break; // nothing between two synced lines: cannot happen, guards a loop
+    chunks.add(_classify(base.sublist(i, i2), ours.sublist(j, j2), theirs.sublist(k, k2)));
+    (i, j, k) = (i2, j2, k2);
+  }
+  return chunks;
+}
+
+MergeChunk _classify(List<String> b, List<String> o, List<String> t) {
+  final oc = !_same(o, b), tc = !_same(t, b);
+  final kind = !oc && !tc
+      ? ChunkKind.stable
+      : !tc
+      ? ChunkKind.ours
+      : !oc
+      ? ChunkKind.theirs
+      : _same(o, t)
+      ? ChunkKind.same
+      : ChunkKind.conflict;
+  return MergeChunk(kind, b, o, t);
+}
+
+bool _same(List<String> a, List<String> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// The lines a still open conflict leaves in the result: git's markers around both sides (and the
+/// base, as zdiff3 shows it), so the file stays marked until a pick or an edit resolves it.
+List<String> conflictMarkers(MergeChunk c, {String oursName = 'ours', String theirsName = 'theirs'}) => [
+  '<<<<<<< $oursName',
+  ...c.ours,
+  '||||||| base',
+  ...c.base,
+  '=======',
+  ...c.theirs,
+  '>>>>>>> $theirsName',
+];
+
+/// Whether [lines] still hold a conflict marker at the start of a line.
+bool hasMarkers(Iterable<String> lines) =>
+    lines.any((l) => l.startsWith('<<<<<<<') || l.startsWith('>>>>>>>') || l == '=======' || l.startsWith('|||||||'));

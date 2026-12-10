@@ -208,6 +208,13 @@ abstract interface class RepoBackend {
   Future<List<ConflictHunk>> mergeHunks(String path, String file);
   Future<void> mergePick(String path, String file, int index, String side);
   Future<void> mergeAdd(String path, String file);
+
+  /// The base, ours, theirs and result texts of [file] in the merge worktree at [path] (the merge
+  /// view's panes).
+  Future<MergeSides> mergeSides(String path, String file);
+
+  /// Write the merge view's result to [file] in the merge worktree at [path].
+  Future<void> mergeWrite(String path, String file, String text);
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse});
 
   /// Commit the merge at [path] on the branch `merge/<head>` and keep its worktree for testing; base

@@ -41,6 +41,12 @@ mixin LocalMergeCalls implements RepoBackend {
   Future<void> mergeAdd(String path, String file) => merges.add(path, file);
 
   @override
+  Future<MergeSides> mergeSides(String path, String file) => merges.sides(path, file);
+
+  @override
+  Future<void> mergeWrite(String path, String file, String text) async => merges.write(path, file, text);
+
+  @override
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
       merges.finish(base, head, path, how);
 
