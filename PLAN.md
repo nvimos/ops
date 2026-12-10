@@ -95,6 +95,17 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
 - Any errors from the backend should replace their view or ui-element and be selectable text (the trace).
   - errors from actions (stage, commit, archive, ...) show as a short snackbar
     with a Details link that opens the selectable trace
+  - an error can carry an action button beside its message: git refusing a checkout because another
+    worktree holds the branch (`'main' is already used by worktree at '<folder>'`) shows
+    "Switch to that worktree", which opens that folder (local backend; with Neovim no button)
+
+- A branch is never brought up to date by merging base into it (the user, 2026-12-10)
+  - such a merge pulls into the branch everything base gained meanwhile, work the branch is not
+    about, and its history then mixes the two
+  - when base moved: refuse what would need it, say why (name the new commits on base) and offer a
+    rebase onto the new base
+  - this holds for a PR branch and for a merge branch (`merge/<head>`) alike; the one merge of a
+    branch is into its base
 
 - Modals (the discard, merge and archive questions, the forms)
   - the title and the text of every modal are selectable, so a warning can be copied or quoted
@@ -146,6 +157,11 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
   - an interactive item shows the pointer cursor (the pointing hand) and has a tooltip saying what it
     does, including a hidden button like the sign of a diff block
   - one exception: the file rows of the file lists keep the plain cursor
+  - a click whose action takes a moment shows on its own control that it runs, until it is done
+    (the status bar's hot reload and restart pulse, see "Status bar"); a failure stops it and shows
+    the error
+  - the file rows of the file lists keep their +/− counts at the right edge, lined up in columns,
+    and a mark on a file shows beside its name, not in a group of its own (see style.md, list rows)
   - no double clicks: a click acts on the release, never held back to see whether a second follows
     (Purrage's double click to open went; Open is in the row menu)
     - the one exception: a double click on a resizable pane's edge resets its width (a click there
