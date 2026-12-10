@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -17,7 +18,10 @@ import 'package:nvimos_poc/ui/history/graph_headings.dart';
 import 'package:nvimos_poc/ui/history/graph_list.dart';
 import 'package:nvimos_poc/ui/history/history_header.dart';
 import 'package:nvimos_poc/ui/history/history_split.dart';
+import 'package:nvimos_poc/ui/history/lanes_view.dart';
+import 'package:nvimos_poc/ui/view_bar.dart';
 import 'package:nvimos_poc/ui/history/unmerged_map.dart';
+import 'package:nvimos_poc/ui/history/worktrees_view.dart';
 import 'package:nvimos_poc/ui/history_view.dart';
 import 'package:nvimos_poc/ui/side_pane.dart';
 import 'package:nvimos_poc/ui/theme.dart';
@@ -130,6 +134,14 @@ class FakeHistoryBackend implements RepoBackend {
   @override
   Future<void> get done => Future.value();
 
+  /// The main checkout, a linked worktree on a branch, and a detached one.
+  @override
+  Future<List<Worktree>> worktrees() async => const [
+    Worktree(path: 'C:/repo', branch: 'main', head: 'abc1234', isMain: true),
+    Worktree(path: 'C:/wt/pr-a', branch: 'PR-a', head: 'def5678'),
+    Worktree(path: 'C:/wt/old', head: '0123456'),
+  ];
+
   @override
   dynamic noSuchMethod(Invocation invocation) => throw UnimplementedError('${invocation.memberName}');
 }
@@ -181,6 +193,13 @@ void main() {
 
   Future<void> key(WidgetTester t, LogicalKeyboardKey k) async {
     await t.sendKeyEvent(k);
+    await t.pump();
+    await t.pump();
+  }
+
+  /// A capital letter: the key with the character it types (what the commands read).
+  Future<void> capital(WidgetTester t, LogicalKeyboardKey k, String char) async {
+    await t.sendKeyEvent(k, character: char);
     await t.pump();
     await t.pump();
   }
@@ -1378,6 +1397,199 @@ void main() {
       await t.pump();
       expect(state.overview, isFalse);
       expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('the Lanes view: a column per unmerged branch; Esc goes back; u goes to the map', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await t.pump();
+      expect(state.lanes, isTrue);
+      expect(state.overview, isFalse);
+      expect(find.text('Lanes off main'), findsOneWidget);
+      expect(find.byType(LanesView), findsOneWidget);
+      expect(find.byType(GraphList), findsNothing);
+      expect(state.lanesMap!.branches.map((b) => b.name), ['main', 'PR-a', 'PR-b']);
+      for (final name in ['main', 'PR-a', 'PR-b']) {
+        expect(find.descendant(of: find.byType(LanesView), matching: find.text(name)), findsOneWidget, reason: name);
+      }
+      await expectTooltipsInSemantics(t);
+      await key(t, LogicalKeyboardKey.keyU);
+      await t.pump();
+      expect(state.lanes, isFalse);
+      expect(state.overview, isTrue);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await key(t, LogicalKeyboardKey.escape);
+      expect(state.lanes, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('a click on a lane pill shows its whole name and cuts it again; a right click offers the merge', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await t.pump();
+      Finder pill(String name) => find.descendant(of: find.byType(LanesView), matching: find.text(name));
+      String tip(String name) => t.widget<Tooltip>(find.ancestor(of: pill(name), matching: find.byType(Tooltip)).first).message!;
+      final cut = t.getSize(pill('PR-a')).width;
+      expect(tip('PR-a'), contains('Click: the whole name'));
+      await t.tap(pill('PR-a'));
+      await t.pump();
+      expect(tip('PR-a'), contains('Click: cut the name'));
+      expect(pill('PR-a'), findsOneWidget);
+      await t.tap(pill('PR-a'));
+      await t.pump();
+      expect(tip('PR-a'), contains('Click: the whole name'));
+      expect(t.getSize(pill('PR-a')).width, cut);
+
+      // the base has no parent to merge into; a branch offers it, and Esc closes the menu unmerged
+      await t.tap(pill('main'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+      await t.tap(pill('PR-b'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.text('Merge into PR-a'), findsOneWidget);
+      expect(find.text('Detach worktree'), findsNothing); // no worktree holds PR-b
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+
+      // a branch checked out in a linked worktree also offers to detach it, the base too
+      state.worktreeList = const [
+        Worktree(path: 'C:/repo', branch: 'main', isMain: true),
+        Worktree(path: 'C:/wt/pr-b', branch: 'PR-b'),
+        Worktree(path: 'C:/wt/main', branch: 'main'),
+      ];
+      await t.tap(pill('PR-b'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.text('Merge into PR-a'), findsOneWidget);
+      expect(find.text('Detach worktree'), findsOneWidget);
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      await t.tap(pill('main'), buttons: kSecondaryButton);
+      await t.pump();
+      expect(find.textContaining('Merge into'), findsNothing);
+      expect(find.text('Detach worktree'), findsOneWidget);
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+    });
+
+    testWidgets('the keys L and T open the lanes and the worktrees from the graph; Esc goes back', (t) async {
+      await mount(t);
+      await capital(t, LogicalKeyboardKey.keyL, 'L'); // not Right, big
+      await t.pump();
+      expect(state.lanes, isTrue);
+      expect(find.byType(LanesView), findsOneWidget);
+      await capital(t, LogicalKeyboardKey.keyT, 'T'); // from one sub view to another
+      await t.pump();
+      expect(state.worktreeTable, isTrue);
+      expect(state.lanes, isFalse);
+      await capital(t, LogicalKeyboardKey.keyT, 'T'); // again: the graph
+      await t.pump();
+      expect(state.subView, isFalse);
+      expect(find.byType(GraphList), findsOneWidget);
+      await capital(t, LogicalKeyboardKey.keyT, 'T');
+      await key(t, LogicalKeyboardKey.escape);
+      await t.pump();
+      expect(find.byType(GraphList), findsOneWidget);
+    });
+
+    testWidgets('the Worktrees view: a table of pills and paths, the main checkout first', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(state.worktreeTable, isTrue);
+      expect(find.text('Worktrees · 3'), findsOneWidget);
+      expect(find.byType(WorktreesView), findsOneWidget);
+      Finder inView(String text) => find.descendant(of: find.byType(WorktreesView), matching: find.text(text));
+      expect(inView('BRANCH'), findsOneWidget);
+      expect(inView('PATH'), findsOneWidget);
+      for (final text in ['main', 'PR-a', 'detached 0123456']) {
+        expect(inView(text), findsOneWidget, reason: text);
+      }
+      for (final path in ['C:/repo', 'C:/wt/pr-a', 'C:/wt/old']) {
+        expect(find.descendant(of: find.byType(WorktreesView), matching: find.textContaining(path)), findsWidgets, reason: path);
+      }
+      // main checkout, then the linked branch, then the one without a branch
+      double y(String text) => t.getTopLeft(inView(text)).dy;
+      expect(y('main'), lessThan(y('PR-a')));
+      expect(y('PR-a'), lessThan(y('detached 0123456')));
+      // the pill and the path of a row share a column: the paths line up
+      final x = [for (final p in ['C:/repo', 'C:/wt/pr-a', 'C:/wt/old']) t.getTopLeft(find.textContaining(p)).dx];
+      expect(x.toSet().length, 1);
+      await expectTooltipsInSemantics(t);
+    });
+
+    testWidgets('the view bar lights the button of the shown sub view, whichever it came from', (t) async {
+      await mount(t);
+      String lit() => [
+        for (final b in t.widgetList<ViewButton>(find.descendant(of: find.byType(ViewBar), matching: find.byType(ViewButton))))
+          if (b.selected && ['Graph', 'Unmerged', 'Lanes', 'Worktrees'].contains(b.label)) b.label,
+      ].join(',');
+      expect(lit(), 'Graph');
+      for (final name in ['Unmerged', 'Lanes', 'Worktrees', 'Lanes', 'Unmerged', 'Worktrees', 'Graph']) {
+        await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text(name)));
+        await t.pump();
+        await t.pump();
+        expect(lit(), name, reason: 'after a click on $name');
+      }
+    });
+
+    testWidgets('v steps through the views: graph, unmerged, lanes, worktrees, and round', (t) async {
+      await mount(t);
+      final seen = <HistorySub>[];
+      for (var i = 0; i < 5; i++) {
+        await capital(t, LogicalKeyboardKey.keyV, 'v');
+        seen.add(state.sub);
+      }
+      expect(seen, [HistorySub.unmerged, HistorySub.lanes, HistorySub.worktrees, HistorySub.graph, HistorySub.unmerged]);
+    });
+
+    testWidgets('the open worktree is marked as in Repos: Active Directory label', (t) async {
+      await mount(t);
+      state.session.repo = RepoInfo({'cwd': 'C:/wt/pr-a', 'root': 'C:/wt/pr-a', 'head': 'PR-a'});
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(find.text('Active Directory'), findsOneWidget);
+      // on the row of PR-a
+      final y = t.getCenter(find.text('Active Directory')).dy;
+      expect((t.getCenter(find.descendant(of: find.byType(WorktreesView), matching: find.text('PR-a'))).dy - y).abs(), lessThan(4));
+    });
+
+    testWidgets('a worktree row is a button: pointer over its text, hover look, a click opens that folder', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Worktrees')));
+      await t.pump();
+      await t.pump();
+      expect(find.descendant(of: find.byType(WorktreesView), matching: find.byType(SelectionArea)), findsOneWidget);
+      final path = find.text('C:/wt/pr-a');
+      final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      addTearDown(mouse.removePointer);
+      // over the path text and over the pill: the pointing hand, not the text cursor
+      for (final over in [path, find.descendant(of: find.byType(WorktreesView), matching: find.text('PR-a'))]) {
+        await mouse.moveTo(t.getCenter(over));
+        await t.pump();
+        expect(RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+      }
+      // a click: with Neovim the session cannot switch in place, and says so
+      await t.tap(path);
+      await t.pump();
+      expect(find.textContaining('needs the local backend'), findsOneWidget);
+      // local mode: the click opens the folder (a path that is no repository: the error says so)
+      state.session.kind = BackendKind.local;
+      state.session.backend = null; // nothing to close: the fake is not a real connection
+      await t.tap(path);
+      await t.runAsync(() async {
+        for (var i = 0; i < 100 && state.session.error == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 50));
+        }
+      });
+      await t.pump();
+      expect(state.session.error ?? '', contains('cannot open C:/wt/pr-a'));
     });
 
     testWidgets('a branch with nothing unmerged off it shows the empty state', (t) async {

@@ -26,6 +26,21 @@ class Branches {
   final List<Branch> list;
 }
 
+/// A worktree of the repository: its folder, the branch it has checked out (null when HEAD is
+/// detached or the worktree is bare), HEAD's short hash, and whether it is the main checkout.
+class Worktree {
+  const Worktree({required this.path, this.branch, this.head = '', this.isMain = false});
+  Worktree.from(Map<String, Object?> m)
+    : path = str(m['path']),
+      branch = m['branch'] is String && (m['branch'] as String).isNotEmpty ? m['branch'] as String : null,
+      head = str(m['head']),
+      isMain = m['main'] == true;
+
+  final String path, head;
+  final String? branch;
+  final bool isMain;
+}
+
 /// A remote of the repository (ops-remote-branches).
 class Remote {
   Remote(Map<String, Object?> m) : name = str(m['name']), url = str(m['url']);
@@ -185,19 +200,33 @@ class MergeOutcome {
 
 /// A merge that waits in a head's folder, which starting the merge again would delete: the folder,
 /// its conflicted files, those still unresolved, and whether it is of the commits base and head have
-/// now. [unknown]: a relay too old to say whether there is one.
+/// now. [unknown]: a relay too old to say whether there is one. A [committed] merge is on [branch]
+/// (`merge/<head>`; empty: on no branch) with [onTop] commits after the merge commit.
 class MergeWaiting {
-  const MergeWaiting({this.path = '', this.files = const [], this.unresolved = const [], this.canGoOn = false});
+  const MergeWaiting({
+    this.path = '',
+    this.files = const [],
+    this.unresolved = const [],
+    this.canGoOn = false,
+    this.committed = false,
+    this.branch = '',
+    this.onTop = 0,
+  });
   const MergeWaiting.unknown() : this();
   MergeWaiting.from(Map<String, Object?> m)
     : path = str(m['path']),
       files = asList(m['files']).map(str).toList(),
       unresolved = asList(m['unresolved']).map(str).toList(),
-      canGoOn = m['can_go_on'] == true;
+      canGoOn = m['can_go_on'] == true,
+      committed = m['committed'] == true,
+      branch = m['branch'] is String ? m['branch'] as String : '',
+      onTop = intOr(m['on_top']);
 
   final String path;
   final List<String> files, unresolved;
-  final bool canGoOn;
+  final bool canGoOn, committed;
+  final String branch;
+  final int onTop;
 
   bool get unknown => path.isEmpty;
   List<String> get resolved => [for (final f in files) if (!unresolved.contains(f)) f];
@@ -207,6 +236,28 @@ class MergeWaiting {
       asked != null && asked.path == path && '${asked.files} ${asked.unresolved}' == '$files $unresolved';
 }
 
+/// How Back into head puts a committed merge's work onto head (OpenSpec `ops-merge-finish-split`).
+enum BackWay {
+  /// Head's own commits and the fixes replayed onto base; conflicts per commit. The default.
+  rebase,
+
+  /// Head moves to the merge branch: its history then has base's work in it.
+  fastForward,
+
+  /// Only the commits on top of the merge are picked onto head; the resolution stays behind.
+  fixes,
+}
+
+/// Where Back into head is: [done] with head at [tip], or stopped on a commit whose [files] conflict.
+class BackStep {
+  const BackStep.done(this.tip) : files = const [];
+  const BackStep.stopped(this.files) : tip = '';
+
+  final String tip;
+  final List<String> files;
+  bool get done => files.isEmpty;
+}
+
 /// One conflict hunk of a file: the lines of each side, between the markers.
 class ConflictHunk {
   ConflictHunk(Map<String, Object?> m)
@@ -214,6 +265,15 @@ class ConflictHunk {
       theirs = asList(m['theirs']).map(str).toList();
 
   final List<String> ours, theirs;
+}
+
+/// The texts of one conflicted file: the common ancestor (index stage 1), ours (stage 2, the base
+/// branch), theirs (stage 3, head) and the result in the merge worktree. A missing stage is empty
+/// (a file one side added).
+class MergeSides {
+  const MergeSides({this.base = '', this.ours = '', this.theirs = '', this.result = ''});
+
+  final String base, ours, theirs, result;
 }
 
 class Commit {

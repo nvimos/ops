@@ -23,7 +23,10 @@ enum SettingsTab {
 
 /// Every setting of the Settings mode; the view has one builder per id (a `switch` with no default, so a
 /// new id cannot be forgotten there).
-enum SettingId { editor, terminal, folders, crawl, crawlLimit, delete, confirm, preview, remotePick, fetchRemotes, wheel, tooltips, modes }
+enum SettingId {
+  editor, terminal, folders, crawl, crawlLimit, delete, confirm, preview, remotePick, fetchRemotes, mergeWorktrees, mergeTools, wheel,
+  tooltips, modes,
+}
 
 /// One setting as data: the tabs and the search results are both built from [settingEntries].
 class SettingEntry {
@@ -104,6 +107,18 @@ final List<SettingEntry> settingEntries = [
     'Fetch every remote by itself while History is shown.',
     choices: ['On', 'Off'],
     words: ['auto-fetch', 'background', 'repository only'],
+  ),
+  SettingEntry(
+    SettingId.mergeTools, SettingsTab.git, 'Merge tools',
+    'The programs the merge view can use, found on PATH or where they install.',
+    choices: ['Meld', 'Mergiraf', 'Look again'],
+    words: ['meld', 'mergiraf', 'structural', 'program', 'path'],
+  ),
+  SettingEntry(
+    SettingId.mergeWorktrees, SettingsTab.git, 'Merge worktrees',
+    'Where a merge with conflicts waits while you resolve and test it (local mode; the next merge).',
+    choices: ['In the temp folder', 'Beside the checkout'],
+    words: ['conflict', 'worktree', 'folder', 'temp'],
   ),
   SettingEntry(
     SettingId.wheel, SettingsTab.window, 'Wheel', 'Rows one Shift + wheel notch moves a list.',
@@ -302,6 +317,16 @@ class SettingsState extends ChangeNotifier {
   void setFetchRemotes(bool value) => _setScoped(Settings.fetchRemotesKey, value);
 
   void setFetchRemotesOwn(bool own) => _setOwn(Settings.fetchRemotesKey, own, fetchRemotes);
+
+  // Merge worktrees ------------------------------------------------------------------------------
+
+  /// A new merge worktree goes beside the main checkout; the temp folder until chosen.
+  bool get mergeBeside => session.mergeBeside;
+
+  void setMergeBeside(bool value) {
+    _prefs.setText(Settings.mergeWorktreesKey, value ? 'beside' : null);
+    notifyListeners();
+  }
 
   /// Without a repository there is no "this repository only".
   bool get hasRepo => _repo != null;

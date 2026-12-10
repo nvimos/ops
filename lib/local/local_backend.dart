@@ -12,6 +12,7 @@ import 'local_ignore.dart';
 import 'local_merges.dart';
 import 'local_planning.dart';
 import 'local_status.dart';
+import 'local_worktrees.dart';
 import 'merge_beside.dart';
 import 'paths.dart';
 import 'planning_watcher.dart';
@@ -21,7 +22,7 @@ import 'system.dart';
 
 /// The repository without an editor: git, files, jobs and tracking through the
 /// local seams. Read-only for now; staging and commits arrive in TASK-163.
-class LocalBackend with LocalMergeCalls implements RepoBackend {
+class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBackend {
   LocalBackend._(this.root, this.repo, this.files, this.jobs) {
     _planning = LocalPlanning(
       rootOf: () => root,
@@ -31,18 +32,24 @@ class LocalBackend with LocalMergeCalls implements RepoBackend {
   }
 
   /// Absolute working-tree root, with forward slashes.
+  @override
   String root;
 
+  @override
   Repo repo;
   LocalFiles files;
   LocalJobs jobs;
 
-  /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/merge.<repo>.<branch>`); null: `%TEMP%`.
+  /// Where merge worktrees go (`<mergeTemp>/nvimos-ops/<repo>/merge-<branch>`); null: `%TEMP%`.
   /// Tests set a folder of their own.
   String? mergeTemp;
 
+  /// Whether a new merge worktree goes beside the main checkout (Settings: Merge worktrees); the
+  /// session reads it from the settings at each merge.
+  bool Function() mergeBeside = () => false;
+
   @override
-  LocalMerge get merges => LocalMerge(root, repo.git, tempRoot: mergeTemp);
+  LocalMerge get merges => LocalMerge(root, repo.git, tempRoot: mergeTemp, beside: mergeBeside());
   LocalStatus get _status => LocalStatus(root, repo, _git);
   LocalIgnore get _ignore => LocalIgnore(root, repo);
   late final LocalPlanning _planning;

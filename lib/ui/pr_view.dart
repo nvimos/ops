@@ -508,13 +508,12 @@ class _Files extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (pr.conflictFiles.isNotEmpty) _ConflictGroup(files: pr.conflictFiles),
       if (pr.conflictError case final err?) ConflictCheckFailed(error: err),
       Expanded(child: _tree()),
     ],
   );
 
-  /// The files that would merge cleanly: the conflicted ones are in their own group.
+  /// Every changed file; the ones that would conflict carry a red mark beside the name.
   Widget _tree() => FileTree(
     files: _treeFiles(pr),
     selected: pr.selected,
@@ -539,10 +538,16 @@ List<TreeFile> _treeFiles(PrState pr) {
   if (cached != null && identical(cached.diff, pr.diff) && identical(cached.conflicts, pr.conflictFiles)) {
     return cached.files;
   }
+  final conflicts = pr.conflictFiles.toSet();
   final files = [
     for (final f in pr.diff?.files ?? const <DiffFile>[])
-      if (!pr.conflictFiles.contains(f.path))
-        TreeFile(path: f.path, status: f.status, additions: f.additions, deletions: f.deletions),
+      TreeFile(
+        path: f.path,
+        status: f.status,
+        additions: f.additions,
+        deletions: f.deletions,
+        conflict: conflicts.contains(f.path) ? _conflictTip : null,
+      ),
   ];
   _treeCache[pr] = (diff: pr.diff, conflicts: pr.conflictFiles, files: files);
   return files;
@@ -550,8 +555,9 @@ List<TreeFile> _treeFiles(PrState pr) {
 
 final _treeCache = Expando<({PrDiff? diff, List<String> conflicts, List<TreeFile> files})>();
 
-/// The files that would conflict when merged. Not selectable: the merge opens them in the conflict view.
-/// Where the Conflicts group goes when the check failed: its short text, Details for the full one.
+const _conflictTip = 'Would conflict when merged; Merge opens it in the conflict view';
+
+/// Above the file tree when the conflict check failed when the check failed: its short text, Details for the full one.
 class ConflictCheckFailed extends StatelessWidget {
   const ConflictCheckFailed({super.key, required this.error});
 
@@ -571,37 +577,6 @@ class ConflictCheckFailed extends StatelessWidget {
           message: 'Show the full error of the conflict check',
           child: SmallButton('details', onPressed: () => showErrorDetails(context, error)),
         ),
-      ],
-    ),
-  );
-}
-
-class _ConflictGroup extends StatelessWidget {
-  const _ConflictGroup({required this.files});
-
-  final List<String> files;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text('Conflicts (${files.length})', style: const TextStyle(fontSize: 11)),
-        for (final f in files)
-          Tooltip(positionDelegate: pointerTooltipPosition, 
-            message: 'Would conflict when merged; Merge opens it in the conflict view',
-            child: Padding(
-              padding: const EdgeInsets.only(top: 3),
-              child: Row(
-                children: [
-                  const Icon(Icons.warning_amber, size: 13),
-                  const SizedBox(width: 6),
-                  Expanded(child: Text(f, overflow: TextOverflow.ellipsis)),
-                ],
-              ),
-            ),
-          ),
       ],
     ),
   );
