@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show ValueListenable, setEquals;
 import 'package:material_ui/material_ui.dart';
 
 import 'page_step.dart';
+import 'pointer_tooltip.dart';
 import 'reveal.dart';
 import 'text_width.dart';
 import 'theme.dart';
@@ -12,11 +13,21 @@ import 'widgets.dart';
 
 /// One file in a changed-files tree.
 class TreeFile {
-  TreeFile({required this.path, required this.status, this.additions = 0, this.deletions = 0, this.trailing});
+  TreeFile({
+    required this.path,
+    required this.status,
+    this.additions = 0,
+    this.deletions = 0,
+    this.trailing,
+    this.conflict,
+  });
   final String path;
   final String status; // added | deleted | modified | renamed | untracked | conflicted
   final int additions, deletions;
   final Widget? trailing;
+
+  /// Set when the file would conflict: a red warning mark after its name, with this as its tooltip.
+  final String? conflict;
 }
 
 Color statusColor(String status) => switch (status) {
@@ -199,10 +210,11 @@ class _FileTreeState extends State<FileTree> {
       padding: const EdgeInsets.symmetric(vertical: _treePad),
       itemCount: rows.length,
       itemBuilder: (context, i) => switch (rows[i]) {
-        FolderEntry(:final dir, :final count, :final folded) => FolderRow(
+        FolderEntry(:final dir, :final count, :final folded, :final conflict) => FolderRow(
           dir: dir,
           count: count,
           folded: folded,
+          conflict: conflict,
           onTap: widget.onToggleDir == null ? null : () => widget.onToggleDir!(dir),
           trailing: widget.folderTrailing?.call(dir),
         ),
@@ -291,10 +303,13 @@ class _RowHighlightState extends State<_RowHighlight> {
 sealed class TreeEntry {}
 
 class FolderEntry extends TreeEntry {
-  FolderEntry(this.dir, this.count, {required this.folded});
+  FolderEntry(this.dir, this.count, {required this.folded, this.conflict = false});
   final String dir;
   final int count;
   final bool folded;
+
+  /// A file in it would conflict: the folder icon is red.
+  final bool conflict;
 }
 
 class FileEntry extends TreeEntry {
@@ -312,7 +327,13 @@ List<TreeEntry> treeRows(List<TreeFile> files, Set<String> collapsed) {
   }
   return [
     for (final d in byDir.keys.toList()..sort()) ...[
-      if (d.isNotEmpty) FolderEntry(d, byDir[d]!.length, folded: collapsed.contains(d)),
+      if (d.isNotEmpty)
+        FolderEntry(
+          d,
+          byDir[d]!.length,
+          folded: collapsed.contains(d),
+          conflict: byDir[d]!.any((f) => f.conflict != null),
+        ),
       if (!collapsed.contains(d))
         for (final f in byDir[d]!..sort((a, b) => a.path.compareTo(b.path))) FileEntry(f, nested: d.isNotEmpty),
     ],
@@ -321,11 +342,22 @@ List<TreeEntry> treeRows(List<TreeFile> files, Set<String> collapsed) {
 
 /// A folder row; clickable (with a chevron) when folders fold.
 class FolderRow extends StatelessWidget {
-  const FolderRow({super.key, required this.dir, required this.count, required this.folded, this.onTap, this.trailing});
+  const FolderRow({
+    super.key,
+    required this.dir,
+    required this.count,
+    required this.folded,
+    this.onTap,
+    this.trailing,
+    this.conflict = false,
+  });
 
   final String dir;
   final int count;
   final bool folded;
+
+  /// A file in it would conflict: the folder icon is red.
+  final bool conflict;
   final VoidCallback? onTap;
   final Widget? trailing;
 
@@ -334,7 +366,7 @@ class FolderRow extends StatelessWidget {
     final row = Row(
       children: [
         if (onTap != null) Icon(folded ? Icons.chevron_right : Icons.expand_more, size: 14, color: C.faint),
-        Icon(folded ? Icons.folder_outlined : Icons.folder_open_outlined, size: 14, color: C.faint),
+        Icon(folded ? Icons.folder_outlined : Icons.folder_open_outlined, size: 14, color: conflict ? C.red : C.faint),
         const SizedBox(width: 6),
         Expanded(child: Text(dir, style: T.tiny, overflow: TextOverflow.ellipsis)),
         if (folded) Text('$count', style: T.tiny),
@@ -367,7 +399,7 @@ class FileRow extends StatelessWidget {
         children: [
           StatusMark(f.status),
           const SizedBox(width: 8),
-          Expanded(child: Text(f.path.substring(f.path.lastIndexOf('/') + 1), style: T.body, overflow: TextOverflow.ellipsis)),
+          Expanded(child: _FileName(file: f)),
           _plusCount(f.additions),
           const SizedBox(width: _countGap),
           _minusCount(f.deletions),
@@ -375,6 +407,22 @@ class FileRow extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// The base name, cut only when the row has no room, and the conflict mark right after it. The name
+/// takes all the room it needs before the counts; the counts keep the right edge.
+class _FileName extends StatelessWidget {
+  const _FileName({required this.file});
+
+  final TreeFile file;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = Text(file.path.substring(file.path.lastIndexOf('/') + 1), style: T.body, overflow: TextOverflow.ellipsis);
+    final why = file.conflict;
+    if (why == null) return name;
+    return Row(children: [Flexible(child: name), ConflictMark(tooltip: why)]);
   }
 }
 
@@ -429,6 +477,27 @@ Widget _minusCount(int n) => _countCells(
   n: n,
   numberColor: C.red,
 );
+
+/// The red warning triangle beside the name of a file that would conflict, with its own tooltip node
+/// (two overlay portals in one row must not merge their semantics).
+class ConflictMark extends StatelessWidget {
+  const ConflictMark({super.key, required this.tooltip});
+
+  final String tooltip;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    container: true,
+    child: Tooltip(
+      positionDelegate: pointerTooltipPosition,
+      message: tooltip,
+      child: const Padding(
+        padding: EdgeInsets.only(left: 6),
+        child: Icon(Icons.warning_amber_rounded, size: 14, color: C.red),
+      ),
+    ),
+  );
+}
 
 /// The mark of a file's status: the symbols and colors oil-git.nvim draws in Oil by default
 /// (`+` added, `~` modified, `->` renamed, `D` deleted, `!` conflict, `?` untracked).

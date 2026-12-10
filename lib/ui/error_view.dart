@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../rpc/client.dart';
+import '../state/prefs.dart';
 import '../state/session.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -62,7 +63,16 @@ void showActionError(BuildContext context, String? err) {
   final short = shortError(err);
   final scope = context.getInheritedWidgetOfExactType<SessionScope>();
   if (scope != null) {
-    scope.notifier!.notices.show(short, detail: err);
+    final session = scope.notifier!;
+    final held = _heldByWorktree(err);
+    // git refuses a checkout of a branch another worktree holds: offer to go there (local backend)
+    final go = held != null && session.kind == BackendKind.local;
+    session.notices.show(
+      short,
+      detail: err,
+      actionLabel: go ? 'Switch to that worktree' : null,
+      onAction: go ? () => session.openFolder(held) : null,
+    );
     return;
   }
   final messenger = ScaffoldMessenger.of(context);
@@ -169,3 +179,8 @@ Future<void> showErrorDetails(BuildContext context, String err) => showDialog<vo
     actions: [SmallButton('Close', onPressed: () => Navigator.pop(c))],
   ),
 );
+
+/// The folder of the worktree that holds the branch, from git's refusal (`'main' is already used by
+/// worktree at 'C:/x'`, or `already checked out at` in other versions); null for any other error.
+String? _heldByWorktree(String err) =>
+    RegExp(r"'[^']+' is already (?:used by worktree|checked out) at '([^']+)'").firstMatch(err)?.group(1);

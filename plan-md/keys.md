@@ -99,6 +99,10 @@ Pull request
 | `[f` / `]f`        | previous / next file                                    |
 | `]c` / `[c`        | next / previous hunk                                    |
 | `v`                | unified / side-by-side (also in Changes)                |
+| `v`                | History: the next view: graph, unmerged, lanes, worktrees, and round |
+| `zb`               | merge view: show / hide the base column; `]c` / `[c` move between conflicts |
+| `Alt+Left` / `Alt+Right` | merge view: take ours / theirs into the result    |
+| `Alt+Down` / `Alt+Up` | merge view: take both, ours first / theirs first     |
 | `Z`                | next view: unified, split, merge (also in Changes)      |
 | `zw`               | toggle line wrapping                                    |
 | `zh`               | toggle hunk headers                                     |
@@ -173,6 +177,8 @@ History
 | `f`                | only this commit's stack (and where it starts); again: everything |
 | `b`                | choose the branches to draw: the picker with ticks, local and remote; kept per repository, none ticked is the default branches |
 | `u`                | the map of the current branch and the local branches not merged into it; again or `Esc`: the history |
+| `L`                | the lanes: a column per branch not merged into the default branch, stacks downwards, no crossing lines; again or `Esc`: the history; `u` goes to the map |
+| `T`                | the worktrees: a table of branch pills and folders; again or `Esc`: the history |
 | `/` / `p`          | the search field (message, author, hash) / the path field; Esc or Down: back to the list |
 | `Esc`              | clear the filters                                       |
 | `m`                | on a merge: what the merge itself did / everything it brought in |

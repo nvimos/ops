@@ -146,6 +146,9 @@ class Session extends ChangeNotifier {
   /// Ask before deleting.
   bool get confirmDelete => _prefs.flag(Settings.confirmDeleteFlag, fallback: false);
 
+  /// A new merge worktree goes beside the main checkout, not into the temp folder (Settings).
+  bool get mergeBeside => _prefs.text(Settings.mergeWorktreesKey) == 'beside';
+
   /// Unified / side-by-side, wrapping and hunk headers, shared by the diff modes.
   late final diffPrefs = DiffPrefs(_prefs);
 
@@ -284,6 +287,7 @@ class Session extends ChangeNotifier {
     LocalBackend? b;
     try {
       b = await LocalBackend.open(dir);
+      b.mergeBeside = () => mergeBeside;
       final branches = await b.branches();
       if (mine != _attempt) return await b.close();
       backend = b;

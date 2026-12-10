@@ -344,6 +344,12 @@ class _Gate implements RepoBackend {
   @override
   Future<Set<String>> merged(String base) => inner.merged(base);
   @override
+  Future<List<Worktree>> worktrees() => inner.worktrees();
+  @override
+  Future<List<String>> worktreeChanges(String path) => inner.worktreeChanges(path);
+  @override
+  Future<void> detachWorktree(String path) => inner.detachWorktree(path);
+  @override
   Future<PrDiff> diff(String base, String head) => inner.diff(base, head);
   @override
   Future<Status> status() => inner.status();
@@ -414,8 +420,26 @@ class _Gate implements RepoBackend {
   @override
   Future<void> mergeAdd(String path, String file) => inner.mergeAdd(path, file);
   @override
+  Future<MergeSides> mergeSides(String path, String file) => inner.mergeSides(path, file);
+  @override
+  Future<void> mergeWrite(String path, String file, String text) => inner.mergeWrite(path, file, text);
+  @override
   Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
       inner.mergeFinish(base, head, path, how: how);
+  @override
+  Future<String> mergeCommit(String base, String head, String path) => inner.mergeCommit(base, head, path);
+  @override
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse}) =>
+      inner.mergeInto(base, head, path, how: how);
+  @override
+  Future<String> mergeRebaseCommitted(String base, String head, String path) =>
+      inner.mergeRebaseCommitted(base, head, path);
+  @override
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way) => inner.mergeBack(base, head, path, way);
+  @override
+  Future<BackStep> mergeBackContinue(String base, String head, String path) => inner.mergeBackContinue(base, head, path);
+  @override
+  Future<void> mergeBackAbort(String head, String path) => inner.mergeBackAbort(head, path);
   @override
   Future<void> mergeAbort(String path) => inner.mergeAbort(path);
   @override

@@ -17,11 +17,18 @@ String waitingText(String base, String head, MergeWaiting w) {
         'Starting the merge throws a waiting one away, with every conflict resolved in it.';
   }
   final resolved = w.resolved;
+  final top = w.onTop == 0 ? '' : ', with ${w.onTop} commit${w.onTop == 1 ? '' : 's'} on top';
   return [
     'It waits in ${w.path}',
-    'Resolved: ${resolved.isEmpty ? 'none' : resolved.join(', ')}',
-    'Unresolved: ${w.unresolved.isEmpty ? 'none' : w.unresolved.join(', ')}',
-    'Starting over deletes that folder: the resolutions and every edit made there are lost.',
+    if (w.committed) 'Committed ${w.branch.isEmpty ? 'on no branch' : 'on ${w.branch}'}$top, not yet in $base',
+    if (!w.committed) ...[
+      'Resolved: ${resolved.isEmpty ? 'none' : resolved.join(', ')}',
+      'Unresolved: ${w.unresolved.isEmpty ? 'none' : w.unresolved.join(', ')}',
+    ],
+    w.committed
+        ? 'Starting over deletes that folder${w.branch.isEmpty ? '' : ' and ${w.branch}'}: the merge and every '
+            'commit and edit made there are lost.'
+        : 'Starting over deletes that folder: the resolutions and every edit made there are lost.',
     if (!w.canGoOn)
       'It was not made from the commits $base and $head have now, so it cannot be finished here. '
           'You can still copy from the folder.',
