@@ -1,59 +1,28 @@
 # Verify run
 
-- run: 2026-12-09 04:55
-- exe: C:\Users\jazzo\ws\nvimos-ops\build\windows\x64\runner\Debug\ops.exe
-- checkout: 0a91b03 interactive: a verify check for ? and / in the search modes
+- run: 2026-12-09 07:05
+- exe: C:\Users\jazzo\ws\nvimos-ops-ti4-266\build\windows\x64\runner\Debug\ops.exe
+- checkout: a32e3d7 interactive: a run of one case keeps the other cases' screenshots
 - repositories, APPDATA and git global config: throwaway, under %TEMP%
 - a box is ticked by hand, after reading this; the run ticks nothing
 
 | verdict       | task     | proposal | checks | box |
 |---------------|----------|----------|--------|-----|
-| verified      | TASK-242 | ops-polish-2026 |    3/3 | a commit message accepts `?` |
-| verified      | TASK-242 | ops-polish-2026 |    3/3 | Repos: `?` and back; every mode with a search field: Shift+slash opens Help, `/` focuses the field |
-| verified      | TASK-290 | ops-ask-before-losing-work |    3/3 | ops-ask-before-losing-work, case 6: switch with a clean tree and an ignored file the target tracks |
+| verified      | TASK-266 | ops-snappy-planning-churn |    3/3 | `make planning-churn dir=<a temp copy of nvimos-meta>` prints one line per toggled box, and Ops open on that copy follows each change |
 
-## verify-commit-question-mark: verified
+## verify-planning-follows: verified
 
-- task and box: TASK-242, "a commit message accepts `?`"
-- proposal: ops-polish-2026
-- done: Changes: `t` on the changed file, `cc`, typed why? key by key, Ctrl+Enter
-- expected: a.txt staged; the field reads why? and Help does not open; a commit with the subject why? holds the change
+- task and box: TASK-266, "`make planning-churn dir=<a temp copy of nvimos-meta>` prints one line per toggled box, and Ops open on that copy follows each change"
+- proposal: ops-snappy-planning-churn
+- done: Tasks mode open on a repository with three tasks; the case ticked a box, then toggled 14 random boxes 250-700 ms apart (seed 266), then renamed a task and added a task file, all on disk
+- expected: after each step the tasks Ops holds (title, status, ticked and total boxes) match the files on disk, with no key pressed and no restart
 - happened:
-  - staged, held: staged: 'a.txt' (expected a.txt in the index)
-  - typed, held: field='why?' mode='changes' focus='commit message' (expected the field reads why?, the mode is still Changes)
-  - committed, held: subject='why?' HEAD:a.txt='my change' status='' (expected HEAD is why? with the change, the tree clean)
-- not covered: the other boxes of TASK-242 (`?` and `/` in the search fields); the larger message window; the Commit button; other keyboard layouts than the one active during the run; a Neovim backend
-- keep or one-off: keep: stage and commit end to end with real keys, and `?` depends on the keyboard layout, which widget tests only imitate
-- time: 8991 ms
-- screenshot: ![verify-commit-question-mark-message.png](verify-commit-question-mark-message.png)
-- screenshot: ![verify-commit-question-mark-committed.png](verify-commit-question-mark-committed.png)
-
-## verify-help-keys: verified
-
-- task and box: TASK-242, "Repos: `?` and back; every mode with a search field: Shift+slash opens Help, `/` focuses the field"
-- proposal: ops-polish-2026
-- done: Repos, History, Add and Ignore, Tasks and Settings: typed ? twice, then / (Repos: ? twice as entered)
-- expected: ? shows Help and ? again the mode it came from; / puts the keyboard in the mode's search field
-- happened:
-  - repos-question, held: both held (expected ? opens Help from Repos as entered, ? goes back)
-  - modes-question, held: held in all four (expected ? opens Help from each mode's list, ? goes back)
-  - modes-slash, held: held in all four (expected / focuses the search field in each mode)
-- not covered: Shift+slash pressed in a field that has text; the commit message (verify-commit-question-mark); a Neovim backend
-- keep or one-off: keep: depends on the keyboard layout, which widget tests only imitate
-- time: 29683 ms
-- screenshot: ![verify-help-keys-repos.png](verify-help-keys-repos.png)
-
-## verify-switch-ignored: verified
-
-- task and box: TASK-290, "ops-ask-before-losing-work, case 6: switch with a clean tree and an ignored file the target tracks"
-- proposal: ops-ask-before-losing-work
-- done: Changes, Shift+C, typed the branch name, Enter; then Enter on the question as it opened
-- expected: a question naming local.cfg with Cancel as the default button; Enter leaves branch and file as they were
-- happened:
-  - asked, held: dialog='Switch to feature? / 1 ignored file here is also in feature. Git writes over it and keeps no copy: local.cfg / Cancel / Switch and overwrite' branch='main' local.cfg='mine only' (expected the question "Switch to feature?" naming local.cfg, nothing changed yet)
-  - cancel-is-default, held: the button with the keyboard: 'Cancel' (expected Cancel has the keyboard)
-  - kept, held: branch='main' local.cfg='mine only' (expected branch='main' local.cfg='mine only')
-- not covered: answering "Switch and overwrite"; a file that appears while the question is open; picking the branch with the mouse; a remote branch; a Neovim backend
-- keep or one-off: keep: the quietest loss of the five (often a secrets or settings file), and the default button is only proven by a real Enter
-- time: 9627 ms
-- screenshot: ![verify-switch-ignored-question.png](verify-switch-ignored-question.png)
+  - follows-tick, held: matched: one\|To Do\|acc=0/2\|ver=1/3 (expected task 1 shows one Verify box ticked after the file changed on disk)
+  - follows-churn, held: all three matched (expected after 14 toggles every task in Ops matches its file)
+  - follows-edit-and-add, held: 4 tasks, matched (expected task 2 renamed and Done, task 4 present)
+- not covered: the tool tool/planning_churn.dart itself or its output lines (covered by test/planning_churn_test.dart); the frame times (make snappy-app); typing in the filter or moving the list while the files change; what the list rows look like, only the tasks Ops holds are read; a Neovim backend; a folder outside the repository
+- keep or one-off: one-off: retire once the result is recorded in TASK-266
+- time: 12324 ms
+- screenshot: ![verify-planning-follows-before.png](verify-planning-follows-before.png)
+- screenshot: ![verify-planning-follows-after-churn.png](verify-planning-follows-after-churn.png)
+- screenshot: ![verify-planning-follows-after-edit.png](verify-planning-follows-after-edit.png)

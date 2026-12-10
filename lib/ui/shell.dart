@@ -142,6 +142,7 @@ class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrom
   void initState() {
     super.initState();
     InteractiveProbe.resetHandler = _softReset;
+    InteractiveProbe.tasksSource = _tasksForProbe;
     _railKeys = KeySequence({
       'gi': _focusFirstInput,
       '<': () => _setRailExpanded(false), // collapse: icons only
@@ -189,6 +190,7 @@ class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrom
     // still listening when this runs, so they drop those listeners first. A mode switch does not
     // come through here: the views stay mounted and stay subscribed until the window closes.
     if (InteractiveProbe.resetHandler == _softReset) InteractiveProbe.resetHandler = null;
+    InteractiveProbe.tasksSource = null;
     _tasksKey.currentState?.detach();
     _rail?.removeListener(_onRailChanged);
     _prKeys.dispose();
