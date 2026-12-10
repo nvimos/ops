@@ -93,9 +93,13 @@ void main() {
     final kept = (await again.conflicts.merge('main', 'feature')).waiting!;
     expect(kept.resolved, ['a.txt', 'b.txt']);
 
-    expect((await again.conflicts.merge('main', 'feature', over: kept)).conflict, isNotNull);
+    // starting over shows the conflicts fresh: git's rerere (on since the merge commit) replayed the
+    // fixes and made the start fail
+    final fresh = await again.conflicts.merge('main', 'feature', over: kept);
+    expect(fresh.error, isNull);
+    expect(fresh.conflict!.files, ['a.txt', 'b.txt']);
     expect(a.readAsStringSync(), contains('<<<<<<<'));
-  });
+  }, timeout: const Timeout(Duration(seconds: 30))); // about 9 s of git calls alone
 
   test('Ignore and untrack drops a staged version only when asked about it', () async {
     final temp = await TempRepo.make();

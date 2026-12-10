@@ -426,7 +426,20 @@ class LocalMerge {
     await _run(['worktree', 'add', '--detach', path, base]);
     // rerere records the resolution, so Rebase can make the merge again on a base that moved
     // zdiff3: the conflict shows the base and trims what both sides share
-    final r = await _run([..._rerere, '-c', 'merge.conflictStyle=zdiff3', 'merge', '--no-commit', '--no-ff', head], cwd: path, ok: {0, 1, 128});
+    // autoUpdate off: a resolution rerere replays stays unmerged in the index, so it can be undone
+    final r = await _run(['-c', 'rerere.enabled=true', '-c', 'merge.conflictStyle=zdiff3', 'merge', '--no-commit', '--no-ff', head],
+        cwd: path, ok: {0, 1, 128});
+    // a start shows the conflicts fresh: rerere replayed what an earlier, thrown-away merge resolved
+    // (the user said start over), and with every file replayed git exited 1 with nothing unmerged,
+    // which read as a failed merge. Forget those and put git's markers back.
+    final replayed = [
+      for (final m in RegExp(r"^Resolved '(.+)' using previous resolution\.", multiLine: true).allMatches('${r.stdout}\n${r.stderr}'))
+        m.group(1)!,
+    ];
+    for (final f in replayed) {
+      await _run(['rerere', 'forget', '--', f], cwd: path, ok: {0, 1});
+      await _run(['checkout', '-m', '--', f], cwd: path);
+    }
     final files = await unmerged(path);
     if (r.exitCode != 0 && files.isEmpty) {
       await _removeWorktree(path);
