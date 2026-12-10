@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../backend/models.dart';
 import '../../state/merge_conflict.dart';
 import '../../state/merge_view.dart';
 import '../error_view.dart';
@@ -15,7 +16,17 @@ import 'merge_rows.dart';
 /// Keys: `]c` / `[c` next and previous conflict, `zb` the base column, Alt+Left / Alt+Right take
 /// ours / theirs, Alt+Down / Alt+Up take both (ours / theirs first).
 class MergePanes extends StatefulWidget {
-  const MergePanes({super.key, required this.controller, required this.conflict, required this.file, this.onOpenInMeld});
+  const MergePanes({
+    super.key,
+    required this.controller,
+    required this.conflict,
+    required this.file,
+    this.onOpenInMeld,
+    this.structural,
+  });
+
+  /// Tier 2 for this file (Mergiraf), or null when there is none.
+  final Future<String?> Function(MergeSides sides)? structural;
 
   final ConflictController controller;
   final MergeConflict conflict;
@@ -39,7 +50,7 @@ class _MergePanesState extends State<MergePanes> {
   @override
   void initState() {
     super.initState();
-    _state = MergeViewState(widget.controller.run, path: widget.conflict.path, file: widget.file)
+    _state = MergeViewState(widget.controller.run, path: widget.conflict.path, file: widget.file, structural: widget.structural)
       ..addListener(_changed)
       ..load();
     _keys = KeySequence({']c': _next, '[c': _previous, 'zb': _state.toggleBase});

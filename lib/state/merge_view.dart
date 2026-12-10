@@ -41,9 +41,19 @@ class ChunkResult {
 /// 1 resolves what needs no judgment on open; conflicts stay open until picked or edited. The
 /// result is written to the file in the merge worktree a moment after each change.
 class MergeViewState extends ChangeNotifier {
-  MergeViewState(this._run, {required this.path, required this.file, this.saveDelay = const Duration(milliseconds: 400)});
+  MergeViewState(
+    this._run, {
+    required this.path,
+    required this.file,
+    this.saveDelay = const Duration(milliseconds: 400),
+    this.structural,
+  });
 
   final RunAction _run;
+
+  /// Tier 2: a structural merge of the whole file (Mergiraf), or null when there is none; run in
+  /// the background after the load, its parts become the conflicts' suggestions.
+  final Future<String?> Function(MergeSides sides)? structural;
 
   /// The merge worktree and the file in it.
   final String path, file;
@@ -81,6 +91,21 @@ class MergeViewState extends ChangeNotifier {
     final s = sides;
     if (s != null) _build(s);
     loaded = true;
+    _notify();
+    if (s != null && structural != null && openCount > 0) unawaited(_suggest(s));
+  }
+
+  // Tier 2 in the background; a state thrown away meanwhile (another file) ignores the answer.
+  Future<void> _suggest(MergeSides s) async {
+    String? whole;
+    try {
+      whole = await structural!(s);
+    } on Object catch (e) {
+      debugPrint('structural merge of $file: $e');
+    }
+    if (whole == null || _disposed) return;
+    suggestFromWhole([for (final r in results) r.chunk], splitLines(whole),
+        source: 'mergiraf', reason: 'Mergiraf merged both sides by syntax');
     _notify();
   }
 

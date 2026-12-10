@@ -161,3 +161,40 @@ List<String> conflictMarkers(MergeChunk c, {String oursName = 'ours', String the
 /// Whether [lines] still hold a conflict marker at the start of a line.
 bool hasMarkers(Iterable<String> lines) =>
     lines.any((l) => l.startsWith('<<<<<<<') || l.startsWith('>>>>>>>') || l == '=======' || l.startsWith('|||||||'));
+
+/// Give each conflict of [chunks] the part of [whole] (a merged file from a structural merge)
+/// that lies between its neighbours: the lines of ours outside conflicts are matched into [whole]
+/// as anchors, and what sits between the anchors around a conflict is its suggestion. A conflict
+/// with no clear place, or whose part still has conflict markers, gets none.
+void suggestFromWhole(List<MergeChunk> chunks, List<String> whole, {required String source, String reason = ''}) {
+  final ours = <String>[];
+  final anchor = <bool>[];
+  final starts = <int>[];
+  for (final c in chunks) {
+    starts.add(ours.length);
+    ours.addAll(c.ours);
+    anchor.addAll(List.filled(c.ours.length, c.kind != ChunkKind.conflict));
+  }
+  final match = matchLines(ours, whole);
+  for (var k = 0; k < chunks.length; k++) {
+    final c = chunks[k];
+    if (c.kind != ChunkKind.conflict) continue;
+    var before = -1, after = whole.length;
+    for (var i = starts[k] - 1; i >= 0; i--) {
+      if (anchor[i] && match[i] != null) {
+        before = match[i]!;
+        break;
+      }
+    }
+    for (var i = starts[k] + c.ours.length; i < ours.length; i++) {
+      if (anchor[i] && match[i] != null) {
+        after = match[i]!;
+        break;
+      }
+    }
+    if (after <= before) continue;
+    final lines = whole.sublist(before + 1, after);
+    if (hasMarkers(lines)) continue;
+    c.suggestion = ConflictSuggestion(lines: lines, source: source, reason: reason);
+  }
+}
