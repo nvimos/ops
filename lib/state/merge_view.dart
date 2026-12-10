@@ -122,17 +122,21 @@ class MergeViewState extends ChangeNotifier {
             : ChunkResult(c, List.of(c.safe!), c.kind == ChunkKind.stable ? Resolved.picked : Resolved.safe),
     ];
     finalNewline = endsWithNewline(s.base, s.ours, s.theirs);
+    eol = lineEnding(s.base, s.ours, s.theirs);
     cursor = _next(-1);
   }
 
   /// The merged file ends with a newline ([endsWithNewline]).
   bool finalNewline = true;
 
+  /// The merged file's line ending ([lineEnding]).
+  String eol = '\n';
+
   /// The result file as the chunks make it.
   String get text {
     final lines = [for (final r in results) ...r.lines];
     if (lines.isEmpty) return '';
-    return '${lines.join('\n')}${finalNewline ? '\n' : ''}';
+    return '${lines.join(eol)}${finalNewline ? eol : ''}';
   }
 
   /// Conflicts still open in this file.

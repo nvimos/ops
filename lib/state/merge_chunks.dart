@@ -223,6 +223,15 @@ bool endsWithNewline(String base, String ours, String theirs) {
   return o != b ? o : t;
 }
 
+/// The merged file's line ending: the base's, unless a side changed it (ours wins when both did).
+/// The lines are split without their `\r`, so the view wrote every result with `\n`, turning a
+/// Windows file's endings over (found by the merge view trials, TASK-310).
+String lineEnding(String base, String ours, String theirs) {
+  bool crlf(String s) => s.contains('\r\n');
+  final b = crlf(base), o = crlf(ours), t = crlf(theirs);
+  return (o != b ? o : t) ? '\r\n' : '\n';
+}
+
 /// The lines a still open conflict leaves in the result: git's markers around both sides (and the
 /// base, as zdiff3 shows it), so the file stays marked until a pick or an edit resolves it.
 List<String> conflictMarkers(MergeChunk c, {String oursName = 'ours', String theirsName = 'theirs'}) => [

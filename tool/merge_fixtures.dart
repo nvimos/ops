@@ -61,11 +61,13 @@ final fixtures = <Fixture>[
       {'gone.txt': lines(['one', 'two', 'three'])},
       {},
       {'gone.txt': lines(['one', 'two', 'three'])}),
+  // The right result keeps both changes: ours' line endings and theirs' B (Mergiraf's answer; the
+  // first version of this fixture expected LF, which drops ours' change).
   Fixture('crlf', 'the same text, CRLF on one side, a real change on the other',
       {'win.txt': 'a\nb\nc\n'},
       {'win.txt': 'a\r\nb\r\nc\r\n'},
       {'win.txt': 'a\nB\nc\n'},
-      {'win.txt': 'a\nB\nc\n'}),
+      {'win.txt': 'a\r\nB\r\nc\r\n'}),
   Fixture('yaml', 'neighbouring YAML keys: ours changes width and adds font, theirs changes theme',
       {'config.yaml': lines(['name: ops', 'width: 80', 'theme: dark'])},
       {'config.yaml': lines(['name: ops', 'width: 100', 'theme: dark', 'font: mono'])},
