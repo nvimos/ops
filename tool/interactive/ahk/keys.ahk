@@ -117,7 +117,7 @@ for token in tokens {
     case "shift+x": Send "+x"
     case "shift+p": Send "+p"
     default:
-      if RegExMatch(t, "^alt\+(\d)$", &m) {
+      if RegExMatch(t, "^alt\+([0-9a-z])$", &m) {
         Send "!" m[1]
       } else if RegExMatch(t, "^[a-z0-9]$") {
         Send t

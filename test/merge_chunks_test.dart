@@ -19,17 +19,24 @@ void main() {
   // The failing inputs of DeepSeek's grade of the merge view trials (2026-12-10).
   test('combine keeps each side\'s block together, ours first, and shared starts once', () {
     MergeChunk c(List<String> b, List<String> o, List<String> t) => MergeChunk(ChunkKind.conflict, b, o, t);
-    expect(combineLines(c(['b', 'd'], ['B', 'X', 'd1'], ['b', 'd2'])), ['B', 'X', 'd1', 'd2']);
-    expect(combineLines(c(['x'], ['P', 'Q'], ['R', 'S'])), ['P', 'Q', 'R', 'S']);
-    expect(combineLines(c(['"a": 1'], ['"a": 1,', '"b": 2'], ['"a": 1,', '"c": 3'])), ['"a": 1,', '"b": 2', '"c": 3']);
-    expect(combineLines(c(['n'], [], ['new1', 'new2', 'n'])), ['new1', 'new2']);
+    // backup script: main changes the source, adds a log line and changes the target; feature the target
+    expect(combineLines(c(['src=~/docs', 'rsync /mnt/old'], ['src=~/work', 'echo start', 'rsync /mnt/nas'], ['src=~/docs', 'rsync /mnt/usb'])),
+        ['src=~/work', 'echo start', 'rsync /mnt/nas', 'rsync /mnt/usb']);
+    // todo app: both replace one item with two of their own
+    expect(combineLines(c(['call bank'], ['pay rent', 'pay tax'], ['walk dog', 'water plants'])),
+        ['pay rent', 'pay tax', 'walk dog', 'water plants']);
+    // bakery site: both add a key after "name", so both add the same comma
+    expect(combineLines(c(['"name": "bakery"'], ['"name": "bakery",', '"version": "1.0.0"'], ['"name": "bakery",', '"private": true'])),
+        ['"name": "bakery",', '"version": "1.0.0"', '"private": true']);
+    // todo app: main deletes "call bank", feature adds two items before it
+    expect(combineLines(c(['call bank'], [], ['walk dog', 'water plants', 'call bank'])), ['walk dog', 'water plants']);
   });
 
   test('a missing side has no say in the final newline or the line ending', () {
-    expect(endsWithNewline('one\ntwo', 'one\ntwo', ''), isFalse);
-    expect(lineEnding('one\r\ntwo\r\n', 'one\r\ntwo\r\nthree\r\n', ''), '\r\n');
-    expect(lineEnding('a\nb\n', 'a\r\nb\r\n', 'a\nB\n'), '\r\n');
-    expect(endsWithNewline('x\n', 'x\ny', 'x\nz\n'), isFalse);
+    expect(endsWithNewline('build/\n.env', 'build/\n.env', ''), isFalse);
+    expect(lineEnding('Mon-Fri 8-16\r\nSat 10-14\r\n', 'Mon-Fri 8-16\r\nSat 10-14\r\nSun closed\r\n', ''), '\r\n');
+    expect(lineEnding('Sat 10-14\nSun closed\n', 'Sat 10-14\r\nSun closed\r\n', 'Sat 9-15\nSun closed\n'), '\r\n');
+    expect(endsWithNewline('milk\n', 'milk\neggs', 'milk\nbread\n'), isFalse);
   });
 
   test('tier 1 takes the safe chunks, take both keeps both sides, undo reopens', () async {
