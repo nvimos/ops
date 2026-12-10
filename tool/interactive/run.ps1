@@ -128,6 +128,7 @@ function Start-CaseApp([string]$dir, [string]$repo) {
     Stop-CaseApp $app
     throw "no window after ${StartupTimeoutSeconds}s"
   }
+  Set-CaseWindowCorner $app
   return $app
 }
 

@@ -15,6 +15,8 @@ public class OpsInteractive {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint msg, IntPtr wParam, IntPtr lParam);
@@ -79,6 +81,23 @@ function Send-Text([string]$text) {
     if ($vk -lt 0x41 -or $vk -gt 0x5A) { throw "Send-Text only A–Z for now, got '$ch'" }
     Send-Vk $vk 30 40
   }
+}
+
+# The test window keeps out of the user's way (the user, 2026-12-10): small, in the bottom right
+# corner of the primary screen's work area. Size in logical pixels, scaled by the window's DPI;
+# the app's own minimum width (468) still applies. $env:VERIFY_WINDOW = 'normal' leaves it as the
+# app opened it, for a case that needs the room.
+function Set-CaseWindowCorner([System.Diagnostics.Process]$app, [int]$width = 560, [int]$height = 480) {
+  if ($env:VERIFY_WINDOW -eq 'normal') { return }
+  $hwnd = $app.MainWindowHandle
+  if ($hwnd -eq [IntPtr]::Zero) { return }
+  Add-Type -AssemblyName System.Windows.Forms
+  $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+  $dpi = [OpsInteractive]::GetDpiForWindow($hwnd)
+  $scale = if ($dpi) { $dpi / 96.0 } else { 1.0 }
+  $w = [int]($width * $scale); $h = [int]($height * $scale)
+  # SWP_NOZORDER | SWP_NOACTIVATE
+  [void][OpsInteractive]::SetWindowPos($hwnd, [IntPtr]::Zero, $area.Right - $w, $area.Bottom - $h, $w, $h, 0x0014)
 }
 
 function Activate-App([System.Diagnostics.Process]$app) {
