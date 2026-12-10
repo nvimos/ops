@@ -16,6 +16,22 @@ void main() {
     expect(diff3(['a'], ['a', 'x'], ['a', 'x']).last.kind, ChunkKind.same);
   });
 
+  // The failing inputs of DeepSeek's grade of the merge view trials (2026-12-10).
+  test('combine keeps each side\'s block together, ours first, and shared starts once', () {
+    MergeChunk c(List<String> b, List<String> o, List<String> t) => MergeChunk(ChunkKind.conflict, b, o, t);
+    expect(combineLines(c(['b', 'd'], ['B', 'X', 'd1'], ['b', 'd2'])), ['B', 'X', 'd1', 'd2']);
+    expect(combineLines(c(['x'], ['P', 'Q'], ['R', 'S'])), ['P', 'Q', 'R', 'S']);
+    expect(combineLines(c(['"a": 1'], ['"a": 1,', '"b": 2'], ['"a": 1,', '"c": 3'])), ['"a": 1,', '"b": 2', '"c": 3']);
+    expect(combineLines(c(['n'], [], ['new1', 'new2', 'n'])), ['new1', 'new2']);
+  });
+
+  test('a missing side has no say in the final newline or the line ending', () {
+    expect(endsWithNewline('one\ntwo', 'one\ntwo', ''), isFalse);
+    expect(lineEnding('one\r\ntwo\r\n', 'one\r\ntwo\r\nthree\r\n', ''), '\r\n');
+    expect(lineEnding('a\nb\n', 'a\r\nb\r\n', 'a\nB\n'), '\r\n');
+    expect(endsWithNewline('x\n', 'x\ny', 'x\nz\n'), isFalse);
+  });
+
   test('tier 1 takes the safe chunks, take both keeps both sides, undo reopens', () async {
     // ours changes b (safe: theirs left it) and d; theirs changes d too: one conflict. The unchanged
     // c keeps them apart (b and d side by side would be one conflict region, as in diff3).

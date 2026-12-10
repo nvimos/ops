@@ -167,9 +167,14 @@ List<String> combineLines(MergeChunk c) {
     } else if (_same(t, base)) {
       out.addAll(o);
     } else {
+      // both changed it: what they agree on at the start once, then ours' rest, then theirs'
+      var p = 0;
+      while (p < o.length && p < t.length && o[p] == t[p]) {
+        p++;
+      }
       out
         ..addAll(o)
-        ..addAll(t);
+        ..addAll(t.sublist(p));
     }
   }
 
@@ -206,7 +211,9 @@ List<String> combineLines(MergeChunk c) {
     for (var k = 0; k < i2 - i && k < got.length; k++) {
       line[i + k].add(got[k]);
     }
-    if (got.length > i2 - i) before[i2].addAll(got.sublist(i2 - i));
+    // lines left over belong to the run's last line, so a side's block stays together and ours
+    // comes before theirs (DeepSeek's grade: before the next line they split the other side's)
+    if (got.length > i2 - i) line[i2 - 1].addAll(got.sublist(i2 - i));
     j = end;
     i = i2;
   }
@@ -217,9 +224,11 @@ List<String> combineLines(MergeChunk c) {
 /// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
 /// wins when both did. The view joined its lines with a newline always, so a file that lost its
 /// final newline on one side got it back (found by the merge view trials, TASK-310).
+/// A side that is missing (the file deleted there, or added on the other side only) has no say.
 bool endsWithNewline(String base, String ours, String theirs) {
   bool nl(String s) => s.isEmpty || s.endsWith('\n');
-  final b = nl(base), o = nl(ours), t = nl(theirs);
+  final b = base.isEmpty ? (ours.isEmpty ? nl(theirs) : nl(ours)) : nl(base);
+  final o = ours.isEmpty ? b : nl(ours), t = theirs.isEmpty ? b : nl(theirs);
   return o != b ? o : t;
 }
 
@@ -228,7 +237,8 @@ bool endsWithNewline(String base, String ours, String theirs) {
 /// Windows file's endings over (found by the merge view trials, TASK-310).
 String lineEnding(String base, String ours, String theirs) {
   bool crlf(String s) => s.contains('\r\n');
-  final b = crlf(base), o = crlf(ours), t = crlf(theirs);
+  final b = base.isEmpty ? (ours.isEmpty ? crlf(theirs) : crlf(ours)) : crlf(base);
+  final o = ours.isEmpty ? b : crlf(ours), t = theirs.isEmpty ? b : crlf(theirs);
   return (o != b ? o : t) ? '\r\n' : '\n';
 }
 
