@@ -59,9 +59,10 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
               - Refuse (also Esc): nothing happens
           - a pre-flight `git merge-tree --write-tree` runs first, read only: with no conflict the merge
             runs as above; with one, nothing is merged and the merge waits in its worktree (below)
-          - the same check runs on every load of the pair: the files that would conflict show above the
-            file tree as "Conflicts (n)", kept out of the tree; a check that fails (a git error) shows
-            "Conflict check failed" with its short text and Details there, and the lists stay as they are
+          - the same check runs on every load of the pair: the files that would conflict stay in the
+            file tree with the rest (selectable, their diff shown), each with a red warning triangle
+            beside its name, and the folder icon of a folder that holds one is red; a check that fails (a git error) shows "Conflict check failed" with its
+            short text and Details above the tree, and the lists stay as they are
           - done: a short note "Merged head into base" (or "no conflicts after all"); with a kept stash
             or a folder left behind, the note says that too; the lists refresh
         - the merge worktree, for a merge with conflicts
