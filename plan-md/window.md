@@ -285,5 +285,9 @@ mode area, which shrinks upward.
 - in a debug build, an Inspect button sits beside the bug button: it toggles Flutter's widget
   select mode (`debugShowWidgetInspectorOverrideNotifier`); a click then outlines the element under
   the pointer and names its Flutter class; the button is lit while on; release builds have no button
+- in a debug run (`make run`, `make live`), Hot reload and Hot restart buttons sit after the
+  connection: the clicked one pulses between muted and yellow until its action is done (a restart
+  until the new app replaces this one), and neither takes a click meanwhile; a failure stops the
+  pulse and shows the error
 - the status bar and the debug bar are the window's bottom bar, so snackbars slide in above them
 <!-- }}} -->

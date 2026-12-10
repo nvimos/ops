@@ -1,0 +1,549 @@
+{
+  "run": {
+    "started": "2026-12-09T07:12:55",
+    "commit": "36fae73-dirty",
+    "checkout": "36fae73 interactive: one retry when the window misses activation",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-142-copy",
+      "task": "TASK-142",
+      "proposal": "",
+      "verdict": "verified",
+      "ms": 6611,
+      "declared": [
+        "copied"
+      ],
+      "checks": [
+        {
+          "id": "copied",
+          "held": true,
+          "expected": "the clipboard holds the title and the warning",
+          "happened": "clipboard='Discard changes?All unstaged changes in a.txt.\nThis can't be undone.'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-142-copy-selected.png"
+      ]
+    },
+    {
+      "case": "verify-change-due-menu",
+      "task": "TASK-295",
+      "proposal": "ops-deadlines",
+      "verdict": "verified",
+      "ms": 7820,
+      "declared": [
+        "dated"
+      ],
+      "checks": [
+        {
+          "id": "dated",
+          "held": true,
+          "expected": "the proposal holds Due: 2026-12-10 under Status",
+          "happened": "proposal='# demo change\n\nDue: 2026-12-10\nStatus: To Do\n\n## Why\n\nA change without a task.'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-change-due-menu-dated.png"
+      ]
+    },
+    {
+      "case": "verify-commit-question-mark",
+      "task": "TASK-242",
+      "proposal": "ops-polish-2026",
+      "verdict": "verified",
+      "ms": 7973,
+      "declared": [
+        "staged",
+        "typed",
+        "committed"
+      ],
+      "checks": [
+        {
+          "id": "staged",
+          "held": true,
+          "expected": "a.txt in the index",
+          "happened": "staged: 'a.txt'"
+        },
+        {
+          "id": "typed",
+          "held": true,
+          "expected": "the field reads why?, the mode is still Changes",
+          "happened": "field='why?' mode='changes' focus='commit message'"
+        },
+        {
+          "id": "committed",
+          "held": true,
+          "expected": "HEAD is why? with the change, the tree clean",
+          "happened": "subject='why?' HEAD:a.txt='my change' status=''"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-commit-question-mark-message.png",
+        "verify-commit-question-mark-committed.png"
+      ]
+    },
+    {
+      "case": "verify-connect-error",
+      "task": "TASK-241",
+      "proposal": "",
+      "verdict": "verified",
+      "ms": 15565,
+      "declared": [
+        "error-shown",
+        "reopened"
+      ],
+      "checks": [
+        {
+          "id": "error-shown",
+          "held": true,
+          "expected": "the screen says no Neovim is listening on 127.0.0.1:1",
+          "happened": "texts=Recent | C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-0f5776cf/verify-connect-error/repo | folder | Folder of a git repository | Open folder | Connect to Neovim | Start Neovim with the nvimos plugin listening, then retry. | Retry | Start Neovim | Start nvim-qt | Start headless | Stop headless | no Neovim listening on 127.0.0.1:1 | nvim --listen 127.0.0.1:6666\n:NvimosServe        (in a running Neovim)\nmake nvim           (in the ops checkout)\nssh -L 6666:127.0.0.1:6666 user@host   (supported remote) | Start output shows here: the commands that run, and what they print. | not connected"
+        },
+        {
+          "id": "reopened",
+          "held": true,
+          "expected": "the recent entry reopened the folder on main",
+          "happened": "statusRead=True branch='main' texts=Repos | C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-0f5776cf/verify-connect-error/repo | scanned C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-0f5776cf/verify-connect-error/repo  154 ms  depth 7  1 dir(s), 1 repo(s), 1 skipped | Up | Refresh | Start | Filter (/) | …ata/Local/Temp/nvimos-interactive-0f5776cf/verify-connect-error/ | repo | Active Directory | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-connect-error-error.png",
+        "verify-connect-error-reopened.png"
+      ]
+    },
+    {
+      "case": "verify-deadlines-facet",
+      "task": "TASK-294",
+      "proposal": "ops-deadlines",
+      "verdict": "verified",
+      "ms": 4377,
+      "declared": [
+        "listed",
+        "no-undated"
+      ],
+      "checks": [
+        {
+          "id": "listed",
+          "held": true,
+          "expected": "the dated task is under Deadlines",
+          "happened": "texts=F | Folio | Inbox | 0 | Deadlines | 1 | Open tasks | 2 | To Do | In Progress | Needs Test | Done | Dropped | All tasks | Changes | Specs | Milestones | Legacy notes | Filter  / | ID | Title | Due | Today | TASK-1 | due soon | 9 Dec | local"
+        },
+        {
+          "id": "no-undated",
+          "held": true,
+          "expected": "the undated task is not listed",
+          "happened": "texts=F | Folio | Inbox | 0 | Deadlines | 1 | Open tasks | 2 | To Do | In Progress | Needs Test | Done | Dropped | All tasks | Changes | Specs | Milestones | Legacy notes | Filter  / | ID | Title | Due | Today | TASK-1 | due soon | 9 Dec | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-deadlines-facet-deadlines.png"
+      ]
+    },
+    {
+      "case": "verify-discard-modal",
+      "task": "TASK-142",
+      "proposal": "",
+      "verdict": "verified",
+      "ms": 17422,
+      "declared": [
+        "asked",
+        "esc-closes",
+        "cancel-keeps",
+        "discard-does"
+      ],
+      "checks": [
+        {
+          "id": "asked",
+          "held": true,
+          "expected": "the question \\",
+          "happened": "Discard"
+        },
+        {
+          "id": "esc-closes",
+          "held": true,
+          "expected": "after Esc the edit is still there",
+          "happened": "changed='a.txt' a.txt='my change'"
+        },
+        {
+          "id": "cancel-keeps",
+          "held": true,
+          "expected": "after Cancel the edit is still there",
+          "happened": "changed='a.txt' a.txt='my change'"
+        },
+        {
+          "id": "discard-does",
+          "held": true,
+          "expected": "changed='' a.txt='committed'",
+          "happened": "changed='' a.txt='committed'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-discard-modal-question.png",
+        "verify-discard-modal-cancel-focused.png",
+        "verify-discard-modal-discard-focused.png",
+        "verify-discard-modal-discarded.png"
+      ]
+    },
+    {
+      "case": "verify-due-set-clear",
+      "task": "TASK-293",
+      "proposal": "ops-deadlines",
+      "verdict": "verified",
+      "ms": 11566,
+      "declared": [
+        "dated",
+        "cleared"
+      ],
+      "checks": [
+        {
+          "id": "dated",
+          "held": true,
+          "expected": "the file holds due_date: '2026-12-09'",
+          "happened": "file='---\nid: TASK-1\ntitle: one\nstatus: To Do\ncreated_date: '2026-12-01'\ndue_date: '2026-12-09'\n---\n\n## Acceptance Criteria\n\n- [ ] one step'"
+        },
+        {
+          "id": "cleared",
+          "held": true,
+          "expected": "the due_date line is gone",
+          "happened": "file='---\nid: TASK-1\ntitle: one\nstatus: To Do\ncreated_date: '2026-12-01'\n---\n\n## Acceptance Criteria\n\n- [ ] one step'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-due-set-clear-dated.png",
+        "verify-due-set-clear-cleared.png"
+      ]
+    },
+    {
+      "case": "verify-help-keys",
+      "task": "TASK-242",
+      "proposal": "ops-polish-2026",
+      "verdict": "verified",
+      "ms": 29219,
+      "declared": [
+        "repos-question",
+        "modes-question",
+        "modes-slash"
+      ],
+      "checks": [
+        {
+          "id": "repos-question",
+          "held": true,
+          "expected": "? opens Help from Repos as entered, ? goes back",
+          "happened": "both held"
+        },
+        {
+          "id": "modes-question",
+          "held": true,
+          "expected": "? opens Help from each mode's list, ? goes back",
+          "happened": "held in all four"
+        },
+        {
+          "id": "modes-slash",
+          "held": true,
+          "expected": "/ focuses the search field in each mode",
+          "happened": "held in all four"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-help-keys-repos.png"
+      ]
+    },
+    {
+      "case": "verify-remote-checkout-dirty",
+      "task": "TASK-260",
+      "proposal": "ops-remote-branches",
+      "verdict": "verified",
+      "ms": 8234,
+      "declared": [
+        "asked",
+        "cancel-is-default",
+        "kept"
+      ],
+      "checks": [
+        {
+          "id": "asked",
+          "held": true,
+          "expected": "the question \"Switch to origin/feature?\" naming a.txt, nothing changed yet",
+          "happened": "dialog='Switch to origin/feature? / 1 file has uncommitted changes that the checkout would overwrite: / ~ / a.txt / Cancel / Stash and checkout / Checkout and discard' branch='main' a.txt='my change'"
+        },
+        {
+          "id": "cancel-is-default",
+          "held": true,
+          "expected": "Cancel has the keyboard",
+          "happened": "the button with the keyboard: 'Cancel'"
+        },
+        {
+          "id": "kept",
+          "held": true,
+          "expected": "branch='main' a.txt='my change'",
+          "happened": "branch='main' a.txt='my change'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-remote-checkout-dirty-question.png"
+      ]
+    },
+    {
+      "case": "verify-remote-detached-checkout",
+      "task": "TASK-260",
+      "proposal": "ops-remote-branches",
+      "verdict": "verified",
+      "ms": 6505,
+      "declared": [
+        "detached",
+        "no-local-branch",
+        "header"
+      ],
+      "checks": [
+        {
+          "id": "detached",
+          "held": true,
+          "expected": "HEAD is the remote commit ce3457dbbb873f93098ba1dcea03eeea9ab07127, no branch is checked out, the tree is clean",
+          "happened": "HEAD='ce3457dbbb873f93098ba1dcea03eeea9ab07127' branch='' status=''"
+        },
+        {
+          "id": "no-local-branch",
+          "held": true,
+          "expected": "no local feature branch was made",
+          "happened": "local=''"
+        },
+        {
+          "id": "header",
+          "held": true,
+          "expected": "the header reads \"detached at origin/feature\"",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-0f5776cf/verify-remote-detached-checkout/repo | detached at origin/feature | Unified | Split | Merge | branch, tag or sha | STAGED | 0 | CHANGES | Working tree clean | Commit message  (cc, Ctrl+Enter commits) | Commit 0 files to main | No changes. Edit in Neovim; files show up here as you save. | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-remote-detached-checkout-detached.png"
+      ]
+    },
+    {
+      "case": "verify-remote-fast-forward",
+      "task": "TASK-260",
+      "proposal": "ops-remote-branches",
+      "verdict": "verified",
+      "ms": 6899,
+      "declared": [
+        "asked",
+        "forwarded",
+        "kept-work"
+      ],
+      "checks": [
+        {
+          "id": "asked",
+          "held": true,
+          "expected": "the question \"Fast-forward main?\" names a.txt before the working tree is touched",
+          "happened": "dialog='Fast-forward main? / 1 file has uncommitted changes that the fast-forward would overwrite: / ~ / a.txt / Cancel / Stash and fast-forward / Fast-forward and discard' branch='main' a.txt='mine' stashes=''"
+        },
+        {
+          "id": "forwarded",
+          "held": true,
+          "expected": "HEAD is origin/main and a.txt is the upstream text",
+          "happened": "branch='main' a.txt='upstream' stashes='stash@{0}: On main: nvimos: before fast-forwarding main'"
+        },
+        {
+          "id": "kept-work",
+          "held": true,
+          "expected": "the edit is in a stash",
+          "happened": "branch='main' a.txt='upstream' stashes='stash@{0}: On main: nvimos: before fast-forwarding main'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-remote-fast-forward-question.png",
+        "verify-remote-fast-forward-forwarded.png"
+      ]
+    },
+    {
+      "case": "verify-settings-pdf-click",
+      "task": "TASK-258",
+      "proposal": "ops-settings-search",
+      "verdict": "verified",
+      "ms": 8999,
+      "declared": [
+        "turned-on",
+        "turned-off"
+      ],
+      "checks": [
+        {
+          "id": "turned-on",
+          "held": true,
+          "expected": "the hint reads on",
+          "happened": "texts=Settings | Search settings | FILES | PREVIEW | The preview of the highlighted files in Add and Ignore (v). | Draw the first pages of a PDF | on | local"
+        },
+        {
+          "id": "turned-off",
+          "held": true,
+          "expected": "the hint reads off again",
+          "happened": "texts=Settings | Search settings | FILES | PREVIEW | The preview of the highlighted files in Add and Ignore (v). | Draw the first pages of a PDF | off: a sentence and an Open button | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-settings-pdf-click-on.png",
+        "verify-settings-pdf-click-off.png"
+      ]
+    },
+    {
+      "case": "verify-settings-search",
+      "task": "TASK-258",
+      "proposal": "ops-settings-search",
+      "verdict": "verified",
+      "ms": 15964,
+      "declared": [
+        "search-field",
+        "pdf-only",
+        "description-word",
+        "no-match",
+        "tab-restored"
+      ],
+      "checks": [
+        {
+          "id": "search-field",
+          "held": true,
+          "expected": "/ puts the keyboard in the settings search field",
+          "happened": "focus='settings search'"
+        },
+        {
+          "id": "pdf-only",
+          "held": true,
+          "expected": "only the Preview (PDF) setting shows",
+          "happened": "texts=Settings | Search settings | FILES | PREVIEW | The preview of the highlighted files in Add and Ignore (v). | Draw the first pages of a PDF | off: a sentence and an Open button | local"
+        },
+        {
+          "id": "tab-restored",
+          "held": true,
+          "expected": "Escape clears the query and the Files tab comes back",
+          "happened": "texts=Settings | Search settings | Opening | Files | Git | Window | DELETE | Where the Delete action of Add and Ignore puts a file. | To the trash | the Recycle Bin, the Trash | For good | no way back | CONFIRM | Whether Delete asks before it acts. | Ask first | a dialog names what goes | At once | no question | PREVIEW | The preview of the highlighted files in Add and Ignore (v). | Draw the first pages of a PDF | off: a sentence and an Open button | local"
+        },
+        {
+          "id": "description-word",
+          "held": true,
+          "expected": "recycle (only in the Delete description) finds Delete and its choices",
+          "happened": "texts=Settings | Search settings | FILES | DELETE | Where the Delete action of Add and Ignore puts a file. | To the trash | the Recycle Bin, the Trash | For good | no way back | local"
+        },
+        {
+          "id": "no-match",
+          "held": true,
+          "expected": "a query with no match says \"No setting matches zzz\"",
+          "happened": "texts=Settings | Search settings | No setting matches zzz | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-settings-search-pdf.png",
+        "verify-settings-search-recycle.png",
+        "verify-settings-search-no-match.png"
+      ]
+    },
+    {
+      "case": "verify-switch-ignored",
+      "task": "TASK-290",
+      "proposal": "ops-ask-before-losing-work",
+      "verdict": "verified",
+      "ms": 10140,
+      "declared": [
+        "asked",
+        "cancel-is-default",
+        "kept"
+      ],
+      "checks": [
+        {
+          "id": "asked",
+          "held": true,
+          "expected": "the question \"Switch to feature?\" naming local.cfg, nothing changed yet",
+          "happened": "dialog='Switch to feature? / 1 ignored file here is also in feature. Git writes over it and keeps no copy:\nlocal.cfg / Cancel / Switch and overwrite' branch='main' local.cfg='mine only'"
+        },
+        {
+          "id": "cancel-is-default",
+          "held": true,
+          "expected": "Cancel has the keyboard",
+          "happened": "the button with the keyboard: 'Cancel'"
+        },
+        {
+          "id": "kept",
+          "held": true,
+          "expected": "branch='main' local.cfg='mine only'",
+          "happened": "branch='main' local.cfg='mine only'"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-switch-ignored-question.png"
+      ]
+    },
+    {
+      "case": "verify-tasks-facets-reload",
+      "task": "TASK-236",
+      "proposal": "ops-tasks-incremental-reload",
+      "verdict": "verified",
+      "ms": 8573,
+      "declared": [
+        "facets",
+        "filtered",
+        "reloaded"
+      ],
+      "checks": [
+        {
+          "id": "facets",
+          "held": true,
+          "expected": "Tasks shows the tasks, not the change",
+          "happened": "texts=F | Folio | Inbox | 0 | Deadlines | Open tasks | 2 | To Do | In Progress | Needs Test | Done | Dropped | All tasks | Changes | 1 | Specs | Milestones | Legacy notes | Filter  / | status | name | modified | created | length | priority | number | checks | Pri | ID | St | Title | Checks | TASK-1 | alpha | 0/1 | TASK-2 | beta | local"
+        },
+        {
+          "id": "filtered",
+          "held": true,
+          "expected": "the filter leaves TASK-1 and hides TASK-2",
+          "happened": "texts=F Folio Inbox 0 Deadlines Open tasks 2 To Do In Progress Needs Test Done Dropped All tasks Changes 1 Specs Milestones Legacy notes Filter  / status name modified created length priority number checks Pri ID St Title Checks TASK-1 alpha 0/1 local"
+        },
+        {
+          "id": "reloaded",
+          "held": true,
+          "expected": "the row takes the new title without r",
+          "happened": "texts=F Folio Inbox 1 Deadlines 0 Open tasks 2 To Do In Progress Needs Test Done Dropped All tasks Changes Specs Milestones Legacy notes Filter  / status name modified created length priority number checks Pri ID St Title Checks TASK-1 alpha renamed 0/1 local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-tasks-facets-reload-renamed.png"
+      ]
+    },
+    {
+      "case": "verify-tooltip-hover",
+      "task": "TASK-210",
+      "proposal": "",
+      "verdict": "verified",
+      "ms": 3879,
+      "declared": [
+        "shown"
+      ],
+      "checks": [
+        {
+          "id": "shown",
+          "held": true,
+          "expected": "the tooltip words are on screen",
+          "happened": "texts=Settings | Search settings | Opening | Files | Delete, confirm, and the PDF preview. | Git | Window | EDITOR | In a local folder, files open here at their line: Open in editor, a diff line, a task file. | nvim-qt | \"C:\\Program Files\\neovim-qt 0.2.19\\bin\\nvim-qt.exe\" {file} | VS Code | \"C:\\Users\\jazzo\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\code.cmd\" {file} | Vim | \"C:\\tools\\Shuttlecraft\\usr\\bin\\vim.exe\" {file} | Neovim | \"C:\\tools\\Shuttlecraft\\ucrt64\\bin\\nvim.exe\" {file} | gvim | \"A:\\bin\\gvim.bat\" {file} | Notepad | notepad {file} | Your own command, e.g.  code --goto {file}:{line} | Save | Test | TERMINAL | Started in a repository by its row in Repos. | Windows Terminal | C:\\Users\\jazzo\\AppData\\Local\\Microsoft\\WindowsApps\\wt.exe | Alacritty | C:\\Program Files\\Alacritty\\alacritty.exe | PowerShell 7 | C:\\Program Files\\PowerShell\\7\\pwsh.exe | Windows PowerShell | C:\\windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe | Command Prompt | C:\\windows\\system32\\cmd.exe | FOLDERS | What a repository folder opens in. | File manager | The editor | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-tooltip-hover-tooltip.png"
+      ]
+    }
+  ]
+}

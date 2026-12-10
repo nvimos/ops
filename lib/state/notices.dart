@@ -5,7 +5,7 @@ import 'package:flutter/foundation.dart';
 /// One message in the notice bar. [detail] is the full text behind it (the trace, with Neovim's or
 /// git's own words); [count] says how many times the same message came in a row.
 class Notice {
-  const Notice(this.message, {this.detail, this.failure = true, this.count = 1});
+  const Notice(this.message, {this.detail, this.failure = true, this.count = 1, this.actionLabel, this.onAction});
 
   final String message;
   final String? detail;
@@ -13,6 +13,11 @@ class Notice {
   /// A failure is drawn in the error colours.
   final bool failure;
   final int count;
+
+  /// A button beside the message that does what the message suggests (switch to the worktree that
+  /// holds the branch); the bar dismisses the notice after it ran.
+  final String? actionLabel;
+  final VoidCallback? onAction;
 
   /// There is more to read than the message: the Details button opens it.
   bool get hasDetail => detail != null && detail!.trim() != message.trim();
@@ -38,9 +43,16 @@ class Notices extends ChangeNotifier {
   bool get hovered => _hovered;
 
   /// Show [message]; the same message as the one up groups with it (its count goes up).
-  void show(String message, {String? detail, bool failure = true}) {
+  void show(String message, {String? detail, bool failure = true, String? actionLabel, VoidCallback? onAction}) {
     final again = _current?.message == message && _current?.failure == failure;
-    _current = Notice(message, detail: detail, failure: failure, count: again ? _current!.count + 1 : 1);
+    _current = Notice(
+      message,
+      detail: detail,
+      failure: failure,
+      count: again ? _current!.count + 1 : 1,
+      actionLabel: actionLabel,
+      onAction: onAction,
+    );
     _remaining = lifetime;
     _timerStart = null;
     _timer?.cancel();

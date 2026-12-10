@@ -154,20 +154,26 @@ class ViewButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             border: Border.all(color: selected ? C.accent : Colors.transparent),
           ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, size: 15, color: color),
-              const SizedBox(width: 6),
-              Flexible(
-                child: Text(
-                  label,
-                  style: T.small.copyWith(color: color),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          // With room for the icon and next to no text, the label and its gap go: icon only, and
+          // the icon itself shrinks when even that does not fit (seven buttons in the narrowest bar).
+          child: LayoutBuilder(
+            builder: (context, box) => box.maxWidth < 15 + 6 + 20
+                ? FittedBox(child: Icon(icon, size: 15, color: color))
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(icon, size: 15, color: color),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          label,
+                          style: T.small.copyWith(color: color),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
       ),

@@ -11,6 +11,7 @@ import 'dart:io';
 import 'git_command.dart';
 import 'shell_launcher.dart';
 import 'system.dart';
+import 'tool_finder.dart';
 
 /// A failure the user can act on, with no stack trace in the message.
 class EditorException implements Exception {
@@ -406,11 +407,7 @@ class Editors {
   /// A program on `PATH`, never one of the working folder (see [findOnPath]; `where` looks there
   /// first). A `.bat`/`.cmd` runs in `cmd.exe`, which shows a console window and cannot be given
   /// every file name, so a real `.exe` anywhere on `PATH` is preferred.
-  static Which whichOnPath(Env env) => (exe) async {
-    final avoid = [Directory.current.path];
-    return findOnPath(exe, env, avoid: avoid) ??
-        findOnPath(exe, env, extensions: programExtensions, avoid: avoid);
-  };
+  static Which whichOnPath(Env env) => (exe) => ToolFinder.onPath(exe, env);
 
   static GitEditorReader gitEditorWith(ProcessRunner runner) => () async {
     try {
@@ -423,25 +420,8 @@ class Editors {
     }
   };
 
-  /// `%ProgramFiles%\neovim-qt*\bin\nvim-qt.exe`, without pulling in a glob
-  /// package: walk the one level that can match.
-  static Future<List<String>> nvimQtCandidatesIn(Env env, DirectoryLister lister) async {
-    final roots = [env['ProgramFiles'], env['ProgramFiles(x86)']].whereType<String>();
-    final found = <String>[];
-    for (final root in roots) {
-      try {
-        for (final entry in await lister.list(root)) {
-          final name = entry.path.replaceAll(r'\', '/').split('/').lastWhere(
-            (part) => part.isNotEmpty,
-            orElse: () => '',
-          );
-          if (!name.toLowerCase().startsWith('neovim-qt')) continue;
-          found.add('${entry.path.replaceAll(r'\', '/')}/bin/nvim-qt.exe');
-        }
-      } on FileSystemException {
-        // An unreadable Program Files is simply no candidates.
-      }
-    }
-    return found;
-  }
+  /// `%ProgramFiles%\neovim-qt*\bin\nvim-qt.exe`: the install places of [Tool.nvimQt], walked by
+  /// the shared [ToolFinder] (one level, no glob package).
+  static Future<List<String>> nvimQtCandidatesIn(Env env, DirectoryLister lister) =>
+      ToolFinder(env: env, lister: lister).candidates(Tool.nvimQt);
 }
