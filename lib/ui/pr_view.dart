@@ -353,11 +353,13 @@ Future<void> rebaseBranch(BuildContext context, PrState pr) async {
   final r = await pr.rebase();
   if (!context.mounted) return;
   if (r.error != null) return showActionError(context, r.error!);
+  final note = r.upToDate ? '$head is already on top of $base' : 'Rebased $head onto $base';
+  logNote(context, note);
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(r.upToDate ? '$head is already on top of $base' : 'Rebased $head onto $base'),
+        content: Text(note),
         duration: const Duration(seconds: 3),
       ),
     );

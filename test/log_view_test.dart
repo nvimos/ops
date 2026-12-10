@@ -59,4 +59,18 @@ void main() {
     expect(copied, contains('TASK-9 completed (status: Needs Test -> Done)'));
     await expectTooltipsInSemantics(tester);
   });
+
+  // The user, 2026-12-10: every message the UI shows is in the Log too, and the verify runs read it.
+  test('a notice and a note shown at the bottom are both in the Log, a repeat twice', () {
+    final session = Session();
+    final log = LogState(session);
+    addTearDown(log.dispose);
+    session.notices.show('Folder not found: C:/gone', detail: 'trace');
+    session.notices.show('Folder not found: C:/gone', detail: 'trace');
+    session.notices.record('Rebased feature onto main');
+    expect(log.entries.map((e) => e.title), ['Rebased feature onto main', 'Folder not found: C:/gone', 'Folder not found: C:/gone']);
+    expect(log.entries.last.error, isTrue);
+    expect(log.entries.last.detail, 'trace');
+    expect(log.entries.first.error, isFalse);
+  });
 }

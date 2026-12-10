@@ -5,6 +5,7 @@ import '../backend/models.dart';
 import '../state/diff_prefs.dart';
 import '../state/history.dart';
 import 'diff_view.dart';
+import 'error_view.dart' show logNote;
 import 'history/columns_menu.dart';
 import 'history/commit_detail.dart';
 import 'history/graph_headings.dart';
@@ -181,6 +182,7 @@ class HistoryViewState extends State<HistoryView> {
     switch (choice) {
       case _CommitMenu.base:
         base(commit.sha);
+        logNote(context, 'Base set to ${commit.short}.');
         ScaffoldMessenger.of(context)
           ..hideCurrentSnackBar()
           ..showSnackBar(

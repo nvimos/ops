@@ -53,6 +53,7 @@ class _ConflictPaneState extends State<ConflictPane> {
     if (r.error != null) {
       if (mounted) showActionError(context, r.error);
     } else if (r.note != null && _messenger.mounted) {
+      if (mounted) logNote(context, r.note!);
       _note(_messenger, r.note!);
     }
   }

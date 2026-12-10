@@ -39,6 +39,10 @@ class InteractiveProbe {
   /// Set by the shell: the tasks the workspace holds, for the status file's `tasks`.
   static List<Map<String, Object?>> Function()? tasksSource;
 
+  /// Set by the shell: the Log mode's lines, newest first, for the status file's `log`. A verify case
+  /// reads them (a notice is gone after a few seconds; its Log line stays).
+  static List<Map<String, Object?>> Function()? logSource;
+
   static const _pollEvery = Duration(milliseconds: 100);
 
   /// No-op unless `OPS_INTERACTIVE=1`. Safe to call once from app start.
@@ -77,6 +81,7 @@ class InteractiveProbe {
       ...interactiveSnapshot(
         connected ? _session.store.status : null,
         tasks: tasksSource?.call() ?? const [],
+        log: logSource?.call() ?? const [],
         notice: _session.notices.current?.message ?? '',
       ),
     });

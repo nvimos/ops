@@ -157,9 +157,12 @@ Future<void> _offerRebase(BuildContext context, MergeFlow f, MergeHow how) async
 /// A short note at the bottom (a merge's outcome).
 void showMergeNote(BuildContext context, String text) => _note(context, text);
 
-void _note(BuildContext context, String text) => ScaffoldMessenger.of(context)
-  ..hideCurrentSnackBar()
-  ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 4)));
+void _note(BuildContext context, String text) {
+  logNote(context, text);
+  ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 4)));
+}
 
 /// The merge stopped on a conflict: which files, where it waits, and the two ways on (the conflict
 /// view is open already): open the first file in a new editor window, or throw the merge away.
@@ -171,6 +174,7 @@ void showConflictNote(BuildContext context, ConflictController controller, Merge
     if (context.mounted) showActionError(context, err);
   }
 
+  logNote(context, conflictNote(c), failure: true);
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(

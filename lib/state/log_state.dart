@@ -29,7 +29,15 @@ class LogState extends ChangeNotifier {
   LogState(this.session) {
     _seen = session.actions.reports.length;
     session.actions.reportsChanged.addListener(_readReports);
+    session.notices.posted.addListener(_onNotice);
     _readReports();
+  }
+
+  /// A message the UI showed (the notice bar or a note at the bottom).
+  void _onNotice() {
+    final n = session.notices.posted.value;
+    if (n == null) return;
+    _add(LogEntry(at: DateTime.now(), title: n.message, detail: n.detail ?? '', error: n.failure));
   }
 
   final Session session;
@@ -139,6 +147,7 @@ class LogState extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     session.actions.reportsChanged.removeListener(_readReports);
+    session.notices.posted.removeListener(_onNotice);
     _watched?.autoStatus.removeListener(_onAutoStatus);
     _watched?.autoStatusUndone.removeListener(_onAutoStatusUndone);
     super.dispose();

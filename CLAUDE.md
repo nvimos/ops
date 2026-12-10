@@ -246,6 +246,12 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
   - a new field like that gets a test with `expectStableFocusWhileTyping`
     (`test/support/semantics_focus.dart`), running as Windows
     (`TargetPlatformVariant.only(TargetPlatform.windows)`)
+- Every message the UI shows (the notice bar, a snackbar note, an auto-status note) also lands in
+  the Log mode (the user, 2026-12-10): `notices.show` does it, a snackbar goes through
+  `logNote(context, text)` (`lib/ui/error_view.dart`) next to `showSnackBar`. A new message shown
+  any other way gets the same. Read the Log when judging progress: the verify status file carries
+  it (`log`), each case's report lists it, and an unexpected failure line there is a finding even
+  when the case's checks held.
 - Errors: `Session.run` returns the full error text (with Neovim's trace). Show a failed load
   with `ErrorPane` in place of the view, a failed action with `showActionError` (short snackbar,
   Details opens the selectable trace).

@@ -92,7 +92,12 @@ A one-off case moves to `archive/` once its result is recorded in its task. The 
   screen, deduplicated: `Text` and `SelectableText`), `boxes` (the same words with their position
   and size, for the pointer), `dpr` (logical to client pixels), `branch`, `statusRead` and `files`
   (`lib/ui/interactive_snapshot.dart`), `tasks` (the tasks Ops holds: id, title, status, ticked
-  and total boxes) and `notice` (the notice bar's message, a failed action)
+  and total boxes), `notice` (the notice bar's message, a failed action) and `log` (the Log
+  mode's last 50 lines, newest first: `time`, `title`, `error`, `detail`'s first line)
+- The Log is a source of evidence: every notice and note the UI shows lands there and stays after
+  the notice is gone. A case that judges an action reads `(Get-Status).log` as well as the screen,
+  and every case's report lists the Log's lines under `log:`. A failure line there that the case
+  did not expect is a finding, even when the case's own checks held.
 - Shared, window-free parts are in `verify.ps1`
 
 Temporary: `make test-maintain` stays until after release26, then drop it in favour of

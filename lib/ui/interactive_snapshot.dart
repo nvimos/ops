@@ -5,17 +5,23 @@ import '../backend/models.dart';
 
 /// The version of the status file's fields; the harness refuses a build that writes an older one
 /// (`$InteractiveProbeVersion` in `tool/interactive/harness.ps1`: keep the two equal).
-const interactiveProbeVersion = 5;
+const interactiveProbeVersion = 6;
 
 /// What `make test-interactive` reads about the window besides focus and mode: the open dialog's
 /// words and which of its buttons has the keyboard, the text of the field with the keyboard, and the
 /// repository status the file modes show. Not to be called during a build.
-Map<String, Object?> interactiveSnapshot(Status? status, {List<Map<String, Object?>> tasks = const [], String notice = ''}) {
+Map<String, Object?> interactiveSnapshot(
+  Status? status, {
+  List<Map<String, Object?>> tasks = const [],
+  String notice = '',
+  List<Map<String, Object?>> log = const [],
+}) {
   final dialog = _openDialog();
   final focus = FocusManager.instance.primaryFocus;
   return {
     'probe': interactiveProbeVersion,
     'notice': notice,
+    'log': log,
     'dialogOpen': dialog != null,
     'dialog': dialog == null ? const <String>[] : _texts(dialog),
     'focusLabel': dialog == null ? '' : _buttonLabel(focus),

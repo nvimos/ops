@@ -88,6 +88,11 @@ void showActionError(BuildContext context, String? err) {
   );
 }
 
+/// Put a note shown at the bottom (a snackbar) in the Log too: every message the UI shows is
+/// listed there (the user, 2026-12-10). No session above [context] (a lone widget in a test): nothing.
+void logNote(BuildContext context, String text, {bool failure = false}) =>
+    context.getInheritedWidgetOfExactType<SessionScope>()?.notifier?.notices.record(text, failure: failure);
+
 /// A short note that the app did something by itself, with Undo. It goes away after 3 s,
 /// or, when the mouse is over it then, as soon as the mouse leaves.
 void showAutoStatus(
@@ -95,6 +100,7 @@ void showAutoStatus(
   String text, {
   required VoidCallback onUndo,
 }) {
+  logNote(context, text);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> shown;

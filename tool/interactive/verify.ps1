@@ -92,7 +92,7 @@ function Get-Verdict([string[]]$declared, [object[]]$records, [string]$problem) 
   return 'verified'
 }
 
-function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [string]$problem, [int]$ms, [string[]]$shots) {
+function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [string]$problem, [int]$ms, [string[]]$shots, [object[]]$log = @()) {
   $verdict = Get-Verdict $info.checks $records $problem
   if ($verdict -eq 'could not run' -and -not $problem) {
     $ran = @($records | ForEach-Object { $_.id })
@@ -100,7 +100,7 @@ function New-CaseResult([string]$name, [hashtable]$info, [object[]]$records, [st
   }
   return [pscustomobject]@{
     name = $name; info = $info; records = @($records); problem = $problem
-    verdict = $verdict; ms = $ms; shots = @($shots)
+    verdict = $verdict; ms = $ms; shots = @($shots); log = @($log)
     # made after the case ran: its start is now less its time
     started = (Get-Date).AddMilliseconds(-$ms).ToString('s')
   }
@@ -177,6 +177,16 @@ function Format-Report([object[]]$results, [string[]]$header, [int]$planned) {
     }
     if (@($r.records).Count -eq 0) { $lines.Add('  - no check ran') }
     if ($r.problem) { $lines.Add("  - stopped: $(Format-Cell $r.problem)") }
+    # what the app's Log mode said during the case, oldest first: every notice and note lands there
+    # (the user, 2026-12-10), so a failure the screen showed only briefly is still in the report
+    if (@($r.log).Count) {
+      $lines.Add('- log:')
+      foreach ($e in @($r.log)) {
+        $mark = if ($e.error) { 'ERROR ' } else { '' }
+        $tail = if ($e.detail -and $e.detail -ne $e.title) { " ($(Format-Cell $e.detail))" } else { '' }
+        $lines.Add("  - $($e.time) $mark$(Format-Cell $e.title)$tail")
+      }
+    }
     $lines.Add("- not covered: $($r.info.notCovered)")
     $lines.Add("- keep or one-off: $($r.info.keep)")
     $lines.Add("- time: $($r.ms) ms")

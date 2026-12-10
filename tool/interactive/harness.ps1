@@ -519,7 +519,7 @@ function Invoke-InteractiveReset([int]$waitMs = 15000) {
 # Verify cases (cases/verify-*.ps1) ----------------------------------------------------------------
 
 # The status fields they read; the app writes its own number (lib/ui/interactive_snapshot.dart).
-$global:InteractiveProbeVersion = 5
+$global:InteractiveProbeVersion = 6
 
 # Poll until $test, given the status, says true; the status then, or $null after $waitMs. A status
 # that could not be read (no probe field) is never handed to $test.

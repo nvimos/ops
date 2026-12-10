@@ -230,12 +230,17 @@ function Invoke-VerifyCase([System.IO.FileInfo]$file) {
     if ($app -and -not $app.HasExited) { Save-Shot $app 'stopped' }
   } finally {
     $global:InteractiveCaseDeadline = $null
+    # the Log's lines (newest first in the status file), read before the window closes
+    $log = @()
+    if ($app -and -not $app.HasExited) {
+      try { $log = @((Read-InteractiveStatus).log); [array]::Reverse($log) } catch {}
+    }
     try { Stop-CaseApp $app } catch { Write-Host "  closing the app: $($_.Exception.Message)" }
   }
   if ($null -eq $CaseInfo) {
     $CaseInfo = @{ task = '?'; box = $name; checks = @(); did = '-'; expected = '-'; notCovered = '-'; keep = '-' }
   }
-  return New-CaseResult $name $CaseInfo $global:VerifyRecords.ToArray() $problem $sw.ElapsedMilliseconds $global:VerifyShots.ToArray()
+  return New-CaseResult $name $CaseInfo $global:VerifyRecords.ToArray() $problem $sw.ElapsedMilliseconds $global:VerifyShots.ToArray() $log
 }
 
 # The report is written after every case, so a run stopped halfway still says what it did.

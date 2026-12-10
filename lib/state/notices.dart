@@ -42,8 +42,19 @@ class Notices extends ChangeNotifier {
   Notice? get current => _current;
   bool get hovered => _hovered;
 
+  /// Every message the UI shows, the notice bar's and the short notes at the bottom alike, as it
+  /// comes: the Log mode lists them (the user, 2026-12-10: a notice that is gone leaves nothing to
+  /// read back, and the verify runs read the Log). A new [Notice] each time, so the same message
+  /// twice notifies twice.
+  final posted = ValueNotifier<Notice?>(null);
+
+  /// Put [message] in the Log without showing it in the bar: a note shown another way (a snackbar).
+  void record(String message, {String? detail, bool failure = false}) =>
+      posted.value = Notice(message, detail: detail, failure: failure);
+
   /// Show [message]; the same message as the one up groups with it (its count goes up).
   void show(String message, {String? detail, bool failure = true, String? actionLabel, VoidCallback? onAction}) {
+    posted.value = Notice(message, detail: detail, failure: failure);
     final again = _current?.message == message && _current?.failure == failure;
     _current = Notice(
       message,
@@ -108,6 +119,7 @@ class Notices extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _timer?.cancel();
+    posted.dispose();
     super.dispose();
   }
 }

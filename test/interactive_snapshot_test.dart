@@ -64,6 +64,9 @@ void main() {
     ]);
     expect(s['notice'], '');
     expect(interactiveSnapshot(null, notice: 'Could not start X')['notice'], 'Could not start X');
+    expect(s['log'], isEmpty);
+    final line = {'time': '12:00:00', 'title': 'Folder not found', 'error': true, 'detail': ''};
+    expect(interactiveSnapshot(null, log: [line])['log'], [line]);
   });
 
   testWidgets('the words on screen, Text and SelectableText', (t) async {

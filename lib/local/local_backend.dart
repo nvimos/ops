@@ -364,7 +364,7 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
       await _git(['stash', 'pop', '-q'], ok: {0, 1});
       rethrow;
     }
-    Iterable<String> names(ProcessOutput r) => '${r.stdout}'.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty);
+    Iterable<String> names(ProcessOutput r) => r.stdout.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty);
     final moved = names(await _git(['diff', '--name-only', before, 'HEAD'])).toSet();
     final both = names(await _git(['stash', 'show', '--name-only', 'stash@{0}'])).where(moved.contains).toList();
     if (both.isNotEmpty) {

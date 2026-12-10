@@ -36,4 +36,11 @@ mixin _ShellReset on _ShellModes {
             'verify': [t.verify.where((c) => c.done).length, t.verify.length],
           },
       ];
+
+  /// The Log mode's last 50 lines for the status file (`log`), newest first: time, title, whether
+  /// it is a failure, and the first line of its detail.
+  List<Map<String, Object?>> _logForProbe() => [
+        for (final e in (_log?.entries ?? const []).take(50))
+          {'time': e.time, 'title': e.title, 'error': e.error, 'detail': e.detail.split('\n').first},
+      ];
 }

@@ -7,6 +7,7 @@ import '../backend/models.dart';
 import '../state/branch_picker.dart';
 import '../state/picker_focus.dart';
 import '../state/session.dart';
+import 'error_view.dart' show logNote;
 import 'focus_restore.dart';
 import 'reveal.dart';
 import 'theme.dart';
@@ -473,6 +474,7 @@ class _BranchPickerState extends State<BranchPicker> {
     if (!mounted) return;
     setState(() => _fetching = false);
     if (problem != null) {
+      logNote(context, problem, failure: true);
       messenger
         ?..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(problem), duration: const Duration(seconds: 3)));
