@@ -99,7 +99,6 @@ Pull request
 | `[f` / `]f`        | previous / next file                                    |
 | `]c` / `[c`        | next / previous hunk                                    |
 | `v`                | unified / side-by-side (also in Changes)                |
-| `v`                | History: the next view: graph, unmerged, lanes, worktrees, and round |
 | `zb`               | merge view: show / hide the base column; `]c` / `[c` move between conflicts |
 | `Alt+Left` / `Alt+Right` | merge view: take ours / theirs into the result    |
 | `Alt+Down` / `Alt+Up` | merge view: take both, ours first / theirs first     |
@@ -176,6 +175,7 @@ History
 | `c`                | the timeline / grouped by stack                         |
 | `f`                | only this commit's stack (and where it starts); again: everything |
 | `b`                | choose the branches to draw: the picker with ticks, local and remote; kept per repository, none ticked is the default branches |
+| `v`                | the next view: graph, unmerged, lanes, worktrees, and round |
 | `u`                | the map of the current branch and the local branches not merged into it; again or `Esc`: the history |
 | `L`                | the lanes: a column per branch not merged into the default branch, stacks downwards, no crossing lines; again or `Esc`: the history; `u` goes to the map |
 | `T`                | the worktrees: a table of branch pills and folders; again or `Esc`: the history |

@@ -173,11 +173,12 @@ void main() {
 
   test('every Tooltip in lib places itself by the pointer', () {
     final missing = <String>[];
-    final call = RegExp(r'(?<![\w.])Tooltip\((?!positionDelegate: pointerTooltipPosition)');
+    // the argument may sit on the next line of a wrapped call
+    final call = RegExp(r'(?<![\w.])Tooltip\((?!\s*positionDelegate: pointerTooltipPosition)');
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
-      final lines = f.readAsLinesSync();
-      for (var i = 0; i < lines.length; i++) {
-        if (!lines[i].trimLeft().startsWith('//') && call.hasMatch(lines[i])) missing.add('${f.path}:${i + 1}');
+      final code = f.readAsLinesSync().map((l) => l.trimLeft().startsWith('//') ? '' : l).join('\n');
+      for (final m in call.allMatches(code)) {
+        missing.add('${f.path}:${'\n'.allMatches(code.substring(0, m.start)).length + 1}');
       }
     }
     expect(missing, isEmpty, reason: 'pass positionDelegate: pointerTooltipPosition (lib/ui/pointer_tooltip.dart)');
