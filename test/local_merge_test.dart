@@ -366,6 +366,34 @@ void main() {
     expect(await sha('feature'), before);
   });
 
+  // The user's own config has rerere on with autoUpdate (a review, 2026-12-11): git fills in and
+  // stages a fix it recorded before, and stops with nothing unmerged. Merge and Rebase read the
+  // config and still report the conflict by name, undone, saying rerere had a fix for it.
+  test('with rerere and autoUpdate in my config, a conflict rerere fills in is still named and undone', () async {
+    await conflicting();
+    await temp.git(['config', 'rerere.enabled', 'true']);
+    await temp.git(['config', 'rerere.autoUpdate', 'true']);
+    // I resolved this merge once by hand: rerere recorded it
+    await expectLater(temp.git(['merge', 'feature']), throwsStateError); // the conflict
+    await temp.write('b.txt', 'both\n');
+    await commitAll('resolved');
+    await temp.git(['reset', '-q', '--hard', 'HEAD~1']);
+    final before = await sha('main');
+    final named = allOf(contains('conflict in b.txt'), contains('rerere'));
+    await expectLater(
+      backend.merge('main', 'feature'),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('merge undone'), named))),
+    );
+    expect(await sha('main'), before);
+    expect(read('b.txt'), 'main\n');
+    final head = await sha('feature');
+    await expectLater(
+      backend.mergeRebase('main', 'feature'),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('rebase undone'), named))),
+    );
+    expect(await sha('feature'), head);
+  });
+
   test('the outcome of an old relay (a bare sha) reads as a plain merge', () {
     final o = MergeOutcome.from('abc');
     expect((o.commit, o.stash, o.behind), ('abc', null, false));

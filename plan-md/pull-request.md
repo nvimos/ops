@@ -231,6 +231,8 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
           - with Neovim, head is checked out first when it is not the current branch; unsaved buffers
             and uncommitted changes to tracked files refuse, and head must be a local branch
           - a conflict is undone (`rebase --abort`) and the error names the files
+            - rerere on in your own git config: its earlier fixes are not accepted unseen, the files count
+              as conflicts and the error says rerere had a fix for them (Merge in the same way)
           - the local backend rebases only the checked-out branch; another head is refused, and a
             conflict's error does not name the files
           - always answers with a short note: "Rebased head onto base", or "head is already on top

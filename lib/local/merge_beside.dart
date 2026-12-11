@@ -395,11 +395,13 @@ class LocalMerge {
     if (untracked.isNotEmpty) {
       throw GitException('nvimos: untracked files in the way of the merge: ${untracked.join(', ')}');
     }
-    final r = await _run(['merge', '--no-ff', '-m', "Merge branch '$head' into $base", head], ok: {0, 1, 128});
+    final r = await _run([...await _ownRerere(root), 'merge', '--no-ff', '-m', "Merge branch '$head' into $base", head],
+        ok: {0, 1, 128});
     if (r.exitCode != 0) {
       final files = _lines(await _out(['diff', '--name-only', '--diff-filter=U']));
+      final replayed = await _replayed(root);
       await _run(['merge', '--abort'], ok: {0, 128});
-      if (files.isNotEmpty) throw GitException('nvimos: merge conflict in ${files.join(', ')} (merge undone)');
+      if (files.isNotEmpty) throw GitException('nvimos: merge conflict in ${files.join(', ')} (merge undone)${_replayNote(replayed)}');
       throw GitException('nvimos: git merge: ${r.stderr.trim()}');
     }
     return MergeOutcome(await _out(['rev-parse', 'HEAD']));
@@ -448,6 +450,27 @@ class LocalMerge {
   }
 
   static const _rerere = ['-c', 'rerere.enabled=true', '-c', 'rerere.autoUpdate=true'];
+
+  /// For a merge or rebase that stops at the first conflict and undoes itself (Merge, Rebase), read
+  /// the user's own rerere config: on (`rerere.enabled`, or unset with an `rr-cache` folder, as git
+  /// decides), rerere fills in fixes it recorded before, and with `rerere.autoUpdate` it also
+  /// stages them, so git stops with nothing unmerged and the stop read as an unknown failure (a
+  /// review, 2026-12-11). Autoupdate off keeps such files unmerged, so they count as the conflicts
+  /// they are, and the message names the ones rerere had a fix for.
+  Future<List<String>> _ownRerere(String cwd) async {
+    final on = (await _run(['config', '--type=bool', '--get', 'rerere.enabled'], cwd: cwd, ok: {0, 1})).stdout.trim();
+    if (on == 'false') return const [];
+    if (on != 'true') {
+      final cache = await _out(['rev-parse', '--git-common-dir'], cwd: cwd);
+      final dir = cache.contains(':') || cache.startsWith('/') ? cache : '$cwd/$cache';
+      if (!Directory('$dir/rr-cache').existsSync()) return const [];
+    }
+    return const ['-c', 'rerere.autoUpdate=false'];
+  }
+
+  static String _replayNote(List<String> replayed) => replayed.isEmpty
+      ? ''
+      : '; your git (rerere) had earlier fixes for ${replayed.join(', ')}: Merge beside shows them to check';
   static const _rerereRecord = ['-c', 'rerere.enabled=true', '-c', 'rerere.autoUpdate=false'];
 
   /// The files rerere resolved by itself in the merge at [path]: unmerged with both sides in the
@@ -885,12 +908,13 @@ class LocalMerge {
     Directory(path).parent.createSync(recursive: true);
     await _removeWorktree(path);
     await _run(['worktree', 'add', '--detach', path, old]);
-    final r = await _run(['rebase', base], cwd: path, ok: {0, 1, 128});
+    final r = await _run([...await _ownRerere(path), 'rebase', base], cwd: path, ok: {0, 1, 128});
     if (r.exitCode != 0) {
       final files = await unmerged(path);
+      final replayed = await _replayed(path);
       await _run(['rebase', '--abort'], cwd: path, ok: {0, 128});
       await _removeWorktree(path);
-      if (files.isNotEmpty) throw GitException('nvimos: rebase conflict in ${files.join(', ')} (rebase undone)');
+      if (files.isNotEmpty) throw GitException('nvimos: rebase conflict in ${files.join(', ')} (rebase undone)${_replayNote(replayed)}');
       throw GitException('nvimos: git rebase: ${r.stderr.trim()}');
     }
     final next = await _out(['rev-parse', 'HEAD'], cwd: path);
