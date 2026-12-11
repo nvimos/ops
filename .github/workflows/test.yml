@@ -86,10 +86,25 @@ jobs:
           channel: stable
           flutter-version: 3.50.0
           cache: true
-      - uses: rhysd/action-setup-vim@v1
-        with:
-          neovim: true
-          version: stable
+      # The release archive itself, not a setup action: on 2026-12-11 the action failed on a Windows
+      # runner that had no `unzip` on PATH, before any test ran.
+      - name: Neovim
+        shell: pwsh
+        run: |
+          $name = switch ($env:RUNNER_OS) {
+            'Windows' { 'nvim-win64.zip' }
+            'Linux' { 'nvim-linux-x86_64.tar.gz' }
+            'macOS' { 'nvim-macos-arm64.tar.gz' }
+          }
+          $file = Join-Path $env:RUNNER_TEMP $name
+          $dir = Join-Path $env:RUNNER_TEMP 'nvim'
+          Invoke-WebRequest "https://github.com/neovim/neovim/releases/download/stable/$name" -OutFile $file -MaximumRetryCount 3 -RetryIntervalSec 10
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          if ($name -like '*.zip') { Expand-Archive $file $dir } else { tar -xzf $file -C $dir }
+          $bin = Join-Path $dir ($name -replace '\.(zip|tar\.gz)$') 'bin'
+          & (Join-Path $bin 'nvim') --version | Select-Object -First 1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $bin >> $env:GITHUB_PATH
       # The default %TEMP% is an 8.3 short path (C:\Users\RUNNER~1); git reports the long one, so
       # the tests' path comparisons fail. The runner's own temp dir has no short parts. After the
       # setup steps: they move downloads from TEMP to C:, which fails across drives.
