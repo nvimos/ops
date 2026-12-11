@@ -54,6 +54,9 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - a branch that is not checked out just moves: no file is touched, nothing is asked
   - the checked-out branch with uncommitted changes: the modal of a switch ("Stash and
     fast-forward", "Fast-forward and discard"), listing the untracked files the upstream has too
+    - after "Stash and fast-forward" the changes come back when they merge cleanly with what
+      arrived, also in a file both changed; on a clash the branch still moves, the changes stay in
+      the stash, no conflict markers are written, and a plain note names the files and the stash
   - with none, but ignored files here that the upstream has: "Fast-forward <branch>?" names them
     - Cancel (default; Enter, Space, Esc): the branch stays where it was
     - Fast-forward and overwrite (red): their content here is lost

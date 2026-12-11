@@ -42,10 +42,10 @@ class RemoteRepo {
   }
 
   /// A commit by [peer] on [branch] (created from `main` when new), pushed to origin.
-  Future<void> peerPush(Directory peer, String branch, {String file = 'peer.txt'}) async {
+  Future<void> peerPush(Directory peer, String branch, {String file = 'peer.txt', String? text}) async {
     final exists = (await git(peer, ['branch', '-a', '--list', '*$branch'])).trim().isNotEmpty;
     await git(peer, exists ? ['checkout', '-q', branch] : ['checkout', '-q', '-b', branch, 'origin/main']);
-    await File('${peer.path}/$file').writeAsString('${DateTime.now().microsecondsSinceEpoch}\n');
+    await File('${peer.path}/$file').writeAsString(text ?? '${DateTime.now().microsecondsSinceEpoch}\n');
     await git(peer, ['add', '.']);
     await git(peer, ['commit', '-q', '-m', 'peer on $branch']);
     await git(peer, ['push', '-q', 'origin', branch]);

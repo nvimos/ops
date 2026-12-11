@@ -106,7 +106,9 @@ mixin _ChangesRemotes on _ChangesActions {
   Future<String?> fastForward({CheckoutHow? how}) async {
     final o = fastForwardOffer;
     if (o == null) return null;
-    final err = await act('fastForward', (b) => b.fastForward(o.branch, how: how));
+    String? note;
+    final err = await act('fastForward', (b) async => note = await b.fastForward(o.branch, how: how));
+    if (note != null) session.notices.show(note!, failure: false);
     await loadRemotes();
     return err;
   }

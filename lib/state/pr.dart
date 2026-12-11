@@ -122,7 +122,9 @@ class PrState extends ChangeNotifier {
       }
       how = answer.how;
     }
-    final err = await session.run((b) => b.fastForward(branch, how: how));
+    String? note;
+    final err = await session.run((b) async => note = await b.fastForward(branch, how: how));
+    if (note != null) session.notices.show(note!, failure: false);
     _forwarding.remove(branch);
     await refresh();
     return err;

@@ -93,7 +93,9 @@ abstract interface class RepoBackend {
 
   /// Bring the local [branch] up to its upstream when that is a fast-forward (git refuses
   /// otherwise). The checked-out branch updates the folder, guarded by [how] like [checkout].
-  Future<void> fastForward(String branch, {CheckoutHow? how});
+  /// Returns a note for the user, or null: with [CheckoutHow.stash], edits that clash with what the
+  /// fast-forward brought stay in the stash, and the note says so (the fast-forward itself worked).
+  Future<String?> fastForward(String branch, {CheckoutHow? how});
 
   /// The tag names, newest first (a tag named like a branch comes as `tags/<name>`). Throws on a
   /// relay without it; the caller does without.

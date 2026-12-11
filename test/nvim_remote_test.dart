@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/backend/backend.dart';
 import 'package:nvimos_poc/backend/repo_backend.dart';
+import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/rpc/client.dart';
 
 import 'support/nvim.dart';
@@ -122,6 +123,62 @@ void main() {
     expect(File('${repo.path}/o6.txt').existsSync(), isTrue);
     expect(File('${repo.path}/b.txt').readAsStringSync(), 'dirty\n');
     expect(before, isNot((await git(repo, ['rev-parse', 'main'])).trim()));
+  });
+
+  // The same two fast-forwards with my edits stashed, through the relay and through LocalBackend on
+  // a twin fixture; both must say and leave the same thing.
+  test('fastForward with stash: other lines come back, a clash stays stashed; the relay matches local', () async {
+    const todo = 'buy milk\nwalk the dog\nfix the bike\npay rent\ncall mum\n';
+    Future<(String?, String?, String, String)> run(RepoBackend be, Directory work, Directory peer) async {
+      Future<void> push(String text) async {
+        await File('${peer.path}/todo.txt').writeAsString(text);
+        await git(peer, ['add', '.']);
+        await git(peer, ['commit', '-q', '-m', 'todo']);
+        await git(peer, ['push', '-q', 'origin', 'HEAD:refs/heads/main']);
+        await git(work, ['fetch', '-q', 'origin']);
+      }
+
+      await push(todo);
+      await git(work, ['merge', '-q', '--ff-only', 'origin/main']);
+      // a teammate edits the first line, I edit the last: my edit comes back, no note
+      await push(todo.replaceFirst('buy milk', 'buy oat milk'));
+      await File('${work.path}/todo.txt').writeAsString(todo.replaceFirst('call mum', 'call mum and dad'));
+      final clean = await be.fastForward('main', how: CheckoutHow.stash);
+      final merged = await File('${work.path}/todo.txt').readAsString();
+      // both edit the same line: mine stays in the stash, the file has no markers, a note says so
+      await push(todo.replaceFirst('buy milk', 'buy oat milk').replaceFirst('pay rent', 'pay rent on the 1st'));
+      await File('${work.path}/todo.txt').writeAsString(merged.replaceFirst('pay rent', 'pay rent today'));
+      final clash = await be.fastForward('main', how: CheckoutHow.stash);
+      return (clean, clash, merged, await File('${work.path}/todo.txt').readAsString());
+    }
+
+    final relay = await run(b, repo, other);
+    final twin = await RemoteRepo.make();
+    final lb = await LocalBackend.open(twin.work.path);
+    addTearDown(lb.close);
+    final local = await run(lb, twin.work, await twin.peer());
+
+    expect(relay.$1, isNull);
+    expect(relay.$3, todo.replaceFirst('buy milk', 'buy oat milk').replaceFirst('call mum', 'call mum and dad'));
+    expect(relay.$2, contains('todo.txt'));
+    expect(relay.$2, contains('nvimos: before fast-forwarding main'));
+    expect(relay.$4, contains('pay rent on the 1st'));
+    expect(relay.$4, isNot(contains('<<<<<<<')));
+    expect(await git(repo, ['stash', 'list']), contains('nvimos: before fast-forwarding main'));
+    expect(relay, local, reason: 'the relay and the local backend agree');
+  }, timeout: const Timeout(Duration(seconds: 40)));
+
+  // Nothing for the stash to save (a submodule's own edits; here a clean tree) makes no entry: my
+  // older stash is not the one to pop (a review, 2026-12-11).
+  test('fastForward with stash and nothing stashed leaves my older stash alone', () async {
+    await File('${repo.path}/b.txt').writeAsString('an old idea\n');
+    await git(repo, ['stash', 'push', '-q', '-m', 'my old idea']);
+    await pushFromOther('o7.txt');
+    await b.fetch();
+    expect(await b.fastForward('main', how: CheckoutHow.stash), isNull);
+    expect(File('${repo.path}/o7.txt').existsSync(), isTrue);
+    expect(await git(repo, ['stash', 'list']), contains('my old idea'));
+    expect(await git(repo, ['status', '--porcelain', '--untracked-files=no']), isEmpty);
   });
 
   test('graph decorates every remote, not only origin', () async {

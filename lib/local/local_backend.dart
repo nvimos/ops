@@ -328,13 +328,13 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
   }
 
   @override
-  Future<void> fastForward(String branch, {CheckoutHow? how}) async {
+  Future<String?> fastForward(String branch, {CheckoutHow? how}) async {
     final upstream = (await _git(['for-each-ref', '--format=%(upstream)', 'refs/heads/$branch'])).stdout.trim();
     if (upstream.isEmpty) throw GitException('nvimos: $branch has no upstream to fast-forward to');
     if (await repo.currentBranch() != branch) {
       // git refuses a refspec that is not a fast-forward
       await _git(['fetch', '.', '$upstream:refs/heads/$branch']);
-      return;
+      return null;
     }
     await repo.git.preflight('merge', root);
     final dirty = (await _git(['status', '--porcelain', '--untracked-files=no'])).stdout.trim().isNotEmpty;
@@ -346,38 +346,58 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
         if (r.exitCode != 0) throw GitException('nvimos: $branch cannot be fast-forwarded to $upstream');
       });
       await _git(['reset', '--hard', '-q', upstream]);
-      return;
+      return null;
     }
     if (!dirty) {
       await _git(['merge', '--ff-only', '-q', upstream]);
-      return;
+      return null;
     }
     // Unlike a switch, the changes come back: the branch is the same one, only further on (as the
-    // relay does). Changes to a file the fast-forward changed too stay in the stash: popping them
-    // conflicts, and git then writes its conflict markers into the user's file (found by the
-    // verify run of 2026-12-10, verify-remote-fast-forward).
-    final before = (await _git(['rev-parse', 'HEAD'])).stdout.trim();
-    await _git(['stash', 'push', '-q', '-m', 'nvimos: before fast-forwarding $branch']);
+    // relay does). They come back only when they merge cleanly with what the fast-forward brought:
+    // a conflicting pop writes git's markers into the user's file (verify run of 2026-12-10,
+    // verify-remote-fast-forward). A three-way merge in memory decides, so edits to other lines of
+    // a file the fast-forward changed come back too; a clash stays in the stash, with a note.
+    final message = 'nvimos: before fast-forwarding $branch';
+    Future<String> stashTip() async => (await _git(['rev-parse', '-q', '--verify', 'refs/stash'], ok: {0, 1})).stdout.trim();
+    final older = await stashTip();
+    await _git(['stash', 'push', '-q', '-m', message]);
+    // a change stash cannot save (a submodule's own edits) makes no entry: then stash@{0} is an older
+    // stash of the user's, never to be popped here (a review, 2026-12-11)
+    final stashed = await stashTip() != older;
     try {
       await _git(['merge', '--ff-only', '-q', upstream]);
-    } on Object {
-      await _git(['stash', 'pop', '-q'], ok: {0, 1});
-      rethrow;
+    } on Object catch (e) {
+      if (!stashed) rethrow;
+      if ((await _git(['stash', 'pop', '-q'], ok: {0, 1})).exitCode == 0) rethrow;
+      // the tree was HEAD before the pop and the stash is still there: nothing of the user's is lost
+      await _git(['reset', '--hard', '-q', 'HEAD']);
+      throw GitException('$e\nYour changes are kept in the stash as stash@{0} "$message".');
     }
-    Iterable<String> names(ProcessOutput r) => r.stdout.split('\n').map((l) => l.trim()).where((l) => l.isNotEmpty);
-    final moved = names(await _git(['diff', '--name-only', before, 'HEAD'])).toSet();
-    final both = names(await _git(['stash', 'show', '--name-only', 'stash@{0}'])).where(moved.contains).toList();
-    if (both.isNotEmpty) {
-      throw GitException(
-        'nvimos: fast-forwarded; your changes stay in the stash, the fast-forward also changed ${both.join(', ')}',
-      );
+    if (!stashed) return null;
+    // exit 0: clean, 1: conflicts, anything else (a git before 2.40 has no --merge-base): try the pop
+    final check = await _git(
+      ['-c', 'core.quotepath=false', 'merge-tree', '--write-tree', '--name-only', '--merge-base=stash@{0}^1', 'HEAD', 'stash@{0}'],
+      ok: {for (var i = 0; i < 256; i++) i},
+    );
+    if (check.exitCode != 1) {
+      final popped = await _git(['stash', 'pop', '-q'], ok: {0, 1});
+      if (popped.exitCode == 0) return null;
+      await _git(['reset', '--hard', '-q', 'HEAD']); // as above: the stash still has it all
     }
-    final popped = await _git(['stash', 'pop', '-q'], ok: {0, 1});
-    if (popped.exitCode != 0) {
-      throw GitException(
-        'nvimos: fast-forwarded, but your changes did not apply back (kept in the stash): ${popped.stderr.trim()}',
-      );
-    }
+    return stashKeptNote(branch, message, check.exitCode == 1 ? clashedFiles(check.stdout) : const []);
+  }
+
+  /// The note for edits a fast-forward of [branch] left in the stash [message]: [files] clashed.
+  static String stashKeptNote(String branch, String message, List<String> files) =>
+      'Fast-forwarded $branch. Your changes clash with it${files.isEmpty ? '' : ' in ${files.join(', ')}'}; '
+      'they are kept in the stash as stash@{0} "$message" (git stash pop, after a commit or in a worktree).';
+
+  /// The conflicted files of `git merge-tree --write-tree --name-only`: the lines after the tree id
+  /// up to the first blank line.
+  static List<String> clashedFiles(String out) {
+    final lines = out.split('\n').map((l) => l.trimRight()).toList();
+    final end = lines.indexOf('', 1);
+    return {...lines.sublist(1, end < 0 ? lines.length : end).where((l) => l.isNotEmpty)}.toList();
   }
 
   @override

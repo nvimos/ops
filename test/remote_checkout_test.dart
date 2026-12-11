@@ -170,10 +170,33 @@ void main() {
     await git(m.repo.work, ['add', 'clash.txt']);
     await m.st.refresh();
     await m.st.loadRemotes();
-    expect(await m.st.fastForward(how: CheckoutHow.stash), contains('clash.txt'));
+    expect(await m.st.fastForward(how: CheckoutHow.stash), isNull, reason: 'the fast-forward worked: no error');
+    expect(m.st.session.notices.current?.message, contains('clash.txt'));
+    expect(m.st.session.notices.current?.failure, isFalse, reason: 'a plain note');
+    expect(await head(m.repo.work), (await git(m.repo.work, ['rev-parse', 'origin/main'])).trim());
     expect(await File('${m.repo.work.path}/clash.txt').readAsString(), isNot(contains('<<<<<<<')));
     expect(await git(m.repo.work, ['stash', 'list']), contains('nvimos: before fast-forwarding'));
   }, timeout: const Timeout(Duration(seconds: 30))); // about 10 s of git on Windows
+
+  test('a fast-forward that changed other lines of an edited file brings the edit back', () async {
+    final m = await open();
+    final peer = await m.repo.peer();
+    const todo = 'buy milk\nwalk the dog\nfix the bike\npay rent\ncall mum\n';
+    await m.repo.peerPush(peer, 'main', file: 'todo.txt', text: todo);
+    await git(m.repo.work, ['pull', '-q', '--ff-only']);
+
+    // the teammate edits the first line, I edit the last one
+    await m.repo.peerPush(peer, 'main', file: 'todo.txt', text: todo.replaceFirst('buy milk', 'buy oat milk'));
+    await git(m.repo.work, ['fetch', '-q', 'origin']);
+    await File('${m.repo.work.path}/todo.txt').writeAsString(todo.replaceFirst('call mum', 'call mum and dad'));
+    await m.st.refresh();
+    await m.st.loadRemotes();
+    expect(await m.st.fastForward(how: CheckoutHow.stash), isNull);
+    expect(m.st.session.notices.current, isNull, reason: 'nothing to say');
+    expect(await File('${m.repo.work.path}/todo.txt').readAsString(),
+        todo.replaceFirst('buy milk', 'buy oat milk').replaceFirst('call mum', 'call mum and dad'));
+    expect(await git(m.repo.work, ['stash', 'list']), isNot(contains('nvimos: before fast-forwarding')));
+  }, timeout: const Timeout(Duration(seconds: 30)));
 
   group('settings:', () {
     ({Session s, SettingsState st}) settings() {

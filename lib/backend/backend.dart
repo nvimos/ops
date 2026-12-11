@@ -206,8 +206,10 @@ class NvimBackend implements RepoBackend, EditorSession {
   }
 
   @override
-  Future<void> fastForward(String branch, {CheckoutHow? how}) =>
-      _newGit('fast_forward', [branch, if (how != null) how.name]);
+  Future<String?> fastForward(String branch, {CheckoutHow? how}) async {
+    final r = await _newGit('fast_forward', [branch, if (how != null) how.name]);
+    return r is String ? r : null; // an older relay returns true
+  }
   @override
   Future<List<Commit>> log(String base, String head) async =>
       asList(await _git('log', [base, head])).map((e) => Commit(asMap(e))).toList();
