@@ -12,6 +12,17 @@ import 'package:nvimos_poc/ui/log_view.dart';
 import 'support/tooltip_semantics.dart';
 
 void main() {
+  test('a notice shown before the Log existed (before connecting) is in it', () {
+    final session = Session();
+    session.notices.show('no Neovim at 127.0.0.1:6666');
+    session.notices.record('note before connecting');
+    final log = LogState(session);
+    expect([for (final e in log.entries) (e.title, e.error)],
+        [('note before connecting', false), ('no Neovim at 127.0.0.1:6666', true)]);
+    session.notices.dismiss();
+    log.dispose();
+  });
+
   testWidgets('a log row opens to its detail', (tester) async {
     final log = LogState(Session());
     addTearDown(log.dispose);

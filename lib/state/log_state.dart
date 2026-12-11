@@ -30,6 +30,9 @@ class LogState extends ChangeNotifier {
     _last = session.actions.reports.lastOrNull;
     session.actions.reportsChanged.addListener(_readReports);
     session.notices.posted.addListener(_onNotice);
+    for (final (at, n) in session.notices.history) {
+      _entries.insert(0, LogEntry(at: at, title: n.message, detail: n.detail ?? '', error: n.failure));
+    }
     _readReports();
   }
 

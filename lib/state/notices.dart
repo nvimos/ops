@@ -48,13 +48,23 @@ class Notices extends ChangeNotifier {
   /// twice notifies twice.
   final posted = ValueNotifier<Notice?>(null);
 
+  /// What was posted so far, oldest first, the last 200: the Log is made only once a session
+  /// connects, and reads here what came before (a failed connection, a startup error).
+  final history = <(DateTime, Notice)>[];
+
+  void _post(Notice n) {
+    history.add((DateTime.now(), n));
+    if (history.length > 200) history.removeAt(0);
+    posted.value = n;
+  }
+
   /// Put [message] in the Log without showing it in the bar: a note shown another way (a snackbar).
   void record(String message, {String? detail, bool failure = false}) =>
-      posted.value = Notice(message, detail: detail, failure: failure);
+      _post(Notice(message, detail: detail, failure: failure));
 
   /// Show [message]; the same message as the one up groups with it (its count goes up).
   void show(String message, {String? detail, bool failure = true, String? actionLabel, VoidCallback? onAction}) {
-    posted.value = Notice(message, detail: detail, failure: failure);
+    _post(Notice(message, detail: detail, failure: failure));
     final again = _current?.message == message && _current?.failure == failure;
     _current = Notice(
       message,
