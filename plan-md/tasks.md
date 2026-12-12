@@ -234,9 +234,13 @@ keyboard J/K/Enter/Esc/C and /.
   - no `.nvimos`, or its folder is missing: the repo root, as before
   - Open in Neovim opens the file by its absolute path when the folder is outside the repo
 - Project filter: several repos (the nvim config, the backend, this app) share one planning folder
-  - a task belongs to the project when it has the project's label,
-    or none of the labels listed as `projects: [...]` in `backlog/config.yml` (shared)
+  - a project tag is `project:<name>`, or a plain label listed as `projects: [...]` in
+    `backlog/config.yml`; other labels are topics
+  - a task belongs to the project when it names it, or names no project (shared)
+  - `project_aliases: [away-team=away]` there gives a project another name
+  - a `.nvimos` project that is neither listed nor used in a `project:` tag: a warning under the
+    project pill, and in the Log
   - a change goes with its task; a change without a task, the specs and legacy notes always show
   - on by default when `.nvimos` names a project; `a` or the pill in the Facets shows every project's tasks
   - the Facets header says "from <folder>" when the planning folder is outside the repo
-  - new tasks get the project label; task numbers count every project's tasks, so they don't collide
+  - new tasks get the `project:` label; task numbers count every project's tasks, so they don't collide

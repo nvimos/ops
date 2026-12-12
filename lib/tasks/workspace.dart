@@ -14,6 +14,7 @@ import 'markdown.dart';
 import 'milestones.dart';
 import 'model.dart';
 import 'parse.dart';
+import 'projects.dart';
 import '../timing/ui_timing.dart';
 
 part 'workspace_reload.dart';
@@ -51,8 +52,8 @@ abstract class Workspace extends ChangeNotifier {
   /// Where the planning lives (the repo, or the folder its `.nvimos` names) and this repo's project.
   Tracking? tracking;
 
-  /// The project labels the planning folder knows (`projects:` in backlog/config.yml).
-  Set<String> projects = {};
+  /// How the planning folder's tasks name their projects (config.yml and the `project:` tags).
+  Projects projects = const Projects();
 
   /// Show only this project's tasks (and their changes); off shows every project's.
   bool projectOnly = true;
@@ -163,13 +164,14 @@ abstract class Workspace extends ChangeNotifier {
   /// Whether the project filter applies: a project is named and [projectOnly] is on.
   bool get filtering => project != null && projectOnly;
 
-  /// A task belongs to the project when it has its label, or no known project's label (shared).
-  /// Without `projects:` in config.yml, only tasks with the label belong.
+  /// A task belongs to the project when it names it, or names no project (see [Projects]).
   bool belongs(Task t) {
     final p = project;
-    if (p == null || t.labels.contains(p)) return true;
-    return projects.isNotEmpty && !t.labels.any(projects.contains);
+    return p == null || projects.shows(t.labels, p);
   }
+
+  /// The warning when this repo's project is a name the planning folder does not know.
+  String? get projectWarning => projects.unknown(project);
 
   /// A change belongs with its task; one without a task is shared.
   bool changeBelongs(Change c) {

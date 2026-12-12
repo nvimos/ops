@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/parse.dart';
+import 'package:nvimos_poc/tasks/projects.dart';
 import 'package:nvimos_poc/tasks/workspace.dart';
 
 import 'session_test.dart' show until;
@@ -35,6 +36,22 @@ void main() {
     expect(parseBacklogProjects(['project_name: x']), isEmpty);
   });
 
+  test('projects: project: tags, listed tags, aliases, shared and the unknown-name warning', () {
+    const p = Projects(listed: {'ops', 'away'}, aliases: {'away-team': 'away'}, tagged: {'relay'});
+    expect(p.shows(['project:away'], 'away-team'), isTrue);
+    expect(p.shows(['away'], 'away-team'), isTrue);
+    expect(p.shows(['project:away-team'], 'away'), isTrue);
+    expect(p.shows(['ops', 'debug'], 'away'), isFalse);
+    expect(p.shows(['project:relay'], 'away'), isFalse); // not listed, the prefix says it is one
+    expect(p.shows(['docs'], 'away'), isTrue); // no project tag: shared
+    expect(p.unknown('away-team'), isNull);
+    expect(p.unknown('relay'), isNull);
+    expect(p.unknown('awya'), contains('awya'));
+    expect(const Projects().shows(['docs'], 'ops'), isFalse); // a folder that marks no projects
+    expect(const Projects().unknown('ops'), isNull);
+    expect(parseProjectAliases(['project_aliases: [away-team=away, "a = b"]']), {'away-team': 'away', 'a': 'b'});
+  });
+
   test('tasks come from the .nvimos folder, filtered by project; a toggles all; new tasks land there', () async {
     final (code, plan) = await sharedPlanning();
     final nvim = await TestNvim.start(cwd: code);
@@ -64,7 +81,7 @@ void main() {
     expect(id, 'TASK-8');
     final file = File('${plan.path}/backlog/tasks/task-8 - new-one.md');
     expect(file.existsSync(), isTrue, reason: 'created in the planning folder');
-    expect(await file.readAsString(), contains('frontend'));
+    expect(await file.readAsString(), contains('project:frontend'));
     expect(Directory('${code.path}/backlog').existsSync(), isFalse);
     expect(ws.tasks.map((t) => t.id), contains('TASK-8'));
 

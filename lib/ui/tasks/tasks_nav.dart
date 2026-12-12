@@ -245,7 +245,10 @@ class ProjectHeader extends StatelessWidget {
 /// What the scope line under the project header shows: where the planning comes from, this repo's
 /// project there, and whether only its tasks show.
 class ScopeInfo {
-  const ScopeInfo({this.source, this.project, this.projectOnly = true, this.onToggle});
+  const ScopeInfo({this.source, this.project, this.projectOnly = true, this.onToggle, this.warning});
+
+  /// The repo's project is not one the planning folder knows.
+  final String? warning;
 
   /// The planning folder's name when it is outside the repo, else null.
   final String? source;
@@ -272,6 +275,7 @@ class ProjectScope extends StatelessWidget {
       children: [
         if (info.source != null) Text('from ${info.source}', style: T.small),
         if (info.project != null) _toggle(),
+        if (info.warning != null) Text(info.warning!, style: T.small.copyWith(color: C.yellow)),
       ],
     ),
   );
