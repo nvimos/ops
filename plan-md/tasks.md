@@ -240,7 +240,9 @@ keyboard J/K/Enter/Esc/C and /.
   - `project_aliases: [away-team=away]` there gives a project another name
   - a `.nvimos` project that is neither listed nor used in a `project:` tag: a warning under the
     project pill, and in the Log
-  - a change goes with its task; a change without a task, the specs and legacy notes always show
+  - a change goes with its task; one without a task goes by the project tags in its header's
+    `Tags:` line, and is shared when that names no project
+  - the specs and legacy notes always show
   - on by default when `.nvimos` names a project; `a` or the pill in the Facets shows every project's tasks
   - the Facets header says "from <folder>" when the planning folder is outside the repo
   - new tasks get the `project:` label; task numbers count every project's tasks, so they don't collide

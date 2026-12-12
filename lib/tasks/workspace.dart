@@ -173,10 +173,13 @@ abstract class Workspace extends ChangeNotifier {
   /// The warning when this repo's project is a name the planning folder does not know.
   String? get projectWarning => projects.unknown(project);
 
-  /// A change belongs with its task; one without a task is shared.
+  /// A change belongs with its task; one without a task goes by the project tags of its `Tags:`
+  /// line, and is shared when that names no project.
   bool changeBelongs(Change c) {
     final t = c.taskId == null ? null : task(c.taskId!);
-    return t == null || belongs(t);
+    if (t != null) return belongs(t);
+    final p = project;
+    return p == null || projects.of(c.tags).isEmpty || projects.shows(c.tags, p);
   }
 
   void _filter() {

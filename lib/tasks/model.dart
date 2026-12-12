@@ -206,6 +206,13 @@ class Change {
   late final String? taskId =
       statusLine < 0 ? null : _taskRe.firstMatch(proposal!.lines[statusLine])?.group(0)?.toUpperCase();
 
+  /// The proposal header's `Tags: a, b` line; its project tags count for a change without a task.
+  late final List<String> tags = [
+    for (final l in proposal?.lines.take(headerEnd) ?? const <String>[])
+      if (l.startsWith('Tags:'))
+        for (final t in l.substring('Tags:'.length).split(',')) if (t.trim().isNotEmpty) t.trim(),
+  ];
+
   /// The proposal's own `Milestone: X` line; it counts only for a change without a task (a task's
   /// `milestone:` field owns the milestone of its change).
   late final int milestoneLine = proposal?.lines.indexWhere(_milestoneRe.hasMatch) ?? -1;

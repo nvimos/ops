@@ -24,6 +24,7 @@ Future<(Directory, Directory)> sharedPlanning() async {
   await w('backlog/tasks/task-7 - both.md', '---\nid: TASK-7\ntitle: both\nstatus: To Do\nlabels: [docs]\n---\n');
   await w('openspec/changes/keys/proposal.md', '# keys\n\nStatus: To Do (backlog TASK-2)\n');
   await w('openspec/changes/ui/proposal.md', '# ui\n\nStatus: To Do (backlog TASK-1)\n');
+  await w('openspec/changes/lua/proposal.md', '# lua\n\nTags: nvim-config, docs\nStatus: To Do\n');
   final code = await makeRepo();
   final path = plan.path.replaceAll('\\', '/');
   await File('${code.path}/.nvimos').writeAsString('# where the planning lives\ntracking = $path\nproject = frontend\n');
@@ -72,7 +73,7 @@ void main() {
 
     ws.setProjectOnly(false);
     expect(ws.tasks.map((t) => t.id), ['TASK-1', 'TASK-2', 'TASK-7']);
-    expect(ws.changes.length, 2);
+    expect(ws.changes.length, 3); // lua has no task: its Tags line puts it in nvim-config
     ws.setProjectOnly(true);
 
     // Numbers are shared across projects; the new task gets the project label.
