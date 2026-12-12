@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../backend/models.dart';
@@ -11,13 +12,17 @@ import 'debug_bar.dart';
 import 'error_view.dart';
 import 'nvim_logo.dart';
 import 'theme.dart';
+import 'ui_dump.dart';
 import 'widgets.dart';
 import 'pointer_tooltip.dart';
 
 /// Neovim's current file and cursor (live), the backend and the connection state. The Active
 /// Directory and the branch are in `ActiveDirHeader` at the top.
 class StatusBar extends StatelessWidget {
-  const StatusBar({super.key});
+  const StatusBar({super.key, this.stateHeader});
+
+  /// The header lines of the copied UI state; with it, a debug build has the Copy state button.
+  final ValueGetter<List<String>>? stateHeader;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +54,7 @@ class StatusBar extends StatelessWidget {
           ],
           const SizedBox(width: 10),
           if (kDebugMode) ...[
+            if (stateHeader != null) ...[_CopyState(header: stateHeader!), const SizedBox(width: 8)],
             const _InspectToggle(),
             const SizedBox(width: 8),
           ],
@@ -220,6 +226,38 @@ class _Connection extends StatelessWidget {
       ],
     );
   }
+}
+
+/// Debug only: puts the UI state as text ([dumpUi]) on the clipboard.
+class _CopyState extends StatelessWidget {
+  const _CopyState({required this.header});
+
+  final ValueGetter<List<String>> header;
+
+  static const tip = 'Copy state: what is on screen, as text';
+
+  Future<void> _copy(BuildContext context) async {
+    // our own tooltip is showing under the pointer: not part of what is asked about
+    final text = dumpUi(header: header()).split('\n').where((l) => l.trim() != tip).join('\n');
+    await Clipboard.setData(ClipboardData(text: text));
+    if (!context.mounted) return;
+    final note = 'Copied the UI state (${text.split('\n').length} lines)';
+    logNote(context, note);
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(note), duration: const Duration(seconds: 3)));
+  }
+
+  @override
+  Widget build(BuildContext context) => Tooltip(positionDelegate: pointerTooltipPosition,
+    message: tip,
+    child: InkWell(
+      mouseCursor: SystemMouseCursors.click,
+      canRequestFocus: false, // the focus is part of what is copied
+      onTap: () => _copy(context),
+      child: const Icon(Icons.content_copy, size: 14, color: C.muted),
+    ),
+  );
 }
 
 /// Debug only: toggles Flutter's widget select mode

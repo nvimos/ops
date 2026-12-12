@@ -36,6 +36,7 @@ import 'search_field_scope.dart';
 import 'shown_stack.dart';
 import 'status_bar.dart';
 import 'tasks/tasks_view.dart';
+import 'ui_dump.dart';
 
 export 'mode_rail.dart' show Mode;
 
@@ -263,12 +264,12 @@ class _ShellState extends _ShellFields with _ShellModes, _ShellKeys, _ShellChrom
                   builder: (context, on, _) => on
                       ? ListenableBuilder(
                           listenable: _history,
-                          builder: (context, _) => DebugBar(pane: _paneRole, info: _debugInfo),
+                          builder: (context, _) => UiDumpSkip(child: DebugBar(pane: _paneRole, info: _debugInfo)),
                         )
                       : const SizedBox.shrink(),
                 ),
                 NoticeBar(notices: SessionScope.read(context).notices),
-                const StatusBar(),
+                UiRegion('status bar', child: StatusBar(stateHeader: _stateHeader)),
               ],
             ),
           ),
