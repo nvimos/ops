@@ -287,6 +287,7 @@ mode area, which shrinks upward.
   - a header: focus, mode, and the mode's own state (Tasks: view, selection, project, filter)
   - then the visible text, pane by pane (mode rail, header, status bar; Tasks: facets, task list,
     task detail), one screen line per line; other modes' panes are listed together as `screen`
+  - inline code stays in its sentence; a selected change is named by its folder
   - what is scrolled out of sight, hidden modes and the debug bar are left out; icons and colors
     are not described
   - a note says it was copied, and lands in the Log

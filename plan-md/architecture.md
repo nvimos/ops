@@ -108,6 +108,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
     living specs, legacy notes, milestones
   - `workspace.dart`: loads the planning files through the backend, links them, keeps them in
     memory and reads again only the files the planning watcher names, filters them by project
+  - `projects.dart`: which of a task's tags name a project, the other names of a project, and
+    the warning for an unknown one
   - `commit_marks.dart`: the tasks and proposals commit messages name, and the branches that do
   - `sorter.dart`: the sorting modes and direction of a list (the buttons are `SortButtons` in `ui/tasks/tasks_nav.dart`)
   - `edits.dart`: line-level edits that refuse to apply if the file changed meanwhile; the checkbox
@@ -148,6 +150,7 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `resizable_pane.dart`: a left pane the user drags wider or narrower
   - `wheel_mode.dart`: the mouse wheel over a list: scroll, or step through items (middle click)
   - `debug_bar.dart`: the debug bar and the role names of focused elements
+  - `ui_dump.dart`: the screen as text for the Copy state button; `UiRegion` names a pane
   - `network_dialog.dart`: the modal with the slowest requests, opened from the debug bar
   - `mode_rail.dart`, `help_view.dart`, `status_bar.dart`: the rail, the Help mode, the status bar
 
