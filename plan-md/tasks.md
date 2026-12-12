@@ -229,7 +229,7 @@ keyboard J/K/Enter/Esc/C and /.
   - the same button narrows it again; the width stays while you move between items
 - Planning folder: the repo root, or the folder a `.nvimos` file at the repo root names
   - `.nvimos` holds `key = value` lines, `#` comments:
-    `tracking = ../nvimos-meta` (`~`, absolute, or relative to the repo root) and `project = frontend`
+    `tracking = ../nvimos-meta` (`~`, absolute, or relative to the repo root) and `project = ops`
   - the backend's `tracking.lua` reads it; `files.*`, the CLI and the planning watcher work in that folder
   - no `.nvimos`, or its folder is missing: the repo root, as before
   - Open in Neovim opens the file by its absolute path when the folder is outside the repo
