@@ -47,15 +47,13 @@ String dumpUi({Element? root, List<String> header = const []}) {
     if (w is Dialog || w is AlertDialog) name = 'dialog';
     if (e is RenderObjectElement) {
       final r = e.renderObject;
-      final text = switch (r) {
-        RenderParagraph() => r.text.toPlainText(includeSemanticsLabels: false, includePlaceholders: false),
-        RenderEditable() => r.plainText,
-        _ => null,
-      };
+      final text = _textOf(r);
       if (text != null) {
         final rect = _visibleRect(r as RenderBox, view);
         final clean = _withoutIcons(text).trimRight();
         if (rect != null && clean.trim().isNotEmpty) (regions[name] ??= []).add((rect, clean));
+        // what sits inside a paragraph is already part of its text
+        if (r is RenderParagraph) return;
       }
     }
     // onstage only: hidden modes and offstage routes are not on screen
@@ -69,6 +67,27 @@ String dumpUi({Element? root, List<String> header = const []}) {
     ...header,
     for (final MapEntry(:key, :value) in regions.entries) ...['[$key]', ..._lines(value)],
   ].join('\n');
+}
+
+/// The text [r] draws itself; null for what draws none. A widget inside a paragraph (an inline code
+/// chip) takes its place in the sentence.
+String? _textOf(RenderObject? r) {
+  if (r is RenderEditable) return r.plainText;
+  if (r is! RenderParagraph) return null;
+  final inline = <String>[];
+  r.visitChildren((c) => inline.add(_textWithin(c)));
+  var next = 0;
+  return r.text
+      .toPlainText(includeSemanticsLabels: false)
+      .replaceAllMapped('\uFFFC', (_) => next < inline.length ? inline[next++] : '');
+}
+
+String _textWithin(RenderObject r) {
+  final own = _textOf(r);
+  if (own != null) return own;
+  final parts = <String>[];
+  r.visitChildren((c) => parts.add(_textWithin(c)));
+  return parts.join();
 }
 
 /// Where [box] shows in the window; null when it is scrolled or clipped out of sight.

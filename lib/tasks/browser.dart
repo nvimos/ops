@@ -25,6 +25,10 @@ class ChangeKey {
   bool operator ==(Object other) => other is ChangeKey && other.dir == dir;
   @override
   int get hashCode => dir.hashCode;
+
+  /// The change's folder name: what the debug bar and the copied UI state show.
+  @override
+  String toString() => dir.split('/').last;
 }
 
 class LegacyKey {

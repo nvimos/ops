@@ -44,6 +44,25 @@ void main() {
     expect(text.runes.where((c) => c >= 0xE000 && c <= 0xF8FF), isEmpty);
   });
 
+  testWidgets('a widget inside a sentence keeps its place', (t) async {
+    await t.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: 'a script ('),
+                WidgetSpan(child: Padding(padding: EdgeInsets.all(2), child: Text('tool/x.dart'))),
+                TextSpan(text: ') writes'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(dumpUi(), '[screen]\n  a script (tool/x.dart) writes');
+  });
+
   testWidgets('the status bar button copies the header and the screen', (t) async {
     String? copied;
     t.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
