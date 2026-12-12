@@ -16,6 +16,7 @@ import '../key_sequence.dart';
 import '../nav_history.dart';
 import '../nav_keys.dart';
 import '../page_step.dart';
+import '../ui_dump.dart';
 import '../wheel_mode.dart';
 import '../widgets.dart';
 import 'change_detail.dart';
@@ -30,6 +31,8 @@ import 'task_detail.dart';
 import 'tasks_nav.dart';
 
 export '../../tasks/browser.dart' show ChangeKey, LegacyKey, SpecKey, MilestoneKey, TView;
+
+part 'tasks_debug.dart';
 
 /// The Tasks mode: a Linear-style workspace over the repo's OpenSpec and Backlog.md files.
 ///
@@ -596,7 +599,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
     final rows = browser.rows();
     return Row(
       children: [
-        SizedBox(width: 220, child: _nav()),
+        SizedBox(width: 220, child: UiRegion('facets', child: _nav())),
         const VerticalDivider(width: 1),
         Expanded(
           // A selection rebuilds only the detail and the list's place beside it; the list itself
@@ -604,7 +607,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
           child: ListenableBuilder(
             listenable: browser.selection,
             builder: (context, list) => _listAndDetail(list!, width - 221),
-            child: _list(rows),
+            child: UiRegion('task list', child: _list(rows)),
           ),
         ),
       ],
@@ -631,7 +634,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
                 ? null
                 : FocusScope(
                     node: _detailScope,
-                    child: SelectionArea(focusNode: _detailText, child: detail),
+                    child: SelectionArea(focusNode: _detailText, child: UiRegion('task detail', child: detail)),
                   ),
           ),
         ),

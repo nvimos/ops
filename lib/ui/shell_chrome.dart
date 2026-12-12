@@ -15,10 +15,14 @@ mixin _ShellChrome on _ShellKeys {
     ...switch (_mode) {
       Mode.pullRequest => ['Mode: ${_mode.label}', ...?_prDebug()],
       Mode.changes => ['Mode: ${_mode.label}', ...?_changesKey.currentState?.debugInfo],
+      Mode.tasks => ['Mode: ${_mode.label}', ...?_tasksKey.currentState?.debugInfo],
       _ => ['Mode: ${_mode.label}'],
     },
     'Back: ${_history.label ?? 'none'}',
   ];
+
+  /// The header of the copied UI state: what the debug bar says, less the last key and button.
+  List<String> _stateHeader() => ['Focus: ${uiRole(FocusManager.instance.primaryFocus, pane: _paneRole())}', ..._debugInfo()];
 
   /// The Pull request items: the commit under the cursor (the active one in COMMITS), file, hunk.
   List<String>? _prDebug() {

@@ -7,6 +7,7 @@ import 'package:nvimos_poc/ui/tasks/detail_parts.dart';
 import 'package:nvimos_poc/ui/tasks/tasks_nav.dart';
 import 'package:nvimos_poc/ui/tasks/tasks_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
+import 'package:nvimos_poc/ui/ui_dump.dart';
 import 'package:nvimos_poc/ui/widgets.dart';
 
 import 'session_test.dart' show until;
@@ -65,6 +66,13 @@ void main() {
     expect(area, findsOneWidget);
     expect(find.descendant(of: area, matching: find.textContaining('try it', findRichText: true)), findsWidgets);
     await expectTooltipsInSemantics(t); // the list rows and the detail panel
+    // The copied UI state lists the three panes apart, and what they show.
+    final state = dumpUi(header: key.currentState!.debugInfo);
+    expect(state, contains('Selected: TASK-1'));
+    expect(state, matches(RegExp(r'\[facets\][^\[]*All tasks')));
+    expect(state, contains('[task list]'));
+    expect(state, contains('[task detail]'));
+    expect(state, contains('second'));
 
     // Widen: the panel doubles over the list (the list keeps its width), and narrows again.
     double panelWidth() => t.getSize(find.byType(DetailPanel)).width;

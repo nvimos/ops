@@ -292,7 +292,7 @@ mixin _ShellModes on _ShellFields {
             listenable: Listenable.merge([SessionScope.read(context).diffPrefs, SessionScope.read(context).conflicts, _railFocus]),
             builder: (context, _) => Listener(
               onPointerDown: _onRailPointerDown,
-              child: ModeRail(
+              child: UiRegion('mode rail', child: ModeRail(
                 mode: _mode,
                 modes: shown,
                 expanded: _expanded,
@@ -305,7 +305,7 @@ mixin _ShellModes on _ShellFields {
                 onToggle: _toggleRail,
                 onReorder: _rail?.reorderVisible,
                 onHide: _hideMode,
-              ),
+              )),
             ),
           ),
         ),
@@ -313,7 +313,7 @@ mixin _ShellModes on _ShellFields {
         Expanded(
           child: Column(
             children: [
-              if (connected && ActiveDirHeader.modes.contains(_mode)) const ActiveDirHeader(),
+              if (connected && ActiveDirHeader.modes.contains(_mode)) const UiRegion('header', child: ActiveDirHeader()),
               // keyed: the header coming and going must not remount the modes below it
               Expanded(key: const ValueKey('modes'), child: _content(connected)),
             ],

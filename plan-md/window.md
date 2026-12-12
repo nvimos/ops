@@ -282,6 +282,14 @@ mode area, which shrinks upward.
 - Neovim's current file and cursor (live), the backend, connection state; the Active Directory and the
   current branch moved to the Active Directory header (TASK-248)
 - at the right end, a bug button shows and hides the debug bar (see "Debug bar")
+- in a debug build, a Copy state button puts what is on screen on the clipboard as text, for
+  asking about it
+  - a header: focus, mode, and the mode's own state (Tasks: view, selection, project, filter)
+  - then the visible text, pane by pane (mode rail, header, status bar; Tasks: facets, task list,
+    task detail), one screen line per line; other modes' panes are listed together as `screen`
+  - what is scrolled out of sight, hidden modes and the debug bar are left out; icons and colors
+    are not described
+  - a note says it was copied, and lands in the Log
 - in a debug build, an Inspect button sits beside the bug button: it toggles Flutter's widget
   select mode (`debugShowWidgetInspectorOverrideNotifier`); a click then outlines the element under
   the pointer and names its Flutter class; the button is lit while on; release builds have no button
