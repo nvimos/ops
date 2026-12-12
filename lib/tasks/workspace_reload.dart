@@ -295,6 +295,23 @@ mixin WorkspaceReload on Workspace {
   @override
   void _rebuild() => UiTiming.instance.sync('tasks.rebuild', _parseAll);
 
+  /// The project names, from config.yml and the tasks' own `project:` tags; a repo project that is
+  /// none of them goes to the Log, once.
+  void _readProjects(List<String> cfg) {
+    final before = projectWarning;
+    projects = Projects(
+      listed: parseBacklogProjects(cfg).toSet(),
+      aliases: parseProjectAliases(cfg),
+      tagged: {
+        for (final t in allTasks)
+          for (final l in t.labels)
+            if (l.startsWith(Projects.prefix)) l.substring(Projects.prefix.length),
+      },
+    );
+    final now = projectWarning;
+    if (now != null && now != before) session.notices.record(now, failure: true);
+  }
+
   void _parseAll() {
     final files = _files;
     final cfg = files['backlog/config.yml'];
@@ -302,7 +319,6 @@ mixin WorkspaceReload on Workspace {
       final (st, name) = parseBacklogConfig(cfg);
       statuses = st;
       projectName = name;
-      projects = parseBacklogProjects(cfg).toSet();
     }
     final changeFiles = <String, Map<String, List<String>>>{};
     for (final MapEntry(key: p, value: lines) in files.entries) {
@@ -322,6 +338,7 @@ mixin WorkspaceReload on Workspace {
     _prune(files);
     allTasks = Workspace._sortedBy(_taskOf.values, (t) => t.number);
     allChanges = Workspace._sortedBy([for (final c in _changeOf.values) ?c], (c) => Workspace._num(c.id));
+    _readProjects(cfg ?? const []);
     _filter();
     specs = _specOf.values.toList()..sort((a, b) => a.capability.compareTo(b.capability));
     legacy = [for (final p in files.keys) ...?_legacyOf[p]];

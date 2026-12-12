@@ -659,6 +659,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
     scope: ScopeInfo(
       source: ws.tracking?.elsewhere == true ? ws.tracking!.name : null,
       project: ws.project,
+      warning: ws.projectWarning,
       projectOnly: ws.projectOnly,
       onToggle: toggleProjectOnly,
     ),

@@ -206,7 +206,9 @@ mixin WorkspaceEdits on Workspace {
       number: n,
       title: title,
       status: status,
-      labels: p == null || labels.contains(p) ? labels : [p, ...labels],
+      labels: p == null || projects.of(labels).contains(projects.canonical(p))
+          ? labels
+          : ['${Projects.prefix}${projects.canonical(p)}', ...labels],
       description: description,
       originalNotes: originalNotes,
     );
