@@ -14,8 +14,8 @@ keyboard J/K/Enter/Esc/C and /.
 
 - `tasks/parse.dart`, `tasks/markdown.dart`: pure Dart parsers with unit tests: Backlog.md task
   (YAML header, sections, checklists), OpenSpec change (proposal, tasks.md Build/Verify, design,
-  spec deltas split on ADDED/MODIFIED/REMOVED/RENAMED), living spec, legacy notes, `index.tsv`.
-- `tasks/workspace.dart`: loads the `backlog/`, `openspec/` and `legacy/` files through the
+  spec deltas split on ADDED/MODIFIED/REMOVED/RENAMED), living spec, `index.tsv`.
+- `tasks/workspace.dart`: loads the `backlog/`, `openspec/` files through the
   backend's `files.*` (unsaved Neovim edits show too), links tasks and changes, and keeps them in
   memory (OpenSpec change `ops-tasks-incremental-reload`)
   - the backend's planning watcher names the files that changed (`RepoBackend.planningChanges`):
@@ -104,11 +104,11 @@ keyboard J/K/Enter/Esc/C and /.
 - archiving a change (`Workspace.archive`): `openspec archive` when the CLI is installed,
   else merge its deltas into the living spec (`tasks/archive.dart`) and move the folder
   as `files.move`, marking Done only after that move (a failed write or move leaves the files as they were);
-  new tasks and promoted legacy notes are written as `files.create`.
+  new tasks are written as `files.create`.
   - in local mode the move waits until none of the app's own reads or writes holds a planning file
     (`MoveLock`): Windows refuses to rename a folder with an open file in it
   - closing the local backend stops its planning reads and waits for them, so no file stays open
-- UI: sidebar (Inbox, Deadlines, Tasks, Changes, Specs, Legacy, Milestones), list with grouping,
+- UI: sidebar (Inbox, Deadlines, Tasks, Changes, Specs, Milestones), list with grouping,
   detail panel.
 - The list header (`TaskListHeader`): the title and count on the left, the filter and the view's own
   buttons against the right edge with a margin, in every view
@@ -127,7 +127,7 @@ keyboard J/K/Enter/Esc/C and /.
 - Column labels (`ListColumns`, `listColumns` in `ui/tasks/rows.dart`; TASK-265): a thin row of labels
   between the header and the list, each over the cells it names; no dividers, the rows look as before
   - Tasks: Pri, ID, St, Title, Checks; Changes: St, Title, Task, Archived, Checks; Inbox: ID, Title,
-    Reason; Specs: Requirement, Scenarios, Changes; Legacy: Done, Text, Section; Milestones:
+    Reason; Specs: Requirement, Scenarios, Changes; Milestones:
     Milestone, Date, Changes, Done
   - a click on a label sorts by that column, ascending first; a click on the same label reverses;
     the sorted label is bold with its arrow; a short label's tooltip names the column
@@ -135,7 +135,7 @@ keyboard J/K/Enter/Esc/C and /.
     date of a change, the counts of a spec, a milestone's date, count and progress) have one now
   - the label's sort is the list's sorter: the sort buttons show it (its word), and their cycle
     passes the column-only modes by
-  - Inbox, Specs, Legacy and Milestones had no sorting: they start "as listed" (the order they had)
+  - Inbox, Specs and Milestones had no sorting: they start "as listed" (the order they had)
   - creation time reads `created_date`; when over 80% of the tasks (from 5 tasks up) share one value it is
     not trusted: the order uses a date found inside the task instead (a label `created:YYYY-MM-DD`, else
     `created_at` or `created` in the header; how it is recorded is not settled), and the tooltip says the
@@ -242,7 +242,7 @@ keyboard J/K/Enter/Esc/C and /.
     project pill, and in the Log
   - a change goes with its task; one without a task goes by the project tags in its header's
     `Tags:` line, and is shared when that names no project
-  - the specs and legacy notes always show
+  - the specs always show
   - on by default when `.nvimos` names a project; `a` or the pill in the Facets shows every project's tasks
   - the Facets header says "from <folder>" when the planning folder is outside the repo
   - new tasks get the `project:` label; task numbers count every project's tasks, so they don't collide

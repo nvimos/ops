@@ -76,7 +76,7 @@ void main() {
   });
 
   test('views without a sort before keep their order until a label is clicked', () {
-    for (final s in [b.inboxSort, b.specSort, b.legacySort, b.milestoneSort]) {
+    for (final s in [b.inboxSort, b.specSort, b.milestoneSort]) {
       expect(s.mode.label, 'As listed');
     }
     final listed = Sorter<int>([Sorter.asListed()], descending: true);
@@ -98,7 +98,6 @@ void main() {
       TView.changes: ['St', 'Title', 'Task', 'Archived', 'Checks'],
       TView.inbox: ['ID', 'Title', 'Reason'],
       TView.specs: ['Requirement', 'Scenarios', 'Changes'],
-      TView.legacy: ['Done', 'Text', 'Section'],
       TView.milestones: ['Milestone', 'Date', 'Changes', 'Done'],
     };
     for (final MapEntry(key: v, value: names) in labels.entries) {

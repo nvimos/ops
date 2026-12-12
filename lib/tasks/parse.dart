@@ -126,33 +126,6 @@ List<Change> parseChanges(Map<String, List<String>> files, Map<String, DateTime>
   return out;
 }
 
-/// Top-level checklist items of a legacy notes file, with their nested lines as notes.
-List<LegacyItem> parseLegacy(String file, List<String> lines) {
-  final out = <LegacyItem>[];
-  var section = '';
-  var fence = false;
-  for (var i = 0; i < lines.length; i++) {
-    final l = lines[i];
-    if (l.trimLeft().startsWith('```')) fence = !fence;
-    if (fence) continue;
-    final h = RegExp(r'^#{1,3}\s+(.*)$').firstMatch(l);
-    if (h != null) {
-      section = h.group(1)!.trim();
-      continue;
-    }
-    final c = parseCheck(l, i);
-    if (c == null || c.indent > 0) continue;
-    final notes = <String>[];
-    var j = i + 1;
-    while (j < lines.length && (lines[j].startsWith(' ') || lines[j].startsWith('\t')) && lines[j].trim().isNotEmpty) {
-      notes.add(lines[j].trimRight());
-      j++;
-    }
-    out.add(LegacyItem(file: file, section: section, line: i, done: c.done, text: c.text, notes: notes));
-  }
-  return out;
-}
-
 // Backlog.md milestone files ------------------------------------------------------------------------
 //
 // The format Backlog.md writes (MrLesk/Backlog.md, src/file-system/operations.ts):

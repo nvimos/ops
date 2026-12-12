@@ -95,7 +95,7 @@ void main() {
     final (path, lines) = newTaskFile(
       number: 12,
       title: 'oil: preview wraps',
-      labels: ['legacy', 'todo-2027'],
+      labels: ['docs', 'todo-2027'],
       originalNotes: ['- [ ] oil: preview wraps'],
     );
     expect(path, 'backlog/tasks/task-12 - oil-preview-wraps.md');
@@ -106,7 +106,7 @@ void main() {
         'TASK-12',
         'oil: preview wraps',
         'To Do',
-        ['legacy', 'todo-2027'],
+        ['docs', 'todo-2027'],
         ['- [ ] oil: preview wraps'],
       ],
     );

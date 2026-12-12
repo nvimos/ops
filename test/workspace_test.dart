@@ -36,7 +36,7 @@ Future<void> _fillPlanRepo(Directory d) async {
 }
 
 void main() {
-  test('loads tasks, changes and legacy; links them; follows edits made outside', () async {
+  test('loads tasks, changes, leaves legacy/ unread; links them; follows edits made outside', () async {
     final repo = await planRepo();
     await git(repo, ['branch', 'agent/task-1-first']);
     final nvim = await TestNvim.start(cwd: repo);
@@ -48,11 +48,11 @@ void main() {
     final ws = Workspace(s);
     await until(() => ws.loaded);
     expect(ws.projectName, 'demo');
+    expect(ws.file('legacy/todo-2027.md'), isNull);
     expect(ws.tasks.map((t) => t.id), ['TASK-1', 'TASK-2']);
     final t1 = ws.task('TASK-1')!;
     expect(ws.changeFor(t1)!.id, '1-first');
     expect(ws.branchFor(t1), 'agent/task-1-first');
-    expect(ws.legacy.single.untested, isTrue);
 
     // An agent edits a task file outside Neovim: the workspace reloads on its own.
     await File('${repo.path}/backlog/tasks/task-2 - second.md')

@@ -104,10 +104,6 @@ void main() {
 
     await tap('Changes');
     expect(find.textContaining('first'), findsWidgets);
-    await tap('Legacy notes');
-    expect(find.textContaining('old thing'), findsWidgets);
-    await tap('old thing');
-    expect(find.text('legacy/todo-2027.md'), findsOneWidget);
     await tap('Specs');
     await tap('Milestones');
     expect(find.text('milestone'), findsNothing);

@@ -27,7 +27,7 @@ Flutter for Windows is in `H:\flutter` (`make` sets the path and `PUB_CACHE=H:\p
 - **Add and Ignore**: the file-first list: add, untrack, ignore and delete, with the ignore pane.
 - **Tasks**: Linear-style workspace over `backlog/` and `openspec/`: inbox, task list and board
   views, change details with requirement cards, archive into the living spec, specs, milestones,
-  legacy notes with Promote, Review a task's branch with its Verify list beside the diff, New change
+  Review a task's branch with its Verify list beside the diff, New change
   drafted by an agent.
 - **Repos**: the repositories found around the current folder, with start-dirs as hints.
 - **Settings**, **Log**, **Help**.

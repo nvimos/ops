@@ -37,7 +37,6 @@ void main() {
       },
       {'openspec/changes/3-c/tasks.md': old},
     );
-    ws.legacy = parseLegacy('todo-2027.md', ['- [x] thing; untested', '- [x] tested thing']);
     ws.branches = Branches({
       'current': 'main',
       'branches': [
@@ -48,7 +47,7 @@ void main() {
     ws.ahead['agent/task-3'] = 2;
 
     final items = inbox(ws, seen, now: DateTime(2026, 11, 10));
-    String key(InboxItem i) => '${i.section}: ${i.task?.id ?? i.change?.id ?? i.legacy?.text ?? i.branch?.name}';
+    String key(InboxItem i) => '${i.section}: ${i.task?.id ?? i.change?.id ?? i.branch?.name}';
     expect(items.map(key), [
       '$sinceSection: TASK-1',
       '$sinceSection: TASK-3', // the branch's new commits, shown as its task
@@ -56,7 +55,6 @@ void main() {
       'Branches with unreviewed commits: TASK-3',
       'In progress without a change: TASK-2',
       'Stale active changes: 3-c',
-      'Legacy notes marked untested: thing; untested',
     ]);
     expect(items[2].why, '1 verify steps left');
     ws.dispose();

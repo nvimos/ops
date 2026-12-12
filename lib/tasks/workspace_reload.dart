@@ -273,7 +273,6 @@ mixin WorkspaceReload on Workspace {
   void _forget(String path) {
     _taskOf.remove(path);
     _specOf.remove(path);
-    _legacyOf.remove(path);
     final dir = Workspace._changeDir(path);
     if (dir != null) _changeOf.remove(dir);
   }
@@ -285,7 +284,6 @@ mixin WorkspaceReload on Workspace {
   void _prune(Map<String, List<String>> files) {
     _taskOf.removeWhere((p, _) => !files.containsKey(p));
     _specOf.removeWhere((p, _) => !files.containsKey(p));
-    _legacyOf.removeWhere((p, _) => !files.containsKey(p));
     final dirs = {for (final p in files.keys) ?Workspace._changeDir(p)};
     _changeOf.removeWhere((d, _) => !dirs.contains(d));
   }
@@ -326,8 +324,6 @@ mixin WorkspaceReload on Workspace {
         _taskOf[p] ??= parseTask(p, lines, mtime: _mtimes[p]);
       } else if (_specRe.hasMatch(p)) {
         _specOf[p] ??= parseSpec(p.split('/')[2], Doc(p, lines));
-      } else if (p.startsWith('legacy/') && p.endsWith('.md')) {
-        _legacyOf[p] ??= parseLegacy(p.substring(7), lines);
       } else if (Workspace._changeDir(p) case final dir? when !_changeOf.containsKey(dir)) {
         changeFiles.putIfAbsent(dir, () => {})[p] = lines;
       }
@@ -341,7 +337,6 @@ mixin WorkspaceReload on Workspace {
     _readProjects(cfg ?? const []);
     _filter();
     specs = _specOf.values.toList()..sort((a, b) => a.capability.compareTo(b.capability));
-    legacy = [for (final p in files.keys) ...?_legacyOf[p]];
     milestoneFiles = [
       for (final MapEntry(key: p, value: lines) in files.entries) ?parseMilestoneFile(p, lines),
     ]..sort(Workspace._byDate);

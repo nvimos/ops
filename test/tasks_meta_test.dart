@@ -49,15 +49,4 @@ void main() {
     expect(changes.where((c) => c.archived), isNotEmpty);
     expect(changes.where((c) => c.deltas.isNotEmpty), isNotEmpty);
   }, skip: skip);
-
-  test('legacy notes yield items, some marked untested', () {
-    final items = [
-      for (final f in Directory(
-        '${root.path}/legacy',
-      ).listSync().whereType<File>().where((f) => f.path.endsWith('.md')))
-        ...parseLegacy(rel(f).substring(7), read(f)),
-    ];
-    expect(items.length, greaterThan(50));
-    expect(items.where((i) => i.untested), isNotEmpty);
-  }, skip: skip);
 }

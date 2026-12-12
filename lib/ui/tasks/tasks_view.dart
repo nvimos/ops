@@ -23,14 +23,13 @@ import 'change_detail.dart';
 import 'detail_parts.dart';
 import 'dialogs.dart';
 import 'due_actions.dart';
-import 'legacy_detail.dart';
 import 'milestone_detail.dart';
 import 'rows.dart';
 import 'spec_detail.dart';
 import 'task_detail.dart';
 import 'tasks_nav.dart';
 
-export '../../tasks/browser.dart' show ChangeKey, LegacyKey, SpecKey, MilestoneKey, TView;
+export '../../tasks/browser.dart' show ChangeKey, SpecKey, MilestoneKey, TView;
 
 part 'tasks_debug.dart';
 
@@ -319,11 +318,6 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
     _snack('An agent is drafting the change; it shows up here when done.');
   }
 
-  Future<void> promote(LegacyItem l) {
-    final d = promoteDraft(l);
-    return createTask(title: d.title, labels: d.labels, notes: d.notes);
-  }
-
   Future<void> createTask({String title = '', List<String> labels = const [], List<String> notes = const []}) async {
     final r = await _dialog<NewTask>(NewTaskDialog(statuses: ws.statuses, title: title, labels: labels));
     if (r == null || r.title.trim().isEmpty) return;
@@ -498,7 +492,6 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
   (String, int)? _location(Object? sel) => switch (sel) {
     final String id => ws.task(id) == null ? null : (ws.task(id)!.path, 1),
     ChangeKey(:final dir) => ('$dir/proposal.md', 1),
-    final LegacyKey k => ('legacy/${k.file}', k.line + 1),
     _ => null,
   };
 
@@ -748,7 +741,6 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
       onMove: setChangeMilestone,
       onMoveTask: setMilestone,
     ),
-    final LegacyKey k when ws.legacyAt(k) != null => _legacyDetail(ws.legacyAt(k)!),
     _ => const Empty('Gone: the file moved or was deleted.'),
   };
 
@@ -770,15 +762,4 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
       editorWord: editorWord,
     );
   }
-
-  Widget _legacyDetail(LegacyItem l) => LegacyDetail(
-    item: l,
-    onClose: close,
-    widen: widen,
-    onPromote: () => promote(l),
-    onOpen: hasEditor ? () => openInNeovim('legacy/${l.file}', l.line + 1) : null,
-    editorWord: editorWord,
-    promotedAs: ws.promotedAs(l),
-    onTask: openTask,
-  );
 }

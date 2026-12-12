@@ -14,7 +14,7 @@ import '../timing/ui_timing.dart';
 export 'milestones.dart' show openMilestone;
 
 /// What the Tasks mode's main list shows.
-enum TView { inbox, deadlines, tasks, changes, specs, legacy, milestones }
+enum TView { inbox, deadlines, tasks, changes, specs, milestones }
 
 // Selection keys: what the detail panel shows. A task is selected by its id (String).
 
@@ -29,16 +29,6 @@ class ChangeKey {
   /// The change's folder name: what the debug bar and the copied UI state show.
   @override
   String toString() => dir.split('/').last;
-}
-
-class LegacyKey {
-  const LegacyKey(this.file, this.line);
-  final String file;
-  final int line;
-  @override
-  bool operator ==(Object other) => other is LegacyKey && other.file == file && other.line == line;
-  @override
-  int get hashCode => Object.hash(file, line);
 }
 
 class SpecKey {
@@ -132,13 +122,7 @@ bool taskDone(Task t) => t.archived || t.status == 'Done';
 
 String fmtDate(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
-extension LegacyLookup on Workspace {
-  LegacyItem? legacyAt(LegacyKey k) => legacy.where((l) => l.file == k.file && l.line == k.line).firstOrNull;
-
-  /// A task created from this legacy item (its original notes start with the item's line).
-  String? promotedAs(LegacyItem l) =>
-      tasks.where((t) => t.originalNotes.isNotEmpty && t.originalNotes.first.contains(l.text)).firstOrNull?.id;
-
+extension ArchiveSummary on Workspace {
   /// What archiving [c] will do, one line each, for the confirmation.
   List<String> archiveLines(Change c) {
     final caps = {for (final d in c.deltas) d.capability};
@@ -151,16 +135,8 @@ extension LegacyLookup on Workspace {
   }
 }
 
-/// A new task's fields drafted from a legacy note: the text without commit hashes and
-/// "untested", labelled legacy and its group, the note kept as original notes.
-({String title, List<String> labels, List<String> notes}) promoteDraft(LegacyItem l) => (
-  title: l.text.replaceAll(RegExp(r'\s*\(([0-9a-f]{7,10}(, )?)+\)'), '').replaceAll(RegExp(r';?\s*untested\s*$'), ''),
-  labels: ['legacy', l.group],
-  notes: ['- [${l.done ? 'x' : ' '}] ${l.text}', ...l.notes],
-);
-
 /// A row of the main list: a group header, or an item with its selection key and what it shows
-/// (a Task, Change, Deadline, InboxItem, LegacyItem, Requirement or milestone name).
+/// (a Task, Change, Deadline, InboxItem, Requirement or milestone name).
 class ListRow {
   ListRow.header(String this.title, int this.count) : key = null, data = null;
   ListRow.item(this.key, Object this.data) : title = null, count = null;
@@ -285,7 +261,7 @@ class TaskBrowser extends ChangeNotifier {
 
   /// [query] lowercased, once per keystroke rather than once per item.
   String _q = '';
-  /// Task id (String), ChangeKey, LegacyKey, SpecKey or MilestoneKey; setting it notifies [selection].
+  /// Task id (String), ChangeKey, SpecKey or MilestoneKey; setting it notifies [selection].
   Object? get selected => selection.value;
   set selected(Object? key) => selection.value = key;
 
@@ -328,7 +304,6 @@ class TaskBrowser extends ChangeNotifier {
     NavTarget('Changes', TView.changes, count: ws.changes.where((c) => !c.archived).length),
     NavTarget('Specs', TView.specs, count: ws.specs.fold<int>(0, (n, s) => n + s.requirements.length)),
     NavTarget('Milestones', TView.milestones, count: ws.milestones.length + 1),
-    NavTarget('Legacy notes', TView.legacy, count: ws.legacy.length),
   ];
 
   /// The sidebar's labels by name, or by how many tasks have them (most first).
@@ -507,7 +482,7 @@ class TaskBrowser extends ChangeNotifier {
     why: SortMode<InboxItem>('By reason', 'reason', Icons.info_outline, (a, b) => _byText(a.why, b.why)),
   );
 
-  static String _inboxTitle(InboxItem i) => i.task?.title ?? i.change?.title ?? i.legacy?.text ?? i.branch?.subject ?? '';
+  static String _inboxTitle(InboxItem i) => i.task?.title ?? i.change?.title ?? i.branch?.subject ?? '';
 
   late final inboxSort = _sorter<InboxItem>([Sorter.asListed(), inboxCols.id, inboxCols.title, inboxCols.why]);
 
@@ -520,14 +495,6 @@ class TaskBrowser extends ChangeNotifier {
   );
 
   late final specSort = _sorter<Requirement>([Sorter.asListed(), specCols.name, specCols.scenarios, specCols.changes]);
-
-  late final legacyCols = (
-    done: SortMode<LegacyItem>('By done', 'done', Icons.check_box_outlined, (a, b) => (a.done ? 1 : 0).compareTo(b.done ? 1 : 0)),
-    text: SortMode<LegacyItem>('By text', 'text', Icons.sort_by_alpha, (a, b) => _byText(a.text, b.text)),
-    section: SortMode<LegacyItem>('By section', 'section', Icons.segment, (a, b) => _byText(a.section, b.section)),
-  );
-
-  late final legacySort = _sorter<LegacyItem>([Sorter.asListed(), legacyCols.done, legacyCols.text, legacyCols.section]);
 
   late final milestoneCols = (
     name: SortMode<String>('By name', 'name', Icons.sort_by_alpha, _byText),
@@ -655,7 +622,6 @@ class TaskBrowser extends ChangeNotifier {
     TView.inbox => _inboxRows(),
     TView.deadlines => _deadlineRows(),
     TView.tasks => _taskRows(),
-    TView.legacy => _legacyRows(),
     TView.milestones => _milestoneRows(),
     TView.specs => _specRows(),
     TView.changes => _changeRows(),
@@ -685,11 +651,11 @@ class TaskBrowser extends ChangeNotifier {
       i.task?.id ??
       (i.change != null
           ? ChangeKey(i.change!.dir)
-          : (i.legacy != null ? LegacyKey(i.legacy!.file, i.legacy!.line) : i.branch?.name ?? ''));
+          : i.branch?.name ?? '');
 
   List<ListRow> _inboxRows() {
     final items = inboxSort.sorted(inbox(ws, lastSeen())
-        .where((i) => _matches('${i.task?.title ?? ''} ${i.change?.title ?? ''} ${i.legacy?.text ?? ''} ${i.why}')));
+        .where((i) => _matches('${i.task?.title ?? ''} ${i.change?.title ?? ''} ${i.why}')));
     return grouped([sinceSection, ...attentionSections], groupBy_(items, (i) => [i.section]), _inboxKey);
   }
 
@@ -716,16 +682,6 @@ class TaskBrowser extends ChangeNotifier {
       default:
         return grouped(ws.statuses, groupBy_(tasks, (t) => [t.status]), (t) => t.id);
     }
-  }
-
-  List<ListRow> _legacyRows() {
-    final items = legacySort.sorted(ws.legacy.where((l) => _matches('${l.file} ${l.section} ${l.text} ${l.notes.join(' ')}')));
-    final groups = groupBy_(items, (l) => [l.group]);
-    // Years first, newest on top; then the other notes files by name.
-    bool year(String g) => RegExp(r'^\d{4}$').hasMatch(g);
-    final order = groups.keys.toList()
-      ..sort((a, b) => year(a) != year(b) ? (year(a) ? -1 : 1) : (year(a) ? b.compareTo(a) : a.compareTo(b)));
-    return grouped(order, groups, (l) => LegacyKey(l.file, l.line));
   }
 
   List<ListRow> _milestoneRows() {
@@ -758,7 +714,6 @@ class TaskBrowser extends ChangeNotifier {
     TView.deadlines => 'Deadlines',
     TView.changes => 'Changes',
     TView.specs => 'Specs',
-    TView.legacy => 'Legacy notes',
     TView.milestones => 'Milestones',
     TView.tasks when labelFilter != null => labelFilter!,
     TView.tasks => switch (statusFilter) {

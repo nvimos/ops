@@ -162,33 +162,6 @@ void main() {
     expect(c.stage, 'Active', reason: 'a done check makes the change active');
   });
 
-  test('legacy: top-level checks with nested notes, untested and commits', () {
-    final items = parseLegacy('todo-2027.md', [
-      '# new setup 2027',
-      '',
-      '- [ ] minuet ghost text',
-      '  - candidates: DeepSeek',
-      '- [x] repos for plugins (2492965); untested',
-      '',
-      '## later',
-      '- [ ] other',
-    ]);
-    expect(items.map((i) => (i.section, i.done, i.text)), [
-      ('new setup 2027', false, 'minuet ghost text'),
-      ('new setup 2027', true, 'repos for plugins (2492965); untested'),
-      ('later', false, 'other'),
-    ]);
-    expect(items[0].notes, ['  - candidates: DeepSeek']);
-    expect(
-      [items[1].untested, items[1].commits, items[1].group],
-      [
-        true,
-        ['2492965'],
-        '2027',
-      ],
-    );
-  });
-
   test('spec, milestones and backlog config', () {
     final spec = parseSpec(
       'sidebar',

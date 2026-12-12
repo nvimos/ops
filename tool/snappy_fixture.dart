@@ -8,7 +8,7 @@
 //   (backlog/milestones, backlog/archive/milestones), milestones.md and index.tsv
 // - openspec/specs/<capability>/spec.md, and of each change only proposal.md, tasks.md, design.md and
 //   its spec deltas (specs/<capability>/spec.md); other notes in a change folder are not read
-// Left out: backlog/docs/ (never read), legacy/ (out of the checks' scope, leaving the app).
+// Left out: backlog/docs/ (never read), legacy/ (not read by the app).
 //
 // The checks measure structure: what is counted, listed, linked and how many widgets a detail panel
 // builds follows the front matter, headings, checklists and the number of lines, not how long a

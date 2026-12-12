@@ -105,7 +105,7 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
 
 - `tasks/`: the Tasks mode's data, pure Dart
   - `parse.dart`, `markdown.dart`, `model.dart`: Backlog.md tasks, OpenSpec changes,
-    living specs, legacy notes, milestones
+    living specs, milestones
   - `workspace.dart`: loads the planning files through the backend, links them, keeps them in
     memory and reads again only the files the planning watcher names, filters them by project
   - `projects.dart`: which of a task's tags name a project, the other names of a project, and

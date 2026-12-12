@@ -5,7 +5,7 @@ import '../backend/repo_backend.dart';
 import 'safe_write.dart';
 import 'tree_watch.dart';
 
-/// The watcher of a planning folder (`backlog/`, `openspec/`, `legacy/` and the root's `index.tsv`)
+/// The watcher of a planning folder (`backlog/`, `openspec/` and the root's `index.tsv`)
 /// for the local backend, when the planning lives outside the opened repo (`.nvimos` names
 /// `../nvimos-meta`): the repo watcher doesn't see it. Changes arrive as one [PlanningChange] after
 /// the burst is over (a pull of 30 files is one change), with paths relative to [root].
@@ -28,7 +28,7 @@ class PlanningWatcher {
   }
 
   /// The planning folders, as the Tasks mode reads them.
-  static const dirs = ['backlog', 'openspec', 'legacy'];
+  static const dirs = ['backlog', 'openspec'];
 
   /// A path (relative to the planning folder) the Tasks mode reads, or a folder under one.
   static bool isPlanning(String rel) => rel == 'index.tsv' || dirs.any((d) => rel == d || rel.startsWith('$d/'));

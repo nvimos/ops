@@ -58,7 +58,6 @@ abstract class Workspace extends ChangeNotifier {
   /// Show only this project's tasks (and their changes); off shows every project's.
   bool projectOnly = true;
   List<Spec> specs = [];
-  List<LegacyItem> legacy = [];
   List<Milestone> milestones = [];
 
   /// There are Backlog.md milestone files; without any, the archive months stand in.
@@ -106,7 +105,6 @@ abstract class Workspace extends ChangeNotifier {
   /// Parsed models per file (changes per folder), so an edit re-parses only its own file.
   final _taskOf = <String, Task>{};
   final _specOf = <String, Spec>{};
-  final _legacyOf = <String, List<LegacyItem>>{};
   final _changeOf = <String, Change?>{};
 
   /// Edits made so far, and the edit count when each path was last edited: a load that started
@@ -120,7 +118,7 @@ abstract class Workspace extends ChangeNotifier {
   /// Raw lines of a loaded planning file (or null).
   List<String>? file(String path) => _files[path];
 
-  static const dirs = ['backlog', 'openspec', 'legacy'];
+  static const dirs = ['backlog', 'openspec'];
 
   // Reloading ---------------------------------------------------------------------------------
   //

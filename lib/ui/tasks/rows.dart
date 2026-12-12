@@ -139,7 +139,6 @@ Widget rowContent(Object data, Workspace ws, DateTime today) => switch (data) {
   Task t => TaskRow(t, ws, today),
   Change c => ChangeRow(c, ws, today),
   InboxItem i => InboxRow(i, today),
-  LegacyItem l => LegacyRow(l, ws.promotedAs(l)),
   Requirement r => SpecRow(r, ws),
   String name => MilestoneRow(name, ws),
   _ => const SizedBox(),
@@ -287,14 +286,6 @@ Widget listColumns(TaskBrowser b) => switch (b.view) {
       ColumnLabel('Requirement', mode: b.specCols.name),
       ColumnLabel('Scenarios', mode: b.specCols.scenarios, width: SpecRow.countWidth, right: true),
       ColumnLabel('Changes', mode: b.specCols.changes, width: SpecRow.countWidth, right: true),
-    ],
-  ),
-  TView.legacy => ListColumns(
-    sorter: b.legacySort,
-    columns: (w) => [
-      ColumnLabel('Done', mode: b.legacyCols.done, width: 25),
-      ColumnLabel('Text', mode: b.legacyCols.text),
-      if (w > LegacyRow.wideAt) ColumnLabel('Section', mode: b.legacyCols.section, width: _Section.width, right: true),
     ],
   ),
   TView.milestones => ListColumns(
@@ -499,7 +490,6 @@ class InboxRow extends StatelessWidget {
     final (Widget icon, String id, String title) = switch (i) {
       InboxItem(task: final t?) => (StatusIcon(t.status), t.id, t.title),
       InboxItem(change: final c?) => (StatusIcon(c.stage), 'change', c.title),
-      InboxItem(legacy: final l?) => (const Icon(Icons.history, size: 15, color: C.yellow), l.group, l.text),
       InboxItem(branch: final b?) => (const Icon(Icons.call_split, size: 15, color: C.green), 'branch', b.subject),
       _ => (const SizedBox(width: 14), '', ''),
     };
@@ -543,64 +533,6 @@ class SpecRow extends StatelessWidget {
 
   Widget _count(String? text) =>
       SizedBox(width: countWidth, child: text == null ? null : Align(alignment: Alignment.centerRight, child: _Trailing(text)));
-}
-
-class LegacyRow extends StatelessWidget {
-  const LegacyRow(this.l, this.promoted, {super.key});
-
-  final LegacyItem l;
-  final String? promoted;
-
-  /// From this width the section shows.
-  static const double wideAt = 560;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) => Row(
-      children: [
-        Icon(
-          l.done ? Icons.check_box_rounded : Icons.check_box_outline_blank_rounded,
-          size: 15,
-          color: l.done ? C.faint : C.muted,
-        ),
-        const SizedBox(width: 10),
-        Expanded(child: RichLine(l.text, maxLines: 1, style: T.body.copyWith(color: l.done ? C.muted : C.text))),
-        if (l.untested) ...[const SizedBox(width: 8), const Pill('untested', color: C.yellow)],
-        if (promoted != null) _Promoted(promoted!),
-        if (box.maxWidth > wideAt) _Section(l.section),
-      ],
-    ),
-  );
-}
-
-class _Promoted extends StatelessWidget {
-  const _Promoted(this.id);
-
-  final String id;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 8),
-    child: Text(id, style: const TextStyle(fontSize: 11, fontFamily: mono, color: C.accent)),
-  );
-}
-
-class _Section extends StatelessWidget {
-  const _Section(this.text);
-
-  final String text;
-
-  /// The cell with its gap.
-  static const double width = 170;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(left: 10),
-    child: SizedBox(
-      width: width - 10,
-      child: Text(text, style: T.tiny, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right),
-    ),
-  );
 }
 
 class MilestoneRow extends StatelessWidget {

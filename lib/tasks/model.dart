@@ -298,37 +298,6 @@ class Spec {
   final List<Requirement> requirements;
 }
 
-/// One top-level checklist bullet of the old notes in `legacy/`.
-class LegacyItem {
-  LegacyItem({
-    required this.file,
-    required this.section,
-    required this.line,
-    required this.done,
-    required this.text,
-    required this.notes,
-  });
-
-  final String file;
-  final String section;
-  final int line;
-  final bool done;
-  final String text;
-  final List<String> notes;
-
-  bool get untested => '$text ${notes.join(' ')}'.toLowerCase().contains('untested');
-
-  /// Short commit hashes mentioned in the item, e.g. `(b829ae5)`.
-  List<String> get commits =>
-      RegExp(r'\b[0-9a-f]{7,10}\b').allMatches('$text ${notes.join(' ')}').map((m) => m.group(0)!).toSet().toList();
-
-  /// Group key: the year in the file name (todo-2027.md), else the file name.
-  String get group {
-    final m = RegExp(r'(20\d\d)').firstMatch(file);
-    return m?.group(1) ?? file.replaceAll('.md', '');
-  }
-}
-
 /// A milestone: a name and the date it closes. Changes planned for it (their task's `milestone:`)
 /// belong to it, and so do unplanned changes archived on or before it (and after the previous one).
 ///
