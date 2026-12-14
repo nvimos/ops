@@ -30,9 +30,8 @@ List<List<int>> splitColumns(List<int> heights, int columns) {
   return best;
 }
 
-/// The Help mode: every key the app has, by where it works, in one or two columns.
-/// `/` starts a search: the field takes the keyboard, and the text that matches what is typed is
-/// highlighted; `/` again clears the field and the highlights.
+/// The Help mode: every key the app has, by where it works, in one or two columns. `/` starts a
+/// search: the field takes the keyboard, matching text is highlighted; `/` again clears both.
 class HelpView extends StatefulWidget {
   const HelpView({super.key, this.onLeave});
 
@@ -46,8 +45,7 @@ class HelpView extends StatefulWidget {
 class HelpViewState extends State<HelpView> {
   static const _columnWidth = 360.0;
 
-  /// The least a column may be, at rest and while the window edge moves; below this the table is
-  /// kept and its right edge is clipped.
+  /// The least a column may be; below this the table is kept and its right edge is clipped.
   static const _minColumnWidth = 250.0;
 
   /// The padding of the table around its columns (20 left, 20 right).
@@ -72,8 +70,9 @@ class HelpViewState extends State<HelpView> {
   /// stop on it between two keys.
   final _selectionFocus = FocusNode(debugLabel: 'help selection', skipTraversal: true);
 
-  /// The heights of the key groups: the split depends on them, not on the width.
+  /// The heights of the key groups and their splits for each column count: neither depends on width.
   late final _heights = [for (final g in keyTable) g.$2.length + 2];
+  late final _splits = [for (var c = 1; c <= _maxColumns; c++) splitColumns(_heights, c)];
 
   /// The table cached for a column count and query. A width change inside the same structure only
   /// needs a new layout; one across columns rebuilds it.
@@ -84,15 +83,13 @@ class HelpViewState extends State<HelpView> {
   /// The width the cached table was laid out for, and the window width it last settled at.
   double _layoutWidth = 0, _settledWidth = 0, _latestWidth = 0;
 
-  /// A window drag: the table is frozen, scaled to the new width, and reflowed once the width has
-  /// been still for [quiet]. There is no reliable end event for a window resize.
+  /// A window drag freezes, scales and reflows once still for [quiet]; there is no reliable end event.
   bool _resizing = false;
   Timer? _resizeTimer;
   static const quiet = Duration(milliseconds: 150);
 
-  /// The frame time of a width change that reflowed at once. A one-off jump (the rail toggled, a
-  /// side pane opened) reflows directly; only a second change within [quiet] starts the freeze.
-  /// The frame timestamp, not a Stopwatch: widget tests advance the frame clock with `pump`.
+  /// The frame time of a width change that reflowed at once. A one-off jump reflows directly; only
+  /// a second change within [quiet] starts the freeze. Frame timestamp, not a Stopwatch: tests pump it.
   Duration? _recentChangeAt;
 
   /// A width change is being timed, from the new layout to the frame on screen (`help.resize`).
@@ -324,7 +321,7 @@ class HelpViewState extends State<HelpView> {
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: _columnGap,
       children: [
-        for (final c in splitColumns(_heights, count))
+        for (final c in _splits[count - 1])
           Expanded(
             child: _KeyColumn(groups: c, query: _columnQuery, compact: compact, nodeFor: _keyNode),
           ),
@@ -332,13 +329,16 @@ class HelpViewState extends State<HelpView> {
     ),
   );
 
-  /// Lay the table out for the current width: the normal, wrapping rows, at the column count the
-  /// width allows and never narrower than the 250 px floor.
+  /// Lay the table out for the current width: wrapping rows at the column count allowed, at least the floor.
   void _settle(double width) {
     _resizeTimer?.cancel();
     _resizeTimer = null;
-    final count = _countFor(width);
-    _build(count, max(width, _floorWidth(count)), compact: false);
+    final count = _countFor(width), layout = max(width, _floorWidth(count));
+    if (_resizing || _columnArea == null || _columnCount != count || _columnQuery != _search.text) {
+      _build(count, layout, compact: false);
+    } else {
+      _layoutWidth = layout;
+    }
     _resizing = false;
     _settledWidth = width;
   }
