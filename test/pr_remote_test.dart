@@ -136,6 +136,20 @@ void main() {
     expect(pr.fastForwards, isEmpty);
   });
 
+  test('base and head on the same branch behind mention it once', () async {
+    final (repo, pr) = await _open();
+    final peer = await repo.peer();
+    await repo.peerPush(peer, 'main');
+    await git(repo.work, ['fetch', '-q', 'origin']);
+    await pr.refresh();
+    pr.pick(base: 'main', head: 'main');
+    await _settled(pr);
+
+    final offers = pr.fastForwards;
+    expect(offers.map((o) => o.branch), ['main']);
+    expect((offers.single.upstream, offers.single.behind), ('origin/main', 1));
+  });
+
   test('Fast-forward moves the checked-out base and the bar goes; another branch moves too', () async {
     final (repo, pr) = await _open();
     await git(repo.work, ['branch', 'topic', 'main']);
@@ -226,6 +240,26 @@ void main() {
       await t.pump(const Duration(milliseconds: 20));
     }
     expect(backend.forwarded, ['main stash']);
+  });
+
+  testWidgets('the view draws base and head on the same behind branch with one fast-forward bar', (t) async {
+    final backend = _RemoteView();
+    final s = Session()
+      ..backend = backend
+      ..repo = RepoInfo({'cwd': '/webshop', 'root': '/webshop', 'head': 'main'});
+    final pr = PrState(s);
+    addTearDown(s.dispose);
+    addTearDown(pr.dispose);
+    await t.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    pr.pick(base: 'main', head: 'main');
+    await t.pumpWidget(SessionScope(session: s, child: MaterialApp(theme: buildTheme(), home: Scaffold(body: PrView(state: pr)))));
+    for (var i = 0; i < 10; i++) {
+      await t.pump(const Duration(milliseconds: 20));
+    }
+    expect(pr.fastForwards.map((o) => o.branch), ['main']);
+    expect(find.byType(FastForwardBar), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('the fast-forward modal: Cancel moves nothing and brings the bar back', (t) async {

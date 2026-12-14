@@ -81,11 +81,14 @@ class PrState extends ChangeNotifier {
   final Set<String> _forwarding = {};
 
   /// The local sides behind their upstream with nothing of their own, bar closed or not.
-  List<FastForwardOffer> get fastForwards => [
-    for (final (name, remote) in [(base, baseRemote), (head, headRemote)])
-      if (name != null && !remote && !_forwarding.contains(name))
-        if (remotes.offerFor(name) case final o? when _closedAt[name] != o.sha) o,
-  ];
+  List<FastForwardOffer> get fastForwards {
+    final seen = <String>{};
+    return [
+      for (final (name, remote) in [(base, baseRemote), (head, headRemote)])
+        if (name != null && !remote && !_forwarding.contains(name) && seen.add(name))
+          if (remotes.offerFor(name) case final o? when _closedAt[name] != o.sha) o,
+    ];
+  }
 
   /// The bar's close button: gone until the upstream moves.
   void closeFastForward(FastForwardOffer o) {
