@@ -215,6 +215,33 @@ void main() {
     expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
   });
 
+  test('an untracked file beside a rename is not its target: preflight is read-only and the merge goes ahead', () async {
+    await temp.write('b.txt', _b);
+    await commitAll('five lines');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.git(['mv', 'b.txt', 'renamed.txt']);
+    await commitAll('rename');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('renamed.txt.notes', 'my notes\n');
+    final before = await sha('main');
+    final statusBefore = (await temp.git(['status', '--porcelain', '--untracked-files=all'])).stdout.toString();
+
+    final check = await backend.mergeCheck('main', 'feature');
+    expect(check.files, isEmpty, reason: 'an untracked file is not an edit to a merged file');
+    expect(await sha('main'), before, reason: 'preflight does not move the branch');
+    expect((await temp.git(['status', '--porcelain', '--untracked-files=all'])).stdout.toString(), statusBefore,
+        reason: 'preflight changes nothing in the folder');
+    expect(read('renamed.txt.notes'), 'my notes\n');
+    expect(File('${temp.path}/renamed.txt').existsSync(), isFalse);
+    expect((await temp.git(['stash', 'list'])).stdout.toString().trim(), isEmpty);
+
+    final r = await backend.merge('main', 'feature');
+    expect(r.commit, await sha('main'));
+    expect(read('renamed.txt'), _b);
+    expect(File('${temp.path}/b.txt').existsSync(), isFalse);
+    expect(read('renamed.txt.notes'), 'my notes\n', reason: 'the untracked file stays');
+  });
+
   test('when the folder cannot be brought forward the branch is put back', () async {
     await editing(null);
     final before = await sha('main');
