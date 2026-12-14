@@ -71,7 +71,7 @@ kill_flag = $(if $(kill),-Kill)
 # build/windows/x64/runner/Debug, the exe run and live use.
 dev: ## debug exe (fast, PDF off; kill=1)
 	pwsh -NoProfile -File tool/free_exe.ps1 -Exe 'build/windows/x64/runner/Debug/ops.exe' $(kill_flag)
-	$(flutter) build windows --debug
+	$(flutter) build windows --debug --no-pub
 
 version ?= $(shell pwsh -NoProfile -Command "Get-Date -Format yyyy-MM-dd")
 

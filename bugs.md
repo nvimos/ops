@@ -1,5 +1,42 @@
 # Bugs
 
+## improvement: search/filter several terms
+
+by default
+
+one two -> match only items that have both
+
+a little button in the search field must toggle
+and/or
+
+or mode
+
+one two -> items matching either search term
+
+additionally: implement grammar
+
+AND (&&) , OR (||), ANY (*)
+
+eg ANYfoo.txt matches barfoo.txt and moofoo.txt
+
+
+additionally: implement regex
+
+needs some thought....
+
+
+## restart in non-live
+
+the restart button should just restart the exe in non-live mode
+
+current notification:
+
+    this app was not started by `flutter run`: no hotRestart service
+
+## .gitignore stale
+
+changing in external editor does not reload rules
+
 ## `gi` does not return to the directory filter after moving down the list
 
 Directories mode: `gi` from the list does not focus the filter field, so the typed keys are not

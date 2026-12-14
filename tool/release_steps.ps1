@@ -29,7 +29,7 @@ $pathBefore = $null
 try {
   & "$PSScriptRoot/configure.ps1" -AllOn -Flutter $Flutter
   $pathBefore = Use-ShortBuildPath -FlutterBat $Flutter
-  Invoke-Native $Flutter @('build', 'windows', '--release')
+  Invoke-Native $Flutter @('build', 'windows', '--release', '--no-pub')
   # A hashtable: splatting an array would pass '-Zip' as a value, not as the switch.
   $dist = @{ Single = $true; Zip = $Mode -eq 'release' }
   & "$PSScriptRoot/dist.ps1" -Version $Version @dist
