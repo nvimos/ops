@@ -107,6 +107,15 @@ Future<void> _pause(WidgetTester t) async {
   await t.pump(const Duration(milliseconds: 400));
 }
 
+/// The checkout briefly removes a file while git rewrites it, so a poll treats it as not yet there.
+bool _changed(File file, String from) {
+  try {
+    return file.readAsStringSync() != from;
+  } on PathNotFoundException {
+    return false;
+  }
+}
+
 /// After an action went through: let the refresh that follows it finish, or its processes' timers
 /// are still pending when the test ends.
 Future<void> _settle(WidgetTester t) => pumpUntil(t, () => false, timeout: const Duration(seconds: 3));
@@ -138,7 +147,7 @@ void main() {
     await t.tap(bar);
     await _until(t, question);
     await t.tap(find.text('Fast-forward and overwrite'));
-    await pumpUntil(t, () => b.read('local.cfg') != 'mine\n');
+    await pumpUntil(t, () => _changed(b.file('local.cfg'), 'mine\n'));
     await _settle(t);
     expect(b.read('local.cfg'), isNot('mine\n'));
   }, timeout: _long);
@@ -206,7 +215,7 @@ void main() {
     await o.pick(t, view, 'other');
     await _until(t, question);
     await t.tap(find.text('Switch and overwrite'));
-    await pumpUntil(t, () => o.read('local.cfg') != 'mine\n');
+    await pumpUntil(t, () => _changed(o.file('local.cfg'), 'mine\n'));
     await _settle(t);
     expect([o.read('local.cfg'), await t.runAsync(o.branch)], ['theirs\n', 'other']);
   }, timeout: _long);
