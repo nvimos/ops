@@ -79,6 +79,40 @@ void main() {
     }
   });
 
+  testWidgets('a width change within the same columns keeps the key rows and spans, layout only', (tester) async {
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: HelpView())));
+
+    List<RichText> texts() => tester.widgetList<RichText>(find.byType(RichText)).toList();
+    List<Table> tables() => tester.widgetList<Table>(find.byType(Table)).toList();
+    final beforeTexts = texts(), beforeTables = tables();
+    expect(beforeTables, hasLength(keyTable.length));
+    final width = tester.getSize(find.byType(Table).first).width;
+
+    // Same column count, new width: only layout, no key row or span is built again.
+    tester.view.physicalSize = const Size(1250, 900);
+    await tester.pump();
+    final afterTexts = texts(), afterTables = tables();
+    expect(afterTexts.length, beforeTexts.length);
+    for (var i = 0; i < beforeTexts.length; i++) {
+      expect(identical(beforeTexts[i], afterTexts[i]), isTrue, reason: 'a width-only change rebuilt text $i');
+    }
+    for (var i = 0; i < beforeTables.length; i++) {
+      expect(identical(beforeTables[i], afterTables[i]), isTrue, reason: 'a width-only change rebuilt key table $i');
+    }
+    expect(tester.getSize(find.byType(Table).first).width, greaterThan(width), reason: 'laid out at the new width');
+
+    // A new column count builds the table anew.
+    tester.view.physicalSize = const Size(700, 900);
+    await tester.pump();
+    final one = tables();
+    expect(one, hasLength(keyTable.length));
+    expect(identical(one.first, beforeTables.first), isFalse, reason: 'crossing a column count rebuilds');
+    expect(texts().any((r) => !beforeTexts.contains(r)), isTrue, reason: 'with its key rows and spans');
+  });
+
   testWidgets('a drag freezes the table: one compact rebuild, then only layout', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
