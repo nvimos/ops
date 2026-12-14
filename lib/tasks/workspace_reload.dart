@@ -117,7 +117,7 @@ mixin WorkspaceReload on Workspace {
     if (mine.isEmpty) return;
     final span = UiTiming.instance.span('tasks.loadPaths');
     final gen = _gen;
-    final edits = _edits;
+    final writeGen = _writeGen;
     final when = {...mtimes};
     try {
       final read = <String>{for (final p in mine) if (_wanted(p) || p == 'index.tsv') p};
@@ -138,7 +138,7 @@ mixin WorkspaceReload on Workspace {
       var changed = false;
       for (final t in texts) {
         final p = t.path;
-        if ((_editedAt[p] ?? 0) > edits) continue; // edited in Ops meanwhile: the edit is newer
+        if (_writeAfter(p, writeGen)) continue; // a write after this read began is newer
         if (!t.exists) {
           if (_files.remove(p) != null) {
             _mtimes.remove(p);
@@ -203,7 +203,7 @@ mixin WorkspaceReload on Workspace {
     if (b == null) return;
     final span = UiTiming.instance.span('tasks.load');
     final gen = ++_gen;
-    final edits = _edits;
+    final writeGen = _writeGen;
     loading = true;
     _notify();
     try {
@@ -218,9 +218,9 @@ mixin WorkspaceReload on Workspace {
         for (final t in texts)
           if (t.exists) t.path: t.lines,
       };
-      // Edited while this load ran: the edit is newer than what was read.
-      for (final MapEntry(key: p, value: at) in _editedAt.entries) {
-        if (at > edits && _files[p] != null) fresh[p] = _files[p]!;
+      // Written while this load ran: the write (its optimistic text) is newer than what was read.
+      for (final p in _files.keys) {
+        if (_writeAfter(p, writeGen)) fresh[p] = _files[p]!;
       }
       _mtimes = {for (final e in entries) e.path: e.mtime};
       _invalidate(fresh);

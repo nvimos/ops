@@ -73,11 +73,13 @@ mixin WorkspaceMilestones on Workspace {
     final span = UiTiming.instance.span('tasks.createMilestone');
     final (path, lines) = newMilestoneFile(nextMilestoneId(milestoneFiles), title, due: due);
     _files[path] = lines;
+    _beginWrite(path);
     _ownWrites[path] = DateTime.now();
     _rebuild();
     _notify();
     span.markPainted();
     final err = await session.run((b) => b.create(path, lines));
+    _endWrite(path);
     _ownWrites[path] = DateTime.now();
     if (err != null) await load();
     span.end();

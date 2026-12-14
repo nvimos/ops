@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:nvimos_poc/local/local_backend.dart';
 import 'package:nvimos_poc/state/prefs.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/tasks/browser.dart';
@@ -88,14 +90,6 @@ Future<void> settle(WidgetTester t, [bool Function()? done]) async {
     if (i >= 3 && (done == null || done())) break;
   }
   await t.pump(const Duration(milliseconds: 300));
-}
-
-/// Before the next edit: let the watcher's report of the last write be read. A read that is under way
-/// while a write has not landed yet puts the old text back in memory (any edit, not only dates).
-Future<void> quiet(WidgetTester t) async {
-  await settle(t);
-  await t.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
-  await settle(t);
 }
 
 Finder navItem(String label) => find.ancestor(of: find.text(label), matching: find.byType(NavItem));
@@ -187,7 +181,6 @@ void main() {
     expect(find.byType(DeadlineRow), findsNothing);
     expect(navCount(t, 'Deadlines'), 0);
     expect(find.textContaining('Nothing open has a date'), findsOneWidget);
-    await quiet(t);
 
     await t.tap(navItem('All tasks'));
     await t.pump(const Duration(milliseconds: 300));
@@ -204,11 +197,9 @@ void main() {
     expect(find.descendant(of: row, matching: find.byType(DueLabel)), findsOneWidget);
     await expectTooltipsInSemantics(t);
 
-    await quiet(t);
     await pickDue(t, 'No date');
     await settle(t, () => o.read(one) == before);
     expect(o.read(one), before);
-    await quiet(t);
 
     // A typed date: a text that is no date keeps the dialog, a date is written.
     await pickDue(t, 'Pick a date…');
@@ -221,6 +212,49 @@ void main() {
     await t.pumpAndSettle();
     await settle(t, () => o.read(one).contains('2031-02-03'));
     expect(o.read(one), contains("due_date: '2031-02-03'\n"));
+    await close(t, o);
+  });
+
+  testWidgets('a watcher read during a slow write does not put the old date back', (t) async {
+    final before = taskFile(1, 'slow task');
+    final o = await open(t, {one: before});
+    await goDeadlines(t);
+    expect(find.byType(DeadlineRow), findsNothing);
+
+    final backend = o.session.backend! as LocalBackend;
+    var writing = false;
+    final release = Completer<void>();
+    backend.files.beforeWrite = (path) async {
+      if (path != one) return;
+      writing = true;
+      await release.future;
+    };
+    late Future<String?> edit;
+    await t.runAsync(() async {
+      edit = o.ws.setTaskDue(o.ws.task('TASK-1')!, inDays(7));
+      while (!writing) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+    });
+    await t.pump();
+    expect(find.byType(DeadlineRow), findsOneWidget);
+    expect(o.ws.task('TASK-1')!.dueRaw, inDays(7));
+
+    // A read (a full watcher reload) runs while the write is still on its way, so it sees the old
+    // text on disk.
+    await t.runAsync(() => o.ws.load());
+    await t.pump();
+    expect(find.byType(DeadlineRow), findsOneWidget);
+    expect(o.ws.task('TASK-1')!.dueRaw, inDays(7));
+
+    await t.runAsync(() async {
+      release.complete();
+      await edit;
+    });
+    await settle(t, () => o.read(one).contains("due_date: '${inDays(7)}'"));
+    expect(o.ws.task('TASK-1')!.dueRaw, inDays(7));
+    expect(find.byType(DeadlineRow), findsOneWidget);
+    expect(find.textContaining('slow task', findRichText: true), findsWidgets);
     await close(t, o);
   });
 
