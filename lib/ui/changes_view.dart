@@ -336,13 +336,15 @@ class ChangesViewState extends State<ChangesView> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
-    if (_messageFocus.hasFocus || hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) {
-      return KeyEventResult.ignored;
-    }
-    if (_branchFocus.hasFocus) return _branchKey(e, hw);
-    final page = pageKey(e);
+    final mods = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed;
+    // Ctrl+Alt is AltGr, which types characters (`{`, `}`, `[`, `]` on many layouts): it goes on to
+    // the key sequence; other modifiers are not plain commands.
+    final altGr = hw.isControlPressed && hw.isAltPressed && !hw.isMetaPressed;
+    if (_messageFocus.hasFocus || (mods && !altGr)) return KeyEventResult.ignored;
+    if (_branchFocus.hasFocus) return mods ? KeyEventResult.ignored : _branchKey(e, hw);
+    final page = mods ? null : pageKey(e);
     final action = switch (e.logicalKey) {
-      LogicalKeyboardKey.tab => () => _tab(delta: hw.isShiftPressed ? -1 : 1),
+      LogicalKeyboardKey.tab when !mods => () => _tab(delta: hw.isShiftPressed ? -1 : 1),
       _ when page != null => () => st.page(page),
       _ => null,
     };
@@ -352,12 +354,12 @@ class ChangesViewState extends State<ChangesView> {
     }
     // The arrows, hjkl and wasd are one set of keys (see nav_keys.dart); a pending `z` or `g`
     // owns the next key (zw).
-    final nav = _keys.pending ? null : navKey(e);
+    final nav = _keys.pending || mods ? null : navKey(e);
     if (nav != null) {
       _navigate(nav);
       return KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   // Layout -------------------------------------------------------------------------------------

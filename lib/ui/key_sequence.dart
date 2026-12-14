@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
+import 'nav_keys.dart';
+
 /// Vim-style key commands: single keys ("v"), sequences ("gs", "]f") and sequences with a count
 /// ("2gi"), the keys typed within a second of each other. [press] returns whether the key was used
 /// (the start of a longer sequence is).
@@ -15,7 +17,18 @@ class KeySequence {
   String _typed = '';
   Timer? _timer;
 
-  bool press(String? ch) {
+  /// Runs a command from the key event, applying the modifier rule through [commandChar]. A letter
+  /// with no character is looked up by its logical key when no modifier is held (some live Windows
+  /// key paths omit the character; widget tests always set it).
+  bool press(KeyEvent e) {
+    final ch = commandChar(e);
+    if (ch != null) return _press(ch);
+    final hw = HardwareKeyboard.instance;
+    if (hw.isShiftPressed || hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) return false;
+    return pressLogical(e.logicalKey);
+  }
+
+  bool _press(String? ch) {
     if (ch == null || ch.isEmpty) return false;
     final seq = _typed + ch;
     _clear();
@@ -29,11 +42,10 @@ class KeySequence {
     return action != null;
   }
 
-  /// Like [press], but from a letter's [LogicalKeyboardKey] when [KeyEvent.character] is null
-  /// (some live Windows key paths omit it; widget tests always set character).
+  /// From a letter's [LogicalKeyboardKey], the fallback when [KeyEvent.character] is null.
   bool pressLogical(LogicalKeyboardKey key) {
     final ch = _letter(key);
-    return ch == null ? false : press(ch);
+    return ch == null ? false : _press(ch);
   }
 
   /// The start of a longer sequence was typed: the next key belongs to it (the `w` of `zw`).

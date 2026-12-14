@@ -260,7 +260,7 @@ class HistoryViewState extends State<HistoryView> {
     // before the motion keys: a capital L is Right, big, to them
     if (!_keys.pending && _subViewKey(commandChar(e))) return KeyEventResult.handled;
     final nav = _keys.pending ? null : navKey(e);
-    if (nav == null) return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
+    if (nav == null) return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
     if (nav.vertical) {
       st.pane.value == HistoryPane.diff ? _scrollDiff(nav.delta * (nav.big ? 10 : 3)) : _move(nav.delta * (nav.big ? 10 : 1));
     } else if (nav.dir == NavDir.left && st.pane.value == HistoryPane.list) {

@@ -235,7 +235,7 @@ class DirsViewState extends State<DirsView> {
       _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => null,
       _ when pageKey(e) != null => () => _page(pageKey(e)!),
       LogicalKeyboardKey.enter => _pickCursor,
-      _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
+      _ when commandChar(e) == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.tab => hw.isShiftPressed ? _filterFocus.requestFocus : _toRail,
       LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
       LogicalKeyboardKey.escape when e is KeyDownEvent => _showStart,
@@ -252,12 +252,8 @@ class DirsViewState extends State<DirsView> {
       if (nav.dir == NavDir.left) _toRail();
       return KeyEventResult.handled;
     }
-    // Character first; unshifted logical letter when character is null (live Windows path for `gi`).
-    if (_keys.press(commandChar(e))) return KeyEventResult.handled;
-    if (e.character != null || hw.isShiftPressed) return KeyEventResult.ignored;
-    // Not a plain letter. Only the fallback is gated: AltGr (Ctrl+Alt) types `{` and `}` above.
-    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) return KeyEventResult.ignored;
-    return _keys.pressLogical(k) ? KeyEventResult.handled : KeyEventResult.ignored;
+    // The sequence applies the modifier rule and the unshifted logical fallback for `gi`.
+    return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// Esc with the keyboard on the view itself (a click beside the start screen's controls).

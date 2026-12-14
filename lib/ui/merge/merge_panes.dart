@@ -120,7 +120,8 @@ class _MergePanesState extends State<MergePanes> {
   KeyEventResult _onKey(FocusNode _, KeyEvent e) {
     if (e is! KeyDownEvent) return KeyEventResult.ignored;
     final at = _state.cursor;
-    if (HardwareKeyboard.instance.isAltPressed && at != null) {
+    final hw = HardwareKeyboard.instance;
+    if (hw.isAltPressed && !hw.isControlPressed && !hw.isMetaPressed && at != null) {
       final pick = switch (e.logicalKey) {
         LogicalKeyboardKey.arrowLeft => () => _state.takeOurs(at),
         LogicalKeyboardKey.arrowRight => () => _state.takeTheirs(at),
@@ -131,7 +132,7 @@ class _MergePanesState extends State<MergePanes> {
       pick?.call();
       return pick == null ? KeyEventResult.ignored : KeyEventResult.handled;
     }
-    return _keys.press(e.character) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   @override

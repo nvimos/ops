@@ -404,27 +404,35 @@ void main() {
     expect(state.calls.length, 2);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('Alt+letter is not the list command: Alt+X does not delete', (t) async {
+  testWidgets('Alt or Meta with a letter is not the list command: Alt+X does not delete', (t) async {
     await mount(t);
-    await t.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
-    for (final (key, ch) in [(LogicalKeyboardKey.keyX, 'x'), (LogicalKeyboardKey.keyT, 't'), (LogicalKeyboardKey.keyU, 'u')]) {
-      await t.sendKeyDownEvent(key, character: ch);
-      await t.sendKeyUpEvent(key);
+    for (final modifier in [LogicalKeyboardKey.altLeft, LogicalKeyboardKey.metaLeft]) {
+      await t.sendKeyDownEvent(modifier);
+      for (final (key, ch) in [(LogicalKeyboardKey.keyX, 'x'), (LogicalKeyboardKey.keyT, 't'), (LogicalKeyboardKey.keyU, 'u')]) {
+        await t.sendKeyDownEvent(key, character: ch);
+        await t.sendKeyUpEvent(key);
+      }
+      await t.sendKeyUpEvent(modifier);
     }
-    await t.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
     await t.pumpAndSettle();
     expect(state.calls, isEmpty);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyT, character: 't');
+    await t.pump();
+    expect(state.calls, ['track clash.txt'], reason: 'the plain letter still runs its command');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets('AltGr (Ctrl+Alt) still types the brace commands', (t) async {
+  testWidgets('AltGr (Ctrl+Alt) still types the brace commands and a letter command', (t) async {
     await mount(t);
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyDownEvent(LogicalKeyboardKey.altRight);
     await t.sendKeyDownEvent(LogicalKeyboardKey.digit0, character: '}');
     await t.sendKeyUpEvent(LogicalKeyboardKey.digit0);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.keyV, character: 'v');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.keyV);
     await t.sendKeyUpEvent(LogicalKeyboardKey.altRight);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pump();
     expect(state.cursor, 3);
+    expect(find.byType(PreviewPane), findsOneWidget, reason: 'AltGr+V is typing v, which switches the side pane');
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

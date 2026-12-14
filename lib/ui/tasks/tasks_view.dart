@@ -512,7 +512,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
       LogicalKeyboardKey.enter when pane == TasksPane.nav => _right,
       LogicalKeyboardKey.enter when browser.selected == null => () => move(1),
       LogicalKeyboardKey.escape when browser.selected != null => close,
-      _ when e.character == '/' => filterFocus.requestFocus, // the character: `?` shares the key
+      _ when commandChar(e) == '/' => filterFocus.requestFocus, // the character: `?` shares the key
       LogicalKeyboardKey.period when browser.selected != null => toggleWide,
       // Tab goes round: rail, Facets, filter, list, rail.
       LogicalKeyboardKey.tab => (pane == TasksPane.nav) != hw.isShiftPressed
@@ -535,7 +535,7 @@ class TasksViewState extends State<TasksView> with TaskDueActions implements Tas
       _navigate(nav);
       return KeyEventResult.handled;
     }
-    return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// In the filter: Esc, Enter or Tab go back to the list, arrow down also moves into it.

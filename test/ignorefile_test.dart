@@ -415,6 +415,25 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.keyK); // up: the .gitignore in src
     await t.pump();
     expect(choice.target.kind, IgnoreTargetKind.folderGitignore);
+
+    Future<void> mod(List<LogicalKeyboardKey> mods, LogicalKeyboardKey key, String ch) async {
+      for (final m in mods) {
+        await t.sendKeyDownEvent(m);
+      }
+      await t.sendKeyEvent(key, character: ch);
+      for (final m in mods.reversed) {
+        await t.sendKeyUpEvent(m);
+      }
+      await t.pump();
+    }
+
+    await mod([LogicalKeyboardKey.altLeft], LogicalKeyboardKey.digit1, '1');
+    await mod([LogicalKeyboardKey.metaLeft], LogicalKeyboardKey.digit2, '2');
+    expect(choice.scope, IgnoreScope.folder, reason: 'Alt and Meta digits are not scope keys');
+    await mod([], LogicalKeyboardKey.keyF, 'f');
+    expect(choice.scope, IgnoreScope.file, reason: 'plain f picks this file');
+    await mod([LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight], LogicalKeyboardKey.digit2, '2');
+    expect(choice.scope, IgnoreScope.extension, reason: 'Ctrl+Alt is AltGr: typing 2 picks this extension');
   });
 
   testWidgets('the pane shows the two panes, with the hover buttons on the lines', (t) async {

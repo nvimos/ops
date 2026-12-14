@@ -24,15 +24,17 @@ void main() {
       'gi': () => log.add('gi'),
       '2gi': () => log.add('2gi'),
     }, timeout: const Duration(milliseconds: 20));
-    k.press('i');
-    k.press('g');
-    k.press('i');
-    k.press('2');
-    k.press('g');
-    k.press('i');
-    k.press('2');
-    k.press('x'); // not a command: dropped
-    k.press('i');
+    KeyDownEvent key(LogicalKeyboardKey logical, String ch) =>
+        KeyDownEvent(physicalKey: PhysicalKeyboardKey.keyA, logicalKey: logical, character: ch, timeStamp: Duration.zero);
+    k.press(key(LogicalKeyboardKey.keyI, 'i'));
+    k.press(key(LogicalKeyboardKey.keyG, 'g'));
+    k.press(key(LogicalKeyboardKey.keyI, 'i'));
+    k.press(key(LogicalKeyboardKey.digit2, '2'));
+    k.press(key(LogicalKeyboardKey.keyG, 'g'));
+    k.press(key(LogicalKeyboardKey.keyI, 'i'));
+    k.press(key(LogicalKeyboardKey.digit2, '2'));
+    k.press(key(LogicalKeyboardKey.keyX, 'x')); // not a command: dropped
+    k.press(key(LogicalKeyboardKey.keyI, 'i'));
     expect(log, ['i', 'gi', '2gi', 'i']);
     k.dispose();
   });

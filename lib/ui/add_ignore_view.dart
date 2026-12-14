@@ -553,7 +553,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
       _navigate(e, nav, hw.isShiftPressed);
       return KeyEventResult.handled;
     }
-    return _keys.press(commandChar(e)) ? KeyEventResult.handled : KeyEventResult.ignored;
+    return _keys.press(e) ? KeyEventResult.handled : KeyEventResult.ignored;
   }
 
   /// The keys of the side pane's switch buttons: Tab walks on, Enter and Space press the button
@@ -698,7 +698,7 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
     LogicalKeyboardKey.space when hw.isShiftPressed => _hide,
     LogicalKeyboardKey.space => _addOrUntrack,
     LogicalKeyboardKey.delete => _delete,
-    _ when e.character == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
+    _ when commandChar(e) == '/' => _filterFocus.requestFocus, // the character: `?` shares the key
     LogicalKeyboardKey.tab => () => _cycle(hw.isShiftPressed ? -1 : 1),
     LogicalKeyboardKey.escape when _filter.text.isNotEmpty => _clearFilter,
     LogicalKeyboardKey.escape => st.collapseSelection,
