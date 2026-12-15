@@ -141,9 +141,11 @@ second grader, one-way doors, corrections become checks): read it before buildin
   - the view's build runs inside a `LayoutBuilder`, so a phase split (buildScope / flushLayout)
     shows build ~0 and all the cost as layout; profile instead (_For future Flutter projects_)
   - a synthetic repo hides per-item costs that real content shows: measure on the snappy fixture
-- `make analyze` lists `package:flutter/material.dart` deprecation infos on every file
-  (Flutter 3.50); anything else is a real finding. Also accepted: the info in
-  `test/browser_labels_test.dart:12` (prefer_function_declarations_over_variables), old.
+- `make analyze` (`tool/analyze_baseline.dart`) reads the shrink-only list in
+  `tool/analyze_baseline.txt`: warnings and errors fail, a new info fails, and an entry whose info
+  is gone must be removed. Today's accepted infos are the `package:flutter/material.dart`
+  deprecation in `packages/ops_html_on` and `packages/ops_markdown_on` (Flutter 3.50), and the old
+  `prefer_function_declarations_over_variables` info in `test/browser_labels_test.dart:12`.
 - New code uses no deprecated APIs (Flutter, Dart, packages): look up the replacement instead. The
   `material.dart` import infos are the one accepted exception, until the move to `material_ui`.
 
