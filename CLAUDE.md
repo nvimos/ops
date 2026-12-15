@@ -413,7 +413,8 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     mode with several panes under one node adds its panes to the pane tables there; it also shows
     the last key and the last mouse button or wheel event
 - A new key goes into three places: the handler, `keyTable` in `lib/ui/key_catalog.dart` (what the
-  Help mode shows), and the Keys table in `plan-md/keys.md`.
+  Help mode shows), and the Keys table in `plan-md/keys.md`, generated from `keyTable` by
+  `dart tool/gen_keys.dart` (`test/key_drift_test.dart` fails when it drifts).
 
 ## Git and files
 
