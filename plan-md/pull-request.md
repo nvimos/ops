@@ -52,7 +52,8 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
               dialog lists them with four ways on, my other edits are left alone in every case
               - Stash, apply, pop (the default, it has Enter): stash `ops: merge <head>`, move base,
                 bring the folder forward, apply on top and drop; a clash leaves conflict markers and
-                keeps the stash; a base that moved meanwhile puts the stash back
+                keeps the stash; a base that moved meanwhile puts the stash back; when the stash
+                cannot be applied the note gives `git stash apply <sha>` to run by hand
               - Discard my edits (red): those files go back to the old base's text (a file it lacks
                 is removed), then the folder moves
               - Move base only: base moves, the folder stays where it was; the note says so

@@ -52,6 +52,8 @@ unstage and discard buttons, commit message and Commit button. Click a line: Neo
   - the backend does the work (`git.checkout(branch, how)`, `how` = `stash` or `force`)
 - Fast-forward (the bar of Changes and Pull request, for a branch behind its upstream)
   - a branch that is not checked out just moves: no file is touched, nothing is asked
+  - Pull request with base and head on the same branch behind its upstream: one bar, not one per
+    side (TASK-296, offers deduped by branch name)
   - the checked-out branch with uncommitted changes: the modal of a switch ("Stash and
     fast-forward", "Fast-forward and discard"), listing the untracked files the upstream has too
     - after "Stash and fast-forward" the changes come back when they merge cleanly with what

@@ -24,6 +24,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - A question the user picks "clarify" on: explain each option in plain words, then ask again.
 - Untracked notes in `doc-wip/` stay as they are, uncommitted (the user, 2026-12-08): don't ask
   about them, don't list them as open items, don't commit or delete them.
+- A milestone's tasks are not moved out or closed for convenience: release26's nvim-config tasks
+  (TASK-43, TASK-58) stay and must be completed (the user, 2026-12-14).
 - Explain a decision through user scenarios (what I do, what I see, what lands in which file) when
   the user doesn't follow a question.
 
@@ -52,6 +54,9 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - Run them through the script, so their times are recorded (a bare `flutter test` records
   nothing): `pwsh -NoProfile -File tool/test.ps1 -Flutter C:/tools/flutter/bin/flutter.bat
   test/a_test.dart test/b_test.dart`
+  - `-Flutter` is required: without it a file argument fails with "Cannot run a document in the middle
+    of a pipeline" (2026-12-14). The `flutter` on PATH is 3.47.9 and fails `pub get` (the project needs
+    3.50.0), so always pass the `C:/tools` path
   - the data: `%APPDATA%/nvimos/test-times/` (`store.json`, `runs.tsv`; elsewhere
     `~/.local/state/nvimos/test-times`), never in the repo; `$env:NVIMOS_TEST_TIMES` moves it
   - ask it before running tests to find what is slow: `make test-times` (slowest files, last line
@@ -60,6 +65,9 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - The Mac is gone (the user, 2026-12-10: no access to it any more). Don't run `make mac-test`,
   `mac-snappy`, `mac-prune` or any other `mac-*` target: they only fail on ssh. Tests run here
   (`tool/test.ps1`) and on GitHub. The Mac notes under Build notes are history.
+- Windows-only tests stay Windows-only (TASK-245, closed 2026-12-14): nothing is replicated to mac or
+  linux. The 2027 Q1 follow-ups are TASK-343 (explicit skip in `local_hidden_write_test`) and TASK-344
+  (an optional local-pictures test on Linux and macOS).
 - Widget tests run on a fake clock: no real sockets or `await` on real I/O in the test body (it
   never completes), no `pumpAndSettle` with a repeating animation or timer (spinners, retry
   timers). Use `pump(duration)`. For real Neovim in a widget test, do the I/O inside
@@ -112,6 +120,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
 - A test that needs another platform uses `variant: TargetPlatformVariant.only(TargetPlatform.windows)`,
   not `debugDefaultTargetPlatformOverride` with `addTearDown`: the tear-down runs after Flutter's
   check that debug variables are reset, so the test fails.
+- A test that runs on one platform only is skipped with `testOn:` or `skip:`, never with an early
+  `return`: an early return shows a green tick on the other OS (TASK-343, `local_hidden_write_test`).
 - `tasks_meta_test` reads the real `nvimos-meta`, not a fixture: a planning file in a shape the app
   does not parse turns it red with no code change (and `nvimos-meta` is not beside the checkout on
   CI, where the test skips). It was red from 2026-11-28 to 2026-11-30 because four `tasks.md` files
@@ -141,9 +151,10 @@ second grader, one-way doors, corrections become checks): read it before buildin
   - the view's build runs inside a `LayoutBuilder`, so a phase split (buildScope / flushLayout)
     shows build ~0 and all the cost as layout; profile instead (_For future Flutter projects_)
   - a synthetic repo hides per-item costs that real content shows: measure on the snappy fixture
-- `make analyze` lists `package:flutter/material.dart` deprecation infos on every file
-  (Flutter 3.50); anything else is a real finding. Also accepted: the info in
-  `test/browser_labels_test.dart:12` (prefer_function_declarations_over_variables), old.
+- `make analyze` checks its infos against `tool/analyze_baseline.txt` (TASK-301, shrink-only). A new
+  info is a finding to fix, not a line to add to the baseline. `make verify-maintain` runs the same
+  check, with no `--no-fatal-infos`. The `package:flutter/material.dart` deprecation infos stay in
+  the baseline until the move to `material_ui`.
 - New code uses no deprecated APIs (Flutter, Dart, packages): look up the replacement instead. The
   `material.dart` import infos are the one accepted exception, until the move to `material_ui`.
 
@@ -412,13 +423,21 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     `FocusNode` gets a `debugLabel` and an entry in `focusRoles` (`lib/ui/debug_bar.dart`); a
     mode with several panes under one node adds its panes to the pane tables there; it also shows
     the last key and the last mouse button or wheel event
-- A new key goes into three places: the handler, `keyTable` in `lib/ui/key_catalog.dart` (what the
-  Help mode shows), and the Keys table in `plan-md/keys.md`.
+- A new key goes into the handler and into `keyTable` in `lib/ui/key_catalog.dart` (what the Help
+  mode shows). Then run `dart tool/gen_keys.dart` from the repo root: it regenerates the Keys tables in
+  `plan-md/keys.md` between their fold markers (TASK-301). Don't edit those tables by hand.
+- A command that reads a typed character goes through `KeySequence.press` and `commandChar`, never
+  `KeyEvent.character` directly: `test/character_read_scan_test.dart` fails on a direct read. The
+  allowlist is `lib/ui/debug_bar.dart` and `lib/ui/branch_picker.dart` (TASK-300).
 
 ## Git and files
 
-- Commit per feature, message `area: what changed`, the body says why; end with the
-  Co-Authored-By line.
+- Commit per feature, message `area: what changed`, the body says why; end with the trailer
+  `Co-Authored-By: agent <agent@it-agent.no>`, never a Claude or Anthropic name.
+- Merges into `main` use `--no-ff` (2026-12-15), so each branch stays one visible unit.
+- `pubspec.lock`: a `pub get` or `flutter test` can rewrite it, and once it lost about 340 locked
+  packages (2026-12-14). Before a merge or commit, restore it from HEAD (`git checkout -- pubspec.lock`);
+  keep a copy in `doc-wip/` first when its change is not yours.
 - A commit that belongs to a task or a proposal names it twice: a hash line in the body
   (`#TASK-230 #ops-quoted-diff-paths`), then, after a blank line, the trailers `Task: TASK-230` and
   `Proposal: ops-quoted-diff-paths` right above the Co-Authored-By line

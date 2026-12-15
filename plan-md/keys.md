@@ -11,7 +11,9 @@ Keys act on the focused pane; while a text field has focus, keys type into it,
 except Esc (leave the field), Enter (confirm) and `?` in an empty search or filter field (Help).
 `/` and `?` share a key on many layouts, so both go by the character typed, not by the key.
 A plain-letter command does not run while Alt or Meta is held without Ctrl; Ctrl+Alt (AltGr) still
-types its character, brackets and braces included.
+types its character, brackets and braces included; the shell's Ctrl+D and Ctrl+U do not fire under
+AltGr. The commands that read a character go through one entry point
+(`KeySequence.press`, `commandChar`), so a view cannot bypass the rule (TASK-300).
 
 <!-- {{{ keys -->
 

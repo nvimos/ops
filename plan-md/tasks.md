@@ -27,6 +27,9 @@ keyboard J/K/Enter/Esc/C and /.
   - a full load on opening a repo or connecting, a moved tracking folder, a watcher that can't say
     what changed, and `r` or the refresh button by the project name
   - a facet switch or a filter keystroke filters what is in memory and reads no file
+  - an edit and the watcher read that races it: a read that started before the write finished is
+    dropped, so the old text never comes back on screen; the edited value stays and holds without
+    `r` (TASK-297, the write generation in `Workspace`)
 - Commit marks (`tasks/commit_marks.dart`, OpenSpec change `ops-commit-task-marks`): a commit says
   which task and proposal it belongs to, in its message, in any repository
   - the trailers `Task: TASK-17` and `Proposal: invoice-schema`, in the last paragraph of the
