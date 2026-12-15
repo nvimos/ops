@@ -120,7 +120,13 @@ class LocalMerge {
   /// The files a merge of [head] into [base] would conflict on; nothing changes.
   Future<List<String>> preflight(String base, String head) async {
     final r = await _run(['merge-tree', '--write-tree', '--name-only', base, head], ok: {0, 1});
-    return r.exitCode == 0 ? const [] : _conflictLines(r.stdout).skip(1).toList();
+    if (r.exitCode == 0) return const [];
+    final out = _conflictLines(r.stdout);
+    if (out.isEmpty || !RegExp(r'^[0-9a-f]{40,64}$').hasMatch(out.first)) {
+      final text = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
+      throw GitException('nvimos: git merge-tree: $text');
+    }
+    return out.skip(1).toList();
   }
 
   // Both names of a rename: the old one is a file of mine the merge takes away.
@@ -229,6 +235,9 @@ class LocalMerge {
   /// What the merge would run into in the main checkout (no buffers here: `unsaved` is empty).
   Future<MergeCheck> check(String base, String head, [String? path]) async {
     if (await _current() != base) return const MergeCheck();
+    if (!await _ok(['show-ref', '--verify', '-q', 'refs/heads/$base'])) {
+      throw GitException('nvimos: the base must be a local branch: $base');
+    }
     final List<String> paths;
     if (path != null) {
       final inProgress = await _ok(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], cwd: path);
@@ -323,7 +332,9 @@ class LocalMerge {
         notes.add(back.exitCode == 0 ? '$base was put back' : '$base could not be put back: it moved again');
       }
       if (saved != null && !await _giveBack(saved, discard)) {
-        notes.add("your edits are in git stash ('ops: merge $head', ${saved.substring(0, 9)}); merged files may remain in the folder");
+        final short = saved.substring(0, 9);
+        notes.add("your edits are in git stash ('ops: merge $head', $short); merged files may remain in the folder: "
+            "once it is clean, run 'git stash apply $short' to bring the edits back");
       }
       if (notes.isEmpty) rethrow;
       throw GitException([e.message, ...notes].join('\n'), detail: e.detail);
@@ -422,6 +433,9 @@ class LocalMerge {
   /// Start the merge of [head] into [base] in its worktree and leave it in progress.
   Future<MergeStart> start(String base, String head) async {
     await _git.preflight('merge', root);
+    if (!await _ok(['show-ref', '--verify', '-q', 'refs/heads/$base'])) {
+      throw GitException('nvimos: the base must be a local branch: $base');
+    }
     final path = pathFor(head);
     await _clearPlaces(head);
     Directory(path).parent.createSync(recursive: true);
