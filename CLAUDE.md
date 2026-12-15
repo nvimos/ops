@@ -151,10 +151,11 @@ second grader, one-way doors, corrections become checks): read it before buildin
   - the view's build runs inside a `LayoutBuilder`, so a phase split (buildScope / flushLayout)
     shows build ~0 and all the cost as layout; profile instead (_For future Flutter projects_)
   - a synthetic repo hides per-item costs that real content shows: measure on the snappy fixture
-- `make analyze` checks its infos against `tool/analyze_baseline.txt` (TASK-301, shrink-only). A new
-  info is a finding to fix, not a line to add to the baseline. `make verify-maintain` runs the same
-  check, with no `--no-fatal-infos`. The `package:flutter/material.dart` deprecation infos stay in
-  the baseline until the move to `material_ui`.
+- `make analyze` (`tool/analyze_baseline.dart`) reads the shrink-only list in
+  `tool/analyze_baseline.txt`: warnings and errors fail, a new info fails, and an entry whose info
+  is gone must be removed. Today's accepted infos are the `package:flutter/material.dart`
+  deprecation in `packages/ops_html_on` and `packages/ops_markdown_on` (Flutter 3.50), and the old
+  `prefer_function_declarations_over_variables` info in `test/browser_labels_test.dart:12`.
 - New code uses no deprecated APIs (Flutter, Dart, packages): look up the replacement instead. The
   `material.dart` import infos are the one accepted exception, until the move to `material_ui`.
 
@@ -425,7 +426,8 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     the last key and the last mouse button or wheel event
 - A new key goes into the handler and into `keyTable` in `lib/ui/key_catalog.dart` (what the Help
   mode shows). Then run `dart tool/gen_keys.dart` from the repo root: it regenerates the Keys tables in
-  `plan-md/keys.md` between their fold markers (TASK-301). Don't edit those tables by hand.
+  `plan-md/keys.md` between their fold markers (TASK-301), and `test/key_drift_test.dart` fails when
+  they drift. Don't edit those tables by hand.
 - A command that reads a typed character goes through `KeySequence.press` and `commandChar`, never
   `KeyEvent.character` directly: `test/character_read_scan_test.dart` fails on a direct read. The
   allowlist is `lib/ui/debug_bar.dart` and `lib/ui/branch_picker.dart` (TASK-300).

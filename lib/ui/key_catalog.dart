@@ -1,5 +1,6 @@
 /// The keys the app has, by where they work: the Help mode shows these rows as they are written
-/// here, and `test/key_drift_test.dart` compares them with the Keys tables in plan-md/keys.md.
+/// here, and the Keys tables in plan-md/keys.md are generated from this list by `tool/gen_keys.dart`
+/// (`test/key_drift_test.dart` fails when they drift).
 const keyTable = [
   (
     'Everywhere',

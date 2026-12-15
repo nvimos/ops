@@ -59,6 +59,26 @@ class _HalfReadTree extends SystemProcessRunner {
   }
 }
 
+/// A `git stash create` that fails, as in a repository with no initial commit or a broken stash.
+class _FailingStashCreate extends SystemProcessRunner {
+  @override
+  Future<ProcessOutput> run(
+    String exe,
+    List<String> args, {
+    String? cwd,
+    String? stdin,
+    Encoding encoding = systemEncoding,
+    Map<String, String>? environment,
+    Duration? timeout,
+  }) {
+    final at = args.indexOf('stash');
+    if (at >= 0 && args.skip(at + 1).contains('create')) {
+      return Future.value(const ProcessOutput(128, stderr: 'fatal: cannot create a stash'));
+    }
+    return super.run(exe, args, cwd: cwd, stdin: stdin, encoding: encoding, environment: environment, timeout: timeout);
+  }
+}
+
 void main() {
   late TempRepo temp;
   late LocalBackend backend;
@@ -215,6 +235,33 @@ void main() {
     expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
   });
 
+  test('an untracked file beside a rename is not its target: preflight is read-only and the merge goes ahead', () async {
+    await temp.write('b.txt', _b);
+    await commitAll('five lines');
+    await temp.git(['checkout', '-q', '-b', 'feature']);
+    await temp.git(['mv', 'b.txt', 'renamed.txt']);
+    await commitAll('rename');
+    await temp.git(['checkout', '-q', 'main']);
+    await temp.write('renamed.txt.notes', 'my notes\n');
+    final before = await sha('main');
+    final statusBefore = (await temp.git(['status', '--porcelain', '--untracked-files=all'])).stdout.toString();
+
+    final check = await backend.mergeCheck('main', 'feature');
+    expect(check.files, isEmpty, reason: 'an untracked file is not an edit to a merged file');
+    expect(await sha('main'), before, reason: 'preflight does not move the branch');
+    expect((await temp.git(['status', '--porcelain', '--untracked-files=all'])).stdout.toString(), statusBefore,
+        reason: 'preflight changes nothing in the folder');
+    expect(read('renamed.txt.notes'), 'my notes\n');
+    expect(File('${temp.path}/renamed.txt').existsSync(), isFalse);
+    expect((await temp.git(['stash', 'list'])).stdout.toString().trim(), isEmpty);
+
+    final r = await backend.merge('main', 'feature');
+    expect(r.commit, await sha('main'));
+    expect(read('renamed.txt'), _b);
+    expect(File('${temp.path}/b.txt').existsSync(), isFalse);
+    expect(read('renamed.txt.notes'), 'my notes\n', reason: 'the untracked file stays');
+  });
+
   test('when the folder cannot be brought forward the branch is put back', () async {
     await editing(null);
     final before = await sha('main');
@@ -234,14 +281,69 @@ void main() {
 
   Future<String> stashList() async => (await temp.git(['stash', 'list'])).stdout.toString().trim();
 
-  test('a stash that cannot come back after a failed merge is named in the error', () async {
+  test('when git stash create fails, discard refuses before moving base or losing the edit', () async {
+    await editing(5);
+    final b = await LocalBackend.open(temp.path, runner: _FailingStashCreate());
+    addTearDown(b.close);
+    final before = await sha('main');
+    await expectLater(
+      b.merge('main', 'feature', how: MergeHow.discard),
+      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('stash'), contains('cannot create a stash')))),
+    );
+    expect(await sha('main'), before);
+    expect(read('b.txt'), _b.replaceFirst('b5', 'mine'));
+    expect(read('a.txt'), 'my a\n');
+    expect(await stashList(), isEmpty);
+    expect((await temp.git(['status', '--porcelain', '--untracked-files=no'])).stdout, contains('b.txt'));
+  });
+
+  test('a stash that cannot come back after a failed merge is named in the error with how to restore it', () async {
     await editing(5);
     final b = await failing(File('${temp.path}/b.txt'));
     await expectLater(
       b.merge('main', 'feature', how: MergeHow.stash),
-      throwsA(isA<GitException>().having((e) => e.message, 'message', allOf(contains('git stash'), contains('ops: merge feature'), contains('may remain')))),
+      throwsA(isA<GitException>().having(
+        (e) => e.message,
+        'message',
+        allOf(contains('git stash'), contains('ops: merge feature'), contains('may remain'), contains('git stash apply')),
+      )),
     );
     expect(await stashList(), contains('ops: merge feature'));
+  });
+
+  test('merge actions in a repository with no first commit refuse cleanly and change nothing', () async {
+    final empty = await TempRepo.nested(temp, 'no-first-commit');
+    final b = await LocalBackend.open(empty.path);
+    addTearDown(b.close);
+    b.mergeTemp = keepForCleanup(await Directory.systemTemp.createTemp('nvimos_merge_')).path;
+    await empty.write('staged.txt', 'one\n');
+    await empty.git(['add', 'staged.txt']);
+
+    final actions = <String, Future<Object?> Function()>{
+      'mergeCheck': () => b.mergeCheck('main', 'feature'),
+      'mergePreflight': () => b.mergePreflight('main', 'feature'),
+      'merge': () => b.merge('main', 'feature'),
+      'merge discard': () => b.merge('main', 'feature', how: MergeHow.discard),
+      'mergeStart': () => b.mergeStart('main', 'feature'),
+      'mergeRebase': () => b.mergeRebase('main', 'feature'),
+      'rebase': () => b.rebase('main', 'feature'),
+    };
+    for (final action in actions.entries) {
+      await expectLater(
+        action.value(),
+        throwsA(isA<GitException>().having((e) => e.message, 'message', isNotEmpty)),
+        reason: action.key,
+      );
+    }
+    final showRef = await Process.run('git', ['-c', 'core.fsmonitor=false', 'show-ref'], workingDirectory: empty.dir.path);
+    expect(showRef.exitCode, isNot(0), reason: 'no commit or branch was created');
+    expect(showRef.stdout.toString().trim(), isEmpty);
+    expect((await empty.git(['status', '--porcelain'])).stdout.toString().trim(), 'A  staged.txt');
+    expect(File('${empty.path}/staged.txt').readAsStringSync(), 'one\n');
+    expect((await empty.git(['stash', 'list'])).stdout.toString().trim(), isEmpty);
+    expect(File('${empty.path}/.git/MERGE_HEAD').existsSync(), isFalse);
+    final worktrees = (await empty.git(['worktree', 'list', '--porcelain'])).stdout.toString();
+    expect('worktree '.allMatches(worktrees), hasLength(1), reason: 'no merge worktree was left behind');
   });
 
   test('discard gives my edits back when the folder cannot follow', () async {

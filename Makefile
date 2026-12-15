@@ -108,7 +108,7 @@ test-fast: ## all tests, stop at the first failure
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --fail-fast
 
 analyze: ## static analysis
-	$(flutter) analyze $(analyze_flags)
+	$(flutter_root)/bin/dart.bat tool/analyze_baseline.dart --flutter '$(flutter)'
 
 ##@ focused
 
@@ -164,8 +164,7 @@ test-maintain: ## maintainability pack (focus, UI extracts, backends; remove aft
 
 # Deterministic "done" proof for ops-maintainability (claude27: done means proven). analyze +
 # test-maintain. For the user-like walk with evidence, run `make test-widgets` after this (or alone).
-# The accepted infos must not stop it before the tests; warnings and errors still do.
-verify-maintain: analyze_flags := --no-fatal-infos
+# analyze checks the shrink-only infos in tool/analyze_baseline.txt; warnings and errors still fail.
 verify-maintain: analyze test-maintain ## analyze + maintainability pack (remove after release26)
 
 ##@ window
