@@ -281,6 +281,7 @@ void main() {
     await _settle(t);
   }, timeout: _long);
 
+  // Runs a real git checkout that finishes near the default 11 s limit; a slow CI runner timed out.
   test('a branch that is not checked out moves without a question and without touching a file', () async {
     final b = await _Behind.make();
     await git(b.repo.work, ['checkout', '-q', '-b', 'topic']);
@@ -296,5 +297,5 @@ void main() {
 
     expect([err, asked, b.read('local.cfg')], [null, false, 'mine\n']);
     expect((await git(b.repo.work, ['rev-parse', 'main'])).trim(), (await git(b.repo.work, ['rev-parse', 'origin/main'])).trim());
-  });
+  }, timeout: const Timeout(Duration(seconds: 60)));
 }
