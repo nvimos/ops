@@ -25,14 +25,21 @@ mixin _ShellKeys on _ShellModes {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
+    final mods = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed;
+    // Ctrl+Alt is AltGr, which types characters: it goes on to the character commands, as in the
+    // views; Ctrl alone, Alt alone and Meta are modifiers.
+    final altGr = hw.isControlPressed && hw.isAltPressed && !hw.isMetaPressed;
+    final ch = commandChar(e);
     final handled = switch (e.logicalKey) {
       // App-wide, also while typing.
       final k when hw.isAltPressed && !hw.isControlPressed => _altKey(k),
       LogicalKeyboardKey.keyB when hw.isControlPressed && !hw.isAltPressed => _run(_toggleRail),
       LogicalKeyboardKey.keyC when hw.isControlPressed && hw.isShiftPressed && !hw.isAltPressed && !hw.isMetaPressed =>
         _run(_openCommitDialog),
-      LogicalKeyboardKey.keyD when hw.isControlPressed && _inPr && !_typing() => _run(() => _pr!.moveCursor(10)),
-      LogicalKeyboardKey.keyU when hw.isControlPressed && _inPr && !_typing() => _run(() => _pr!.moveCursor(-10)),
+      LogicalKeyboardKey.keyD when hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed && _inPr && !_typing() =>
+        _run(() => _pr!.moveCursor(10)),
+      LogicalKeyboardKey.keyU when hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed && _inPr && !_typing() =>
+        _run(() => _pr!.moveCursor(-10)),
       LogicalKeyboardKey.tab when _inPicker && !hw.isControlPressed && !hw.isAltPressed => _run(_prTab),
       final k when _isArrow(k) && hw.isControlPressed && !hw.isAltPressed && !hw.isMetaPressed &&
           (!_typing() || k == LogicalKeyboardKey.arrowUp || k == LogicalKeyboardKey.arrowDown) =>
@@ -41,21 +48,21 @@ mixin _ShellKeys on _ShellModes {
         _run(() => _tabFromRail(hw.isShiftPressed ? -1 : 1)),
       LogicalKeyboardKey.tab when _hasNoTab && !_typing() && !hw.isControlPressed && !hw.isAltPressed =>
         _run(_focusRail),
-      _ when hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed => false,
+      _ when mods && !altGr => false,
       // `?` also from a search or filter field that is still empty; a field with text types it.
-      _ when e.character == '?' && SearchFieldScope.emptyHasFocus => _run(_toggleHelp),
+      _ when ch == '?' && SearchFieldScope.emptyHasFocus => _run(_toggleHelp),
       _ when _typing() => false,
-      _ when _railFocus.hasFocus && _railKeys.press(e.character) => true,
-      _ when e.character == '?' => _run(_toggleHelp),
+      _ when _railFocus.hasFocus && _railKeys.press(e) => true,
+      _ when ch == '?' => _run(_toggleHelp),
       // Shift+C: also in Help (a capital C is not search text there); Help's own search field is typing.
-      _ when e.character == 'C' => _run(_openBranchSwitcher),
-      _ when e.character == 'P' => _run(_openHeadPicker),
-      _ when e.character == '/' && _mode == Mode.help => _run(() => _helpKey.currentState?.startSearch()),
-      _ when _mode == Mode.help && _printable(e.character) => _run(() => _helpKey.currentState?.type(e.character!)),
+      _ when ch == 'C' => _run(_openBranchSwitcher),
+      _ when ch == 'P' => _run(_openHeadPicker),
+      _ when ch == '/' && _mode == Mode.help => _run(() => _helpKey.currentState?.startSearch()),
+      _ when _mode == Mode.help && _printable(ch) => _run(() => _helpKey.currentState?.type(ch!)),
       // An arrow from Help's own node: into the key grid, on the first key in view (TASK-247).
-      final k when _mode == Mode.help && _isArrow(k) => _helpKey.currentState?.arrow(e) ?? false,
+      final k when _mode == Mode.help && !mods && _isArrow(k) => _helpKey.currentState?.arrow(e) ?? false,
       // `b` (bug): the debug bar, as the bug button in the status bar; in Help it is search text.
-      LogicalKeyboardKey.keyB when !hw.isShiftPressed => _run(() => debugBarVisible.value = !debugBarVisible.value),
+      LogicalKeyboardKey.keyB when !mods && !hw.isShiftPressed => _run(() => debugBarVisible.value = !debugBarVisible.value),
       _ when _railFocus.hasFocus => false,
       _ when _mode == Mode.pullRequest => _prKey(e),
       _ => false,
@@ -199,20 +206,24 @@ mixin _ShellKeys on _ShellModes {
   bool _prKey(KeyEvent e) {
     final pr = _pr;
     if (pr == null) return false;
-    final page = pageKey(e);
-    final action = switch (e.logicalKey) {
-      LogicalKeyboardKey.escape when pr.narrowed != null => pr.showAllCommits,
-      LogicalKeyboardKey.enter => pr.enter,
-      LogicalKeyboardKey.tab => _prTab,
-      _ when page != null => () => pr.page(page),
-      _ => null,
-    };
+    final hw = HardwareKeyboard.instance;
+    final mods = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed;
+    final page = mods ? null : pageKey(e);
+    final action = mods
+        ? null
+        : switch (e.logicalKey) {
+            LogicalKeyboardKey.escape when pr.narrowed != null => pr.showAllCommits,
+            LogicalKeyboardKey.enter => pr.enter,
+            LogicalKeyboardKey.tab => _prTab,
+            _ when page != null => () => pr.page(page),
+            _ => null,
+          };
     if (action != null) return _run(action);
     // The arrows, hjkl and wasd are one set of keys (see nav_keys.dart); a pending `g` or `z`
     // owns the next key (gs, zw).
-    final nav = _prKeys.pending ? null : navKey(e);
+    final nav = mods || _prKeys.pending ? null : navKey(e);
     if (nav != null) return _run(() => _prNavigate(nav));
-    return _prKeys.press(e.character);
+    return _prKeys.press(e);
   }
 
   /// Up / Down: move in the active pane; past the top of FILES CHANGED the head picker gets the keyboard.

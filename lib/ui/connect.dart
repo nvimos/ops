@@ -218,7 +218,7 @@ class ConnectScreenState extends State<ConnectScreen> {
     return switch (e.logicalKey) {
       LogicalKeyboardKey.enter => openCursor,
       LogicalKeyboardKey.delete => _forgetCursor,
-      _ when e.character == '/' => widget.onSearch, // the character: `?` shares the key and opens Help
+      _ when commandChar(e) == '/' => widget.onSearch, // the character: `?` shares the key and opens Help
       _ => null,
     };
   }

@@ -160,8 +160,14 @@ void tasksPaneTest() {
     await t.pump();
     final tasks = key.currentState!;
 
-    Future<void> press(LogicalKeyboardKey k, {String? ch}) async {
+    Future<void> press(LogicalKeyboardKey k, {String? ch, List<LogicalKeyboardKey> mods = const []}) async {
+      for (final m in mods) {
+        await t.sendKeyDownEvent(m);
+      }
       await t.sendKeyEvent(k, character: ch);
+      for (final m in mods.reversed) {
+        await t.sendKeyUpEvent(m);
+      }
       await t.pump(const Duration(milliseconds: 250));
     }
 
@@ -195,6 +201,26 @@ void tasksPaneTest() {
     await press(LogicalKeyboardKey.arrowLeft);
     await press(LogicalKeyboardKey.keyH, ch: 'h');
     expect(rail, 1); // left from the sidebar: the rail
+
+    // The modifier rule on the command keys: Alt/Meta held do not run G or gg; AltGr types them.
+    await t.tap(find.text('All tasks')); // both tasks in view, so G and gg move the selection
+    await t.pump(const Duration(milliseconds: 250));
+    if (tasks.pane != TasksPane.list) await press(LogicalKeyboardKey.arrowRight);
+    tasks.focus.requestFocus();
+    await t.pump();
+    await press(LogicalKeyboardKey.keyG, ch: 'g');
+    await press(LogicalKeyboardKey.keyG, ch: 'g');
+    final first = tasks.browser.selected;
+    expect(first, isNotNull);
+    await press(LogicalKeyboardKey.keyG, ch: 'G');
+    final last = tasks.browser.selected;
+    expect(last, isNot(first), reason: 'plain G moves to the last item');
+    await press(LogicalKeyboardKey.keyG, ch: 'G', mods: [LogicalKeyboardKey.altLeft]);
+    await press(LogicalKeyboardKey.keyG, ch: 'G', mods: [LogicalKeyboardKey.metaLeft]);
+    expect(tasks.browser.selected, last, reason: 'Alt+G and Meta+G are not the plain G command');
+    await press(LogicalKeyboardKey.keyG, ch: 'g', mods: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight]);
+    await press(LogicalKeyboardKey.keyG, ch: 'g', mods: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight]);
+    expect(tasks.browser.selected, first, reason: 'Ctrl+Alt is AltGr: typing gg runs the sequence');
 
     await t.pumpWidget(const SizedBox());
     await t.runAsync(() async {

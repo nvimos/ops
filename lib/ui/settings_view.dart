@@ -110,7 +110,7 @@ class SettingsViewState extends State<SettingsView> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (!_plainKeyDown(e)) return KeyEventResult.ignored;
     if (!_typing() && _scrollPage(e)) return KeyEventResult.handled;
-    if (!_typing() && e.character == '/') {
+    if (!_typing() && commandChar(e) == '/') {
       searchFocus.requestFocus();
       return KeyEventResult.handled;
     }

@@ -336,6 +336,31 @@ void main() {
     expect(identical(state.graph, before), isTrue);
   });
 
+  testWidgets('Alt and Meta letters are not commands; AltGr and the plain letter run them', (t) async {
+    await mount(t);
+    Future<void> mod(List<LogicalKeyboardKey> mods, LogicalKeyboardKey k, String ch) async {
+      for (final m in mods) {
+        await t.sendKeyDownEvent(m);
+      }
+      await t.sendKeyEvent(k, character: ch);
+      for (final m in mods.reversed) {
+        await t.sendKeyUpEvent(m);
+      }
+      await t.pump();
+      await t.pump();
+    }
+
+    await mod([LogicalKeyboardKey.altLeft], LogicalKeyboardKey.keyC, 'c');
+    await mod([LogicalKeyboardKey.metaLeft], LogicalKeyboardKey.keyC, 'c');
+    expect(state.grouped, isFalse, reason: 'Alt+C and Meta+C are not the plain c command');
+
+    await mod([], LogicalKeyboardKey.keyC, 'c');
+    expect(state.grouped, isTrue, reason: 'plain c toggles the grouped view');
+
+    await mod([LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight], LogicalKeyboardKey.keyC, 'c');
+    expect(state.grouped, isFalse, reason: 'Ctrl+Alt is AltGr: typing c runs the letter');
+  });
+
   group('a commit\'s right-click menu:', () {
     testWidgets('the timeline offers base and head; base selects the row, stays and says so', (t) async {
       final bases = <String>[], heads = <String>[];

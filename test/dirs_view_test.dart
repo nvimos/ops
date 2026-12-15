@@ -146,7 +146,7 @@ void main() {
     expect(FocusManager.instance.primaryFocus?.debugLabel, 'dirs filter');
   });
 
-  testWidgets('Ctrl, Alt or Meta with a letter does not run the plain letter command', (t) async {
+  testWidgets('Ctrl, Alt or Meta with a letter does not run the plain letter command; AltGr and plain do', (t) async {
     final st = await _show(t);
     final state = t.state<DirsViewState>(find.byType(DirsView));
     state.focus.requestFocus();
@@ -165,5 +165,29 @@ void main() {
       await t.pump();
       expect(st.newNeovim, isFalse, reason: '${modifier.keyLabel} + N');
     }
+    for (final modifier in [LogicalKeyboardKey.altLeft, LogicalKeyboardKey.metaLeft]) {
+      await t.sendKeyDownEvent(modifier);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.keyN, character: 'n');
+      await t.sendKeyUpEvent(LogicalKeyboardKey.keyN);
+      await t.sendKeyUpEvent(modifier);
+      await t.pump();
+      expect(st.newNeovim, isFalse, reason: '${modifier.keyLabel} + N with its character');
+    }
+
+    await t.sendKeyEvent(LogicalKeyboardKey.keyN, character: 'n');
+    await t.pump();
+    expect(st.newNeovim, isTrue, reason: 'the plain letter still toggles');
+    await t.sendKeyEvent(LogicalKeyboardKey.keyN, character: 'n');
+    await t.pump();
+    expect(st.newNeovim, isFalse);
+
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.keyN, character: 'n');
+    await t.sendKeyUpEvent(LogicalKeyboardKey.keyN);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.altRight);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(st.newNeovim, isTrue, reason: 'Ctrl+Alt is AltGr: typing n runs the letter');
   });
 }

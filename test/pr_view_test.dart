@@ -1,16 +1,31 @@
 // The Pull request view with data: every tooltip of its layouts and states has its bubble in the
 // semantics tree.
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:nvimos_poc/backend/models.dart';
 import 'package:nvimos_poc/state/pr.dart';
 import 'package:nvimos_poc/state/session.dart';
 import 'package:nvimos_poc/ui/file_tree.dart';
+import 'package:nvimos_poc/ui/merge/merge_rows.dart' show MergeBarButton;
 import 'package:nvimos_poc/ui/pr_view.dart';
 import 'package:nvimos_poc/ui/theme.dart';
 
 import 'support/tooltip_semantics.dart';
 import 'support/view_backend.dart';
+
+/// A backend that also has the sides of the conflicted file for the merge view.
+class _MergeBackend extends ViewBackend {
+  _MergeBackend({super.conflicting});
+
+  @override
+  Future<MergeSides> mergeSides(String path, String file) async => const MergeSides(
+    base: 'total = base\n',
+    ours: 'total = net\n',
+    theirs: 'total = gross\n',
+    result: '<<<<<<< ours\ntotal = net\n=======\ntotal = gross\n>>>>>>> theirs\n',
+  );
+}
 
 Future<void> _settle(WidgetTester t) async {
   for (var i = 0; i < 10; i++) {
@@ -77,5 +92,37 @@ void main() {
     await _show(t, ViewBackend(preflightError: 'no merge base'));
     expect(find.byType(ConflictCheckFailed), findsOneWidget);
     await expectTooltipsInSemantics(t);
+  });
+
+  testWidgets('merge view: zb toggles base; Alt and Meta letters do not; AltGr types them', (t) async {
+    final pr = await _show(t, _MergeBackend(conflicting: ['lib/cart.dart']));
+    await pr.conflicts.merge(pr.base!, pr.head!);
+    await _settle(t);
+    final focus = FocusManager.instance.rootScope.descendants.firstWhere((n) => n.debugLabel == 'merge view');
+    focus.requestFocus();
+    await _settle(t);
+    Future<void> press(LogicalKeyboardKey key, String ch, {List<LogicalKeyboardKey> mods = const []}) async {
+      for (final m in mods) {
+        await t.sendKeyDownEvent(m);
+      }
+      await t.sendKeyEvent(key, character: ch);
+      for (final m in mods.reversed) {
+        await t.sendKeyUpEvent(m);
+      }
+      await _settle(t);
+    }
+
+    expect(find.widgetWithText(MergeBarButton, 'base'), findsOneWidget);
+    await press(LogicalKeyboardKey.keyZ, 'z');
+    await press(LogicalKeyboardKey.keyB, 'b');
+    expect(find.widgetWithText(MergeBarButton, 'hide base'), findsOneWidget, reason: 'plain zb shows the base column');
+    await press(LogicalKeyboardKey.keyZ, 'z', mods: [LogicalKeyboardKey.altLeft]);
+    await press(LogicalKeyboardKey.keyB, 'b', mods: [LogicalKeyboardKey.altLeft]);
+    await press(LogicalKeyboardKey.keyZ, 'z', mods: [LogicalKeyboardKey.metaLeft]);
+    await press(LogicalKeyboardKey.keyB, 'b', mods: [LogicalKeyboardKey.metaLeft]);
+    expect(find.widgetWithText(MergeBarButton, 'hide base'), findsOneWidget, reason: 'Alt and Meta zb are not the plain command');
+    await press(LogicalKeyboardKey.keyZ, 'z', mods: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight]);
+    await press(LogicalKeyboardKey.keyB, 'b', mods: [LogicalKeyboardKey.controlLeft, LogicalKeyboardKey.altRight]);
+    expect(find.widgetWithText(MergeBarButton, 'base'), findsOneWidget, reason: 'Ctrl+Alt is AltGr: typing zb runs the sequence');
   });
 }

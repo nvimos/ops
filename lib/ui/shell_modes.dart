@@ -87,11 +87,15 @@ mixin _ShellModes on _ShellFields {
   KeyEventResult _railKey(FocusNode node, KeyEvent e) {
     if (e is! KeyDownEvent && e is! KeyRepeatEvent) return KeyEventResult.ignored;
     final hw = HardwareKeyboard.instance;
-    if (hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed) return KeyEventResult.ignored;
+    final mods = hw.isControlPressed || hw.isAltPressed || hw.isMetaPressed;
+    // Ctrl+Alt is AltGr, which types characters: only Alt or Meta without it (and Ctrl alone) are
+    // modifiers here. navKey also ignores every modifier.
+    final altGr = hw.isControlPressed && hw.isAltPressed && !hw.isMetaPressed;
+    if (mods && !altGr) return KeyEventResult.ignored;
     final key = e.logicalKey, nav = navKey(e);
     if (nav != null && nav.vertical) {
       _railMove(nav.delta);
-    } else if (nav?.dir == NavDir.right || key == LogicalKeyboardKey.enter || e.character == ' ') {
+    } else if (nav?.dir == NavDir.right || key == LogicalKeyboardKey.enter || commandChar(e) == ' ') {
       final shown = _shownModes;
       if (_railCursor == 0 || shown.isEmpty) {
         _toggleRail();
