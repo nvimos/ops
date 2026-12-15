@@ -9,7 +9,7 @@ mixin WorkspaceEdits on Workspace {
     edits = [...edits, ..._milestoneNameFix(path, edits)];
     final span = UiTiming.instance.span('tasks.edit');
     _files[path] = applyEdits(lines, edits);
-    _editedAt[path] = ++_edits;
+    _beginWrite(path);
     _ownWrites[path] = DateTime.now();
     _forget(path);
     _rebuild();
@@ -17,6 +17,7 @@ mixin WorkspaceEdits on Workspace {
     span.mark('optimistic');
     span.markPainted();
     final err = await session.run((b) => b.setLines(path, edits));
+    _endWrite(path);
     _ownWrites[path] = DateTime.now(); // its git hint comes after the write
     span.mark('saved');
     if (err != null) await load();
@@ -212,7 +213,9 @@ mixin WorkspaceEdits on Workspace {
       description: description,
       originalNotes: originalNotes,
     );
+    _beginWrite(path);
     final err = await session.run((b) => b.create(path, lines));
+    _endWrite(path);
     if (err == null) {
       _files[path] = lines;
       _forget(path);

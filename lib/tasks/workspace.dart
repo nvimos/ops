@@ -107,10 +107,24 @@ abstract class Workspace extends ChangeNotifier {
   final _specOf = <String, Spec>{};
   final _changeOf = <String, Change?>{};
 
-  /// Edits made so far, and the edit count when each path was last edited: a load that started
-  /// before an edit keeps the edited text instead of the older one it read.
-  int _edits = 0;
-  final _editedAt = <String, int>{};
+  /// Each finished write gets the next generation number; a write in flight is counted in
+  /// [_writing]. A read that began before a write finished (or while one runs) drops that path, so
+  /// the old text it read cannot replace the optimistic edit.
+  int _writeGen = 0;
+  final _writing = <String, int>{};
+  final _writtenAt = <String, int>{};
+
+  void _beginWrite(String path) => _writing[path] = (_writing[path] ?? 0) + 1;
+
+  void _endWrite(String path) {
+    final left = (_writing[path] ?? 1) - 1;
+    left <= 0 ? _writing.remove(path) : _writing[path] = left;
+    _writtenAt[path] = ++_writeGen;
+  }
+
+  /// Whether a read started at [gen] is too old for [path]: a write to it was running or finished
+  /// after the read began.
+  bool _writeAfter(String path, int gen) => (_writing[path] ?? 0) > 0 || (_writtenAt[path] ?? 0) > gen;
 
   /// Our own writes, by path, and when: the git hint they cause doesn't need a reload.
   final _ownWrites = <String, DateTime>{};

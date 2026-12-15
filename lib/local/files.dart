@@ -191,8 +191,12 @@ class LocalFiles {
 
   Future<String> _trackingPath(String path) async => pathIn((await tracking()).root, path);
 
+  /// Tests can hold a write here (before it lands) to reproduce a read that runs in between.
+  Future<void> Function(String path)? beforeWrite;
+
   Future<void> setLines(String path, List<LineEdit> edits) async {
     final full = await _trackingPath(path);
+    await beforeWrite?.call(path);
     // one read-modify-write of a file at a time: a second tick would write over the first
     await oneAtATime(full, () => lock.access(() => _setLines(File(full), path, edits)));
   }
