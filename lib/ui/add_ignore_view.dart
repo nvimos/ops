@@ -233,7 +233,16 @@ class AddIgnoreViewState extends State<AddIgnoreView> {
   // Event handlers -------------------------------------------------------------------------------
 
   void _report(ActionResult r) {
-    if (mounted) showActionError(context, r.error == 'nothing to add' ? null : r.error);
+    if (!mounted) return;
+    if (r.error == 'already tracked') return _briefNote(r.error!);
+    showActionError(context, r.error == 'nothing to add' ? null : r.error);
+  }
+
+  /// A short note that stays out of the Log: it is a hint, not a result.
+  void _briefNote(String text) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
   }
 
   Future<void> _add() async => _report(await st.trackSelected());

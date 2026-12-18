@@ -118,7 +118,7 @@ void main() {
     await until(() => state.rows.isNotEmpty);
     state.click(0);
     expect(state.rows.single.clean, isTrue);
-    expect((await state.trackSelected()).error, 'nothing to add');
+    expect((await state.trackSelected()).error, 'already tracked');
   });
 
   test('track, untrack, ignore and delete through the action queue', () async {

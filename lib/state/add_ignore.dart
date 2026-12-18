@@ -445,7 +445,11 @@ class AddIgnoreState extends ChangeNotifier {
 
   Future<ActionResult> trackSelected() {
     final paths = {for (final row in actionRows) if (!row.conflicted && !row.clean) row.path}.toList();
-    if (paths.isEmpty) return Future.value(const ActionResult('track', 'nothing to add'));
+    if (paths.isEmpty) {
+      final rows = actionRows;
+      final tracked = rows.isNotEmpty && rows.every((row) => row.clean);
+      return Future.value(ActionResult('track', tracked ? 'already tracked' : 'nothing to add'));
+    }
     return actions.run(
       'track',
       (b) async {
