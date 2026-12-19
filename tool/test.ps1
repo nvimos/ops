@@ -75,7 +75,9 @@ function Get-Dart {
 # Where flutter writes this run's events: the caller's own json file reporter if there is one,
 # otherwise a file of ours in the store's pending folder (added to the arguments).
 function Start-Recording {
-  $partial = [int][bool]($script:TestArgs -cmatch
+  # `--exclude-tags=verify` is how make test leaves the verify suite out: still a whole run
+  $shape = @($script:TestArgs | Where-Object { $_ -cne "--exclude-tags=verify" })
+  $partial = [int][bool]($shape -cmatch
     '^(--name|-n|--plain-name|-N|--tags|-t|--exclude-tags|-x|--total-shards|--shard-index)\b|\.dart\?|\.dart:\d')
   $run = @{
     commit   = "$(git rev-parse --short HEAD 2>$null)"

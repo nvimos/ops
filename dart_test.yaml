@@ -6,3 +6,10 @@ timeout: 11s
 # No concurrency here: tool/test.ps1 (make test, CI) counts the machine's physical cores. A test over
 # real I/O waits for what it needs (test/support/pump_until.dart, until()), not for a fixed time, so a
 # busier machine does not fail it.
+
+# The test-verify suite (TASK-414): tests that prove a task's Verify boxes. `make test` leaves them
+# out (--exclude-tags=verify); `make test-verify` runs only them. A one-off also carries `oneoff`
+# and a `// retire: after <yyyy-mm-dd>, <reason>` line, and is retired by the verify-check rule.
+tags:
+  verify:
+  oneoff:
