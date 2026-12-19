@@ -6,11 +6,11 @@ $CaseInfo = @{
   task       = 'TASK-258'
   proposal   = 'ops-settings-search'
   label      = '`/` filters Settings; Esc restores the tab'
-  box        = '`/` then `pdf` shows only the PDF setting; a word only in a description finds the setting; Escape brings back the tab; a no-match query says so'
-  did        = 'Settings: `l` to the Files tab, `/`, typed pdf, Esc; `/`, typed recycle, Esc; `/`, typed zzz, Esc'
-  expected   = 'the field has the keys; only Preview shows for pdf; Delete shows for recycle; "No setting matches zzz"; Esc brings the Files tab back'
-  checks     = @('search-field', 'pdf-only', 'description-word', 'no-match', 'tab-restored')
-  notCovered = 'clicking a choice while a search is active; the highlight of a matched word; `remote` finding the remote-branch settings until TASK-260 lands; a Neovim backend'
+  box        = '`/` then `pdf` shows only the PDF setting; unticking it there works; a word only in a description finds the setting; Escape brings back the tab; `remote` finds the two remote-branch settings; a no-match query says so'
+  did        = 'Settings: `l` to the Files tab, `/`, typed pdf, clicked the PDF control, Esc; `/`, typed recycle, Esc; `/`, typed remote, Esc; `/`, typed zzz, Esc'
+  expected   = 'the field has the keys; only Preview shows for pdf and clicking the PDF row turns renderPdf on; Delete shows for recycle; Picking a remote branch and Fetch remotes automatically in History show for remote; "No setting matches zzz"; Esc brings the Files tab back'
+  checks     = @('search-field', 'pdf-only', 'pdf-toggle', 'description-word', 'remote-settings', 'no-match', 'tab-restored', 'no-match-cleared')
+  notCovered = 'the highlight of a matched word (judged by eye in the screenshots); a Neovim backend'
   keep       = 'keep: a search that leaves a setting out hides it from the only screen that sets it, and a tab that does not come back is easy to miss'
   timeout    = 90
 }
@@ -33,6 +33,7 @@ function Test-TextLike($Status, [string]$pattern) {
 
 function Run-Case {
   param([System.Diagnostics.Process]$App, [string]$Repo)
+  $root = Get-UiaRoot $App.MainWindowHandle
   Send-AhkKeys $App @('alt+7')
   Wait-InteractiveMode 'settings'
   Wait-Idle 600
@@ -62,6 +63,25 @@ function Run-Case {
   Assert-Check 'pdf-only' $only 'only the Preview (PDF) setting shows' "texts=$(@($s.texts) -join ' | ')"
   Save-Shot $App 'pdf'
 
+  # The control works in place while the search is active: clicking the PDF row writes the flag.
+  $statePath = Join-Path $env:APPDATA 'nvimos\state.json'
+  Click-Uia $App $root 'Draw the first pages of a PDF'
+  $on = $false
+  for ($try = 0; $try -lt 20 -and -not $on; $try++) {
+    Start-Sleep -Milliseconds 150
+    if (Test-Path -LiteralPath $statePath) {
+      try { $on = ((Get-Content -LiteralPath $statePath -Raw | ConvertFrom-Json).flags.previewPdf -eq $true) } catch {}
+    }
+  }
+  Assert-Check 'pdf-toggle' $on 'clicking the PDF setting in the results turns previewPdf on' `
+    "state='$(if (Test-Path -LiteralPath $statePath) { Get-Content -LiteralPath $statePath -Raw } else { '<no state file>' })'"
+  Save-Shot $App 'pdf-on'
+
+  # Clicking a result unfocuses the search field (desktop tap-outside); click it again before Escape.
+  if ((Get-Status).focus -ne 'settings search') {
+    Click-Uia $App $root 'Search settings'
+    Assert-Ready ($null -ne (Wait-Status { param($s) $s.focus -eq 'settings search' } 4000)) 'the search field did not take the keyboard after clicking the result'
+  }
   Send-AhkKeys $App @('escape')
   $s = Wait-Status { param($s) (Test-Text $s 'CONFIRM') -and (Test-Text $s 'Opening') } 4000
   # The tab row is back (Opening, Files, ...), and the page under it is Files: Confirm and Delete
@@ -82,10 +102,22 @@ function Run-Case {
 
   Send-AhkKeys $App @('type:/')
   [void](Wait-Status { param($s) $s.focus -eq 'settings search' } 4000)
+  Send-AhkKeys $App @('type:remote')
+  $s = Wait-Status { param($s) (Test-Text $s 'PICKING A REMOTE BRANCH') -and (Test-Text $s 'FETCH REMOTES AUTOMATICALLY IN HISTORY') } 5000
+  $remoteOk = ($null -ne $s) -and -not (Test-Text (Get-Status) 'DELETE') -and -not (Test-Text (Get-Status) 'PREVIEW')
+  Assert-Check 'remote-settings' $remoteOk 'remote finds the two remote-branch settings only' "texts=$((Get-Status).texts -join ' | ')"
+  Save-Shot $App 'remote'
+  Send-AhkKeys $App @('escape')
+  Wait-Idle 500
+
+  Send-AhkKeys $App @('type:/')
+  [void](Wait-Status { param($s) $s.focus -eq 'settings search' } 4000)
   Send-AhkKeys $App @('type:zzz')
   $s = Wait-Status { param($s) @($s.texts | Where-Object { $_ -like 'No setting matches*' }).Count -gt 0 } 5000
   Assert-Check 'no-match' ($null -ne $s) 'a query with no match says "No setting matches zzz"' "texts=$((Get-Status).texts -join ' | ')"
   Save-Shot $App 'no-match'
   Send-AhkKeys $App @('escape')
+  $s = Wait-Status { param($s) (Test-Text $s 'CONFIRM') -and (Test-Text $s 'DELETE') -and -not (Test-Text $s 'No setting matches zzz') } 4000
+  Assert-Check 'no-match-cleared' ($null -ne $s) 'Escape clears the no-match query and the tabs come back' "texts=$((Get-Status).texts -join ' | ')"
   Wait-Idle 400
 }

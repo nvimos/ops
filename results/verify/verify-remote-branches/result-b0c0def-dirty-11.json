@@ -1,0 +1,64 @@
+{
+  "run": {
+    "started": "2026-12-19T14:10:12",
+    "commit": "b0c0def-dirty",
+    "checkout": "b0c0def tests: verify History remote filter and auto-fetch in the window",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-verify-remote-branches\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-settings-search",
+      "task": "TASK-258",
+      "proposal": "ops-settings-search",
+      "verdict": "could-not-run",
+      "started": "2026-12-19T14:10:19",
+      "ms": 16713,
+      "info": {
+        "box": "`/` then `pdf` shows only the PDF setting; unticking it there works; a word only in a description finds the setting; Escape brings back the tab; `remote` finds the two remote-branch settings; a no-match query says so",
+        "did": "Settings: `l` to the Files tab, `/`, typed pdf, clicked the PDF control, Esc; `/`, typed recycle, Esc; `/`, typed remote, Esc; `/`, typed zzz, Esc",
+        "expected": "the field has the keys; only Preview shows for pdf and clicking the PDF row turns renderPdf on; Delete shows for recycle; Picking a remote branch and Fetch remotes automatically in History show for remote; \"No setting matches zzz\"; Esc brings the Files tab back",
+        "notCovered": "the highlight of a matched word (judged by eye in the screenshots); a Neovim backend",
+        "keep": "keep: a search that leaves a setting out hides it from the only screen that sets it, and a tab that does not come back is easy to miss"
+      },
+      "declared": [
+        "search-field",
+        "pdf-only",
+        "pdf-toggle",
+        "description-word",
+        "remote-settings",
+        "no-match",
+        "tab-restored",
+        "no-match-cleared"
+      ],
+      "checks": [
+        {
+          "id": "search-field",
+          "held": true,
+          "expected": "/ puts the keyboard in the settings search field",
+          "happened": "focus='settings search'"
+        },
+        {
+          "id": "pdf-only",
+          "held": true,
+          "expected": "only the Preview (PDF) setting shows",
+          "happened": "texts=Settings | Search settings | FILES | PREVIEW | The preview of the highlighted files in Add and Ignore (v). | Draw the first pages of a PDF | off: a sentence and an Open button | local"
+        }
+      ],
+      "problem": "no on-screen word 'DRAW THE FIRST PAGES OF A PDF' (another interactive run is on this machine, pid 20980: without the lock it shares the keyboard)",
+      "shots": [
+        "verify-settings-search-pdf-11.png",
+        "verify-settings-search-stopped-11.png"
+      ],
+      "log": [
+        {
+          "time": "14:10:18",
+          "title": "scanned C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-fd9db53a/verify-settings-search/repo  369 ms  depth 7  1 dir(s), 1 repo(s), 1 skipped",
+          "error": false,
+          "detail": "origin: RepoBrowser.scan -> Directory.list"
+        }
+      ]
+    }
+  ]
+}
