@@ -42,8 +42,9 @@ task is set to Done by the agent: `Needs Test` at most.
   proved, what is open and why, the real-window runs waiting for the user with their commands,
   and the guessed decisions as recommendations. Do this last.
 
-## Waiting on the user
+## Real windows
 
-Not for the agent: leave these boxes alone.
-
-- [ ] (blocked: the user's go-ahead) real-window runs of the new verify cases: `make test-interactive case=verify-*`
+Allowed in this run (the user, 2026-12-19, experiment for the future harness): run the new and
+existing verify cases with `make test-interactive case=verify-*`, as the prompt says. Each
+task above includes its own real-window run; a box is proved by the report in
+`results/verify/`. Stop starting windows when `doc-wip/stop-windows` exists.

@@ -31,12 +31,20 @@ Start every run with a cheap check, before reading anything else:
 
 ## Hard rules for this machine
 
-- **No real window.** Never run `make test-interactive`, `shots-live`, `snappy-app`, `run`,
-  `live`, `show-files`, `pdf-check`, nor start `ops.exe` or any GUI. The user works on this
-  computer; a run takes the keyboard. You may write cases in `tool/interactive/cases/` and
-  check them with `pwsh -NoProfile -File tool/interactive/list_cases.ps1`; the run box is then
-  `(blocked: needs the user's go-ahead for a real-window run)`. Widget tests, `TestNvim` tests
-  and plain Dart tests are not windows: run those.
+- **Real windows are allowed in this experiment** (the user, 2026-12-19: agents test
+  everything; part of the future harness proposal). The user is away: you may run
+  `make test-interactive` (`case=verify-*`, needs `make dev` first when the build is stale),
+  `shots-live`, `snappy-app`, `pdf-check` and the app itself, one run at a time (the harness
+  holds a lock; a second run waits). Each run has a timeout (20 s per case, 25 minutes in all),
+  runs from a console you leave alone, and closes what it opened: no stray `ops.exe`,
+  `nvim --clean` or `flutter_tester` processes afterwards (stop only the ones your run
+  started, by pid). Read `tool/interactive/README.md` first. Record in the task what each run
+  proved, with the report path under `results/verify/`. If the user returns, a run in progress
+  finishes, then stop starting new ones when `doc-wip/stop-windows` exists. This permission
+  is for this session's experiment; it does not change `CLAUDE.md`.
+- Models: build with the model you were started as (deepseek flash). If it fails from quota
+  or tokens, `tool/away/resume.sh` falls back to a free contributor model on the next run;
+  record any failed attempt in the report.
 - **Never** set a task to `Done`. Move to `Needs Test` when built and proved by a test or
   report; the user decides Done. Never tick a box you did not prove.
 - Never push. Never merge into `main`. Never `git add -A`. Never run `dart format` on a whole
