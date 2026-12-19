@@ -8,7 +8,7 @@ $CaseInfo = @{
   label      = 'remote base and head in Pull request'
   box        = 'base `origin/main`, head `m1/mac-run/main`: the file list is the comparison; Merge and Rebase dimmed with a clear tooltip'
   did        = 'Pull request: i, Down, Escape, typed origin/main, Enter; typed m1/mac-run/main, Enter; hovered merge and rebase; clicked both'
-  expected   = 'FILES CHANGED lists from-mac.txt; hovering merge and rebase shows "head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops does not update it"; clicking either changes nothing'
+  expected   = 'FILES CHANGED lists from-mac.txt; hovering merge and rebase shows "head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn''t update it"; clicking either changes nothing'
   checks     = @('files', 'tooltip-merge', 'tooltip-rebase', 'inert')
   notCovered = 'picking the remote rows with the mouse; a local branch named like a remote one (widget test); a Neovim backend'
   keep       = 'keep: a remote base or head is new, and a dimmed Merge that still ran would write to the remote'
@@ -57,9 +57,6 @@ function Open-Picker([System.Diagnostics.Process]$App, [string]$focus) {
 
 function Run-Case {
   param([System.Diagnostics.Process]$App, [string]$Repo)
-  $head = Invoke-Git $Repo rev-parse --short HEAD
-  Assert-Ready ($head -ne '') 'the fixture has no HEAD'
-
   $mode = Wait-Status { param($s) $s.mode -eq 'pullRequest' -and $s.focus -eq 'shell' } 8000
   Assert-Ready ($null -ne $mode) 'Pull request is not the mode after the reset'
 
@@ -104,7 +101,8 @@ function Run-Case {
 
   # Move off the button so the merge tooltip goes, then hover rebase.
   Move-Uia $App $root 'FILES CHANGED'
-  [void](Wait-Status { param($s) -not (Test-Text $s $tip) } 5000)
+  $gone = Wait-Status { param($s) -not (Test-Text $s $tip) } 5000
+  Assert-Ready ($null -ne $gone) 'the merge tooltip did not go away before hovering rebase'
   $s = Hover-Tip 'rebase' $tip
   Assert-Check 'tooltip-rebase' ($null -ne $s) "hovering rebase shows the blocking tooltip: $tip" `
     "texts=$((Get-Status).texts -join ' | ')"

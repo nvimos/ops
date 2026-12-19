@@ -119,10 +119,17 @@ function Run-Case {
   $mainRows = @($s.boxes | Where-Object { [string]$_.t -eq 'main' }).Count
   Send-AhkKeys $App @('down', 'right')
   $s = Wait-Status { param($s) (Test-Text $s 'fix-login') -and @($s.boxes | Where-Object { [string]$_.t -eq 'main' }).Count -gt $mainRows } 5000
-  $ok = $null -ne $s -and (Test-Text (Get-Status) 'origin') -and (Test-Text (Get-Status) 'm1')
+  $ok = $false
+  if ($null -ne $s) {
+    $so = Get-Status
+    $oh = Find-StatusBox $so 'origin'
+    $mh = Find-StatusBox $so 'm1'
+    $ok = ($null -ne $oh -and $null -ne $mh -and
+      @($so.boxes | Where-Object { [string]$_.t -eq 'main' -and [double]$_.y -gt [double]$oh.y -and [double]$_.y -lt [double]$mh.y }).Count -gt 0)
+  }
   Assert-Check 'pr-right-opens' ($null -ne $s) 'Right on the origin header opens it (fix-login and origin/main rows show)' `
     "texts=$((Get-Status).texts -join ' | ')"
-  Assert-Check 'pr-lists-origin-main' $ok 'Pull request lists origin/main (a new main row under the opened origin section)' `
+  Assert-Check 'pr-lists-origin-main' $ok 'Pull request lists origin/main as a main row inside the opened origin section' `
     "main boxes=$mainRows -> $(@((Get-Status).boxes | Where-Object { [string]$_.t -eq 'main' }).Count) texts=$((Get-Status).texts -join ' | ')"
   Save-Shot $App 'pr-open'
 }

@@ -77,7 +77,8 @@ function Run-Case {
 
   # Typing from the field filters every section and opens the one with a match.
   Send-AhkKeys $App @('escape')
-  Wait-Idle 300
+  Assert-Ready ($null -ne (Wait-Status { param($s) $s.focus -eq 'branch switcher' -and $s.input -eq 'main' } 4000)) `
+    'Escape did not close the list back to the field showing main'
   Send-AhkKeys $App @('type:fix-login')
   $s = Wait-Status { param($s) $s.input -eq 'fix-login' -and (Test-Text $s 'fix-login') } 5000
   $opens = ($null -ne $s) -and (Test-Text (Get-Status) 'origin')
@@ -87,7 +88,6 @@ function Run-Case {
   # Back through Pull request to get a fresh branch switcher with its value (main).
   Send-AhkKeys $App @('escape')
   Enter-Mode $App 1 'pullRequest' 'shell'
-  Wait-Idle 300
   Enter-Mode $App 2 'changes' 'changes'
   Send-AhkKeys $App @('shift+c')
   Wait-InteractiveFocus 'branch switcher'

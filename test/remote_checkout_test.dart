@@ -277,7 +277,7 @@ void main() {
       expect((await git(b.work, ['branch', '--show-current'])).trim(), '');
       expect((await git(b.work, ['branch', '--list', 'mac-run/main'])).trim(), '');
       expect(await head(b.work), mac.sha);
-    });
+    }, timeout: const Timeout(Duration(seconds: 30)));
 
     testWidgets('the Git tab: both entries say remote, the box is one tap target', (t) async {
       final m = settings();
