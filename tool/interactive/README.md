@@ -24,7 +24,7 @@ widget tests miss (Directories `gi`, Escape then Alt+[/]).
 - Keys go through AutoHotkey v2 (`ahk/keys.ahk`) so WinActivate can take the foreground.
   - the tokens a case can send (`Send-AhkKeys $App @(...)`): `type:<text>` (each character on its
     own), `enter`, `escape`, `tab`, `space`, `down`, `up`, `left`, `right`, `home`, `end`, `pageup`,
-    `pagedown`, `delete`, `ctrl+enter`, `shift+i`, `shift+c`, `shift+p`, `gi`, `alt+]`, `alt+[`,
+    `pagedown`, `delete`, `f5`, `ctrl+enter`, `shift+i`, `shift+c`, `shift+p`, `gi`, `alt+]`, `alt+[`,
     `alt+<digit>`, and any single letter or digit; anything else stops the run with `unknown token`
 - The mouse goes through the same window check: `Click-Uia`, `RightClick-Uia` and `Drag-Uia` find a
   control by one of its words in the probe's `boxes` (text and position; Flutter's UIA tree does not

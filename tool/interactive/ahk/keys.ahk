@@ -99,6 +99,7 @@ for token in tokens {
     case "pageup": Send "{PgUp}"
     case "pagedown": Send "{PgDn}"
     case "delete": Send "{Delete}"
+    case "f5": Send "{F5}"
     case "tab": Send "{Tab}"
     case "shift+tab": Send "+{Tab}"
     case "space": Send "{Space}"
