@@ -24,6 +24,12 @@ Start every run with a cheap check, before reading anything else:
   `git status --short`, `git worktree list`, `git branch --no-merged main`. Record what you
   find; never touch another session's branch, worktree or uncommitted files.
 - Skip a box marked `(blocked: ...)`. Do not ask its question again.
+- "Proved" means a named test or report that you ran, that passed, and that checks the box's
+  claim (not only that code exists). A build box ("X returns ...") is proved by the passing
+  test that exercises it; name the test file and case in the task's notes.
+- A stale exe stops the interactive harness: run `make dev` once (it is slow; use a shell
+  timeout of 10 minutes, in the background) before the first window run. A worktree or branch
+  left by an earlier run is half-done work: check `git status` in it and reuse it.
 - A task is done when its acceptance boxes are proved by a test or a report you ran and read,
   not when the code exists. Say which test proves which box, in the backlog task's notes.
 - A box with no way to prove it without a human stays open: append ` (blocked: <reason>)` to
@@ -42,7 +48,7 @@ Start every run with a cheap check, before reading anything else:
   proved, with the report path under `results/verify/`. If the user returns, a run in progress
   finishes, then stop starting new ones when `doc-wip/stop-windows` exists. This permission
   is for this session's experiment; it does not change `CLAUDE.md`.
-- Models: the model named in the first line of this prompt built this run (deepseek flash, or a free fallback). If a model fails from quota
+- Models: the model named in the first line of this prompt built this run (one of the free contributor models, rotated per run; deepseek flash is the last resort). If a model fails from quota
   or tokens, `tool/away/resume.sh` falls back to a free contributor model on the next run;
   record any failed attempt in the report.
 - **Never** set a task to `Done`. Move to `Needs Test` when built and proved by a test or
@@ -59,8 +65,20 @@ Start every run with a cheap check, before reading anything else:
 
 ## Work method
 
-1. Write your plan to `doc-wip/away-runs/<run id>.plan.md` before changing anything: the task,
-   the steps, the risks.
+1. **Analyse before you start, in three steps. Change nothing but the plan file until step 1c
+   is done.**
+   - 1a. Write your own plan to `doc-wip/away-runs/<run id>.plan.md` first, without reading
+     the simulation at the end of this prompt: the task you take and why, the steps, the
+     risks, the boxes you expect to prove and how.
+   - 1b. Then read the simulation at the end of this prompt (another model, or the PM, read
+     this prompt and guessed what you should do; it can be wrong). Add `## Compared with the
+     simulation` to the plan: each point where the two differ, who is right and why (check
+     the repo, not your taste), and whether the simulation helped (yes, partly, no).
+   - 1c. Add `## Reconciled plan`: one task, the steps, what you took from the simulation and
+     what you rejected. Only then start the task. A difference you cannot settle from the
+     repo is a decision for the user: record it as a question (see Decisions above).
+   The scripts archive this prompt in `.prompts/` and log the spawn in `away-progress.md`;
+   do not write those two yourself.
 2. Work in a worktree beside the repo: `git worktree add -b PR-<slug> ../nvimos-ops-<slug> main`
    (from local `main`, not `origin/main`). One commit per feature in that branch; the branch is
    left for the user to merge. Its `pub get` touches `pubspec.lock`, `windows/flutter/generated_*`
@@ -76,7 +94,7 @@ Start every run with a cheap check, before reading anything else:
    proposal has a hash line (`#TASK-407 #release26-final-spring`), a blank line, then trailers
    `Task: TASK-407` and `Proposal: release26-final-spring`, then
    `Co-Authored-By: agent <agent@it-agent.no>`. Never a Claude or Anthropic name.
-5. Second opinion, before you tick anything: `sh tool/away/review.sh PR-<slug> <run id>`. It asks
+5. Second opinion, before you tick anything: `builder=<your model id> sh tool/away/review.sh PR-<slug> <run id>`. It asks
    a free reviewer model (rotates: subq-savant, iceman-contributor, beam-contributor) to read the
    branch and writes `doc-wip/away-runs/<run id>.review.<model>.md`. Read it. Fix a real finding
    (a test that does not prove its box, a leftover, a flaky wait) and say in the plan file which
@@ -111,3 +129,12 @@ away-report:
 
 `next: work` means an unblocked box remains. After the block, at most 5 lines: done, not done,
 why.
+
+## The verify suite (TASK-414, added 2026-12-19)
+
+A test that proves a Verify box goes in `test/verify/verify_task_<n>_test.dart`, starts with
+`@Tags(['verify'])` and `library;`, and runs with `make test-verify` (`task=<n>`). `make test`
+leaves the tag out. A one-off adds `'oneoff'` to the tags and `// retire: after <yyyy-mm-dd>,
+<reason>` as the first line. A test that guards a rule stays a regression check (no `oneoff`).
+`test/verify_dir_tags_test.dart` fails on an untagged file there. A proving test written before
+this section existed is moved and tagged by TASK-416, not rewritten. Read `test/verify/README.md`.

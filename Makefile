@@ -101,11 +101,19 @@ build:
 
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
-test: ## all tests (headless Neovim)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag)
+test: ## all tests but the verify suite (headless Neovim)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify
 
-test-fast: ## all tests, stop at the first failure
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --fail-fast
+test-fast: ## all tests but the verify suite, stop at the first failure
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify --fail-fast
+
+# The tests of test/verify (TASK-414): they prove a task's Verify boxes; run between releases or to
+# check a feature. oneoff=0 leaves the one-offs out, task=<n> runs test/verify/verify_task_<n>_test.dart.
+test-verify: ## the verify suite only (oneoff=0, task=<n>)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --tags=verify $(verify_args)
+	@Write-Output 'real-window cases: make test-interactive case=verify-*'
+
+verify_args = $(strip $(if $(filter 0,$(oneoff)),--exclude-tags=oneoff) $(if $(task),test/verify/verify_task_$(task)_test.dart))
 
 analyze: ## static analysis
 	$(flutter_root)/bin/dart.bat tool/analyze_baseline.dart --flutter '$(flutter)'
@@ -262,14 +270,15 @@ snappy-baseline: ## new snappy-app baseline
 # is reviewed by a rotating free model (subq-savant, iceman-contributor, beam-contributor); all
 # opencode-go/*. Only wet=1 works the agent; without it the target prints the command and prompt.
 
-# builder model (away add away-resume model=...); effort and budget are named in the prompt, the
+# last-resort model (away add away-resume model=...): the builders are the oc3 models, rotated per run
+# (tool/away/resume-rotate.sh). Effort and budget are named in the prompt, the
 # hard cap is `away add --timeout`
 model ?= opencode-go/deepseek-v4.1-flash
 effort ?= default
 max-runtime ?= 3h
 
 away-resume: ## one agent session over away-tasks.md (wet=1 to run; model= effort=)
-	@sh tool/away/resume.sh '$(wet)' '$(model)' '$(effort)' '$(max-runtime)'
+	@sh tool/away/resume-rotate.sh '$(wet)' '$(model)' '$(effort)' '$(max-runtime)'
 	@sh tool/away/remaining.sh away-tasks.md
 
 # open boxes at column 0 that are not blocked: `(blocked: ...)` on the box's first line

@@ -30,6 +30,10 @@ task is set to Done by the agent: `Needs Test` at most.
 - [ ] TASK-411: sweep the other Needs Test Ops tasks
   (`task-411 - ops-needs-test-sweep.md`).
   Done when: the table of task, box, proof is in the task's notes; no status was set to Done.
+- [ ] TASK-416: move and tag the proving tests of TASK-407 to 411 into the verify suite
+  (`task-416 - move-and-tag-proving-tests.md`; suite: `test/verify/README.md`, TASK-414).
+  Done when: each proving test is in `test/verify/`, tagged, one-off or regression decided,
+  `make test-verify` passes, `make test` no longer runs them. Do this after TASK-407 to 411.
 - [ ] TASK-412: full suite and analyze before release
   (`task-412 - ops-full-suite-and-analyze.md`).
   Done when: `make analyze` passes, the suite result is recorded with each failure rerun alone,
