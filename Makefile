@@ -270,14 +270,15 @@ snappy-baseline: ## new snappy-app baseline
 # is reviewed by a rotating free model (subq-savant, iceman-contributor, beam-contributor); all
 # opencode-go/*. Only wet=1 works the agent; without it the target prints the command and prompt.
 
-# builder model (away add away-resume model=...); effort and budget are named in the prompt, the
+# last-resort model (away add away-resume model=...): the builders are the oc3 models, rotated per run
+# (tool/away/resume-rotate.sh). Effort and budget are named in the prompt, the
 # hard cap is `away add --timeout`
 model ?= opencode-go/deepseek-v4.1-flash
 effort ?= default
 max-runtime ?= 3h
 
 away-resume: ## one agent session over away-tasks.md (wet=1 to run; model= effort=)
-	@sh tool/away/resume.sh '$(wet)' '$(model)' '$(effort)' '$(max-runtime)'
+	@sh tool/away/resume-rotate.sh '$(wet)' '$(model)' '$(effort)' '$(max-runtime)'
 	@sh tool/away/remaining.sh away-tasks.md
 
 # open boxes at column 0 that are not blocked: `(blocked: ...)` on the box's first line

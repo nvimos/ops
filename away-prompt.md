@@ -48,7 +48,7 @@ Start every run with a cheap check, before reading anything else:
   proved, with the report path under `results/verify/`. If the user returns, a run in progress
   finishes, then stop starting new ones when `doc-wip/stop-windows` exists. This permission
   is for this session's experiment; it does not change `CLAUDE.md`.
-- Models: the model named in the first line of this prompt built this run (deepseek flash, or a free fallback). If a model fails from quota
+- Models: the model named in the first line of this prompt built this run (one of the free contributor models, rotated per run; deepseek flash is the last resort). If a model fails from quota
   or tokens, `tool/away/resume.sh` falls back to a free contributor model on the next run;
   record any failed attempt in the report.
 - **Never** set a task to `Done`. Move to `Needs Test` when built and proved by a test or
