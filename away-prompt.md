@@ -129,3 +129,12 @@ away-report:
 
 `next: work` means an unblocked box remains. After the block, at most 5 lines: done, not done,
 why.
+
+## The verify suite (TASK-414, added 2026-12-19)
+
+A test that proves a Verify box goes in `test/verify/verify_task_<n>_test.dart`, starts with
+`@Tags(['verify'])` and `library;`, and runs with `make test-verify` (`task=<n>`). `make test`
+leaves the tag out. A one-off adds `'oneoff'` to the tags and `// retire: after <yyyy-mm-dd>,
+<reason>` as the first line. A test that guards a rule stays a regression check (no `oneoff`).
+`test/verify_dir_tags_test.dart` fails on an untagged file there. A proving test written before
+this section existed is moved and tagged by TASK-416, not rewritten. Read `test/verify/README.md`.
