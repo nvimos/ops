@@ -253,13 +253,41 @@ planning-churn: ## churn checkboxes in a temp planning copy (dir=, seconds=)
 snappy-baseline: ## new snappy-app baseline
 	$(flutter_root)/bin/dart.bat run tool/snappy_baseline.dart
 
+##@ away
+
+# The resume contract of the `away` tool (nvimos-away-team): away runs `make away-resume` while
+# `make away-remaining` prints `remaining work = yes`; it wants both as literal rules in this
+# Makefile. The logic is in tool/away/*.sh, run with sh. Multi-agent flow as in nvimos-away-team:
+# a cheap model simulates the run (subq-savant), the builder works (deepseek flash), each branch
+# is reviewed by a rotating free model (subq-savant, iceman-contributor, beam-contributor); all
+# opencode-go/*. Only wet=1 works the agent; without it the target prints the command and prompt.
+
+# builder model (away add away-resume model=...); effort and budget are named in the prompt, the
+# hard cap is `away add --timeout`
+model ?= opencode-go/deepseek-v4.1-flash
+effort ?= default
+max-runtime ?= 3h
+
+away-resume: ## one agent session over away-tasks.md (wet=1 to run; model= effort=)
+	@sh tool/away/resume.sh '$(wet)' '$(model)' '$(effort)' '$(max-runtime)'
+	@sh tool/away/remaining.sh away-tasks.md
+
+# open boxes at column 0 that are not blocked: `(blocked: ...)` on the box's first line
+away-remaining: ## open, unblocked boxes in away-tasks.md, as away reads them
+	@sh tool/away/remaining.sh away-tasks.md
+
+away-status: ## away scheduler state, this folder's jobs, and remaining work
+	@away status; away list . -v; sh tool/away/remaining.sh away-tasks.md
+
+# alias so `away add away-resume` seeds its count (away scans for a column-0 `remaining:` rule)
+remaining: away-remaining
+
 ##@ other
 
 # The snapshot- and mac- targets. `make help` lists only each file's help-<name> target, here under
 # other; that target lists the file's own section.
 include mk/snapshot.mk
 include mk/mac.mk
-include mk/away.mk
 
 # pdf=on|off (pdfrx + PDFium, slow; default off), markdown=on|off, html=on|off, asciidoc=on|off
 # (default on); kept until changed; none given: prints them.
