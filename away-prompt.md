@@ -59,8 +59,20 @@ Start every run with a cheap check, before reading anything else:
 
 ## Work method
 
-1. Write your plan to `doc-wip/away-runs/<run id>.plan.md` before changing anything: the task,
-   the steps, the risks.
+1. **Analyse before you start, in three steps. Change nothing but the plan file until step 1c
+   is done.**
+   - 1a. Write your own plan to `doc-wip/away-runs/<run id>.plan.md` first, without reading
+     the simulation at the end of this prompt: the task you take and why, the steps, the
+     risks, the boxes you expect to prove and how.
+   - 1b. Then read the simulation at the end of this prompt (another model, or the PM, read
+     this prompt and guessed what you should do; it can be wrong). Add `## Compared with the
+     simulation` to the plan: each point where the two differ, who is right and why (check
+     the repo, not your taste), and whether the simulation helped (yes, partly, no).
+   - 1c. Add `## Reconciled plan`: one task, the steps, what you took from the simulation and
+     what you rejected. Only then start the task. A difference you cannot settle from the
+     repo is a decision for the user: record it as a question (see Decisions above).
+   The scripts archive this prompt in `.prompts/` and log the spawn in `away-progress.md`;
+   do not write those two yourself.
 2. Work in a worktree beside the repo: `git worktree add -b PR-<slug> ../nvimos-ops-<slug> main`
    (from local `main`, not `origin/main`). One commit per feature in that branch; the branch is
    left for the user to merge. Its `pub get` touches `pubspec.lock`, `windows/flutter/generated_*`
@@ -76,7 +88,7 @@ Start every run with a cheap check, before reading anything else:
    proposal has a hash line (`#TASK-407 #release26-final-spring`), a blank line, then trailers
    `Task: TASK-407` and `Proposal: release26-final-spring`, then
    `Co-Authored-By: agent <agent@it-agent.no>`. Never a Claude or Anthropic name.
-5. Second opinion, before you tick anything: `sh tool/away/review.sh PR-<slug> <run id>`. It asks
+5. Second opinion, before you tick anything: `builder=<your model id> sh tool/away/review.sh PR-<slug> <run id>`. It asks
    a free reviewer model (rotates: subq-savant, iceman-contributor, beam-contributor) to read the
    branch and writes `doc-wip/away-runs/<run id>.review.<model>.md`. Read it. Fix a real finding
    (a test that does not prove its box, a leftover, a flaky wait) and say in the plan file which
