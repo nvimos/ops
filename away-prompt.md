@@ -24,6 +24,12 @@ Start every run with a cheap check, before reading anything else:
   `git status --short`, `git worktree list`, `git branch --no-merged main`. Record what you
   find; never touch another session's branch, worktree or uncommitted files.
 - Skip a box marked `(blocked: ...)`. Do not ask its question again.
+- "Proved" means a named test or report that you ran, that passed, and that checks the box's
+  claim (not only that code exists). A build box ("X returns ...") is proved by the passing
+  test that exercises it; name the test file and case in the task's notes.
+- A stale exe stops the interactive harness: run `make dev` once (it is slow; use a shell
+  timeout of 10 minutes, in the background) before the first window run. A worktree or branch
+  left by an earlier run is half-done work: check `git status` in it and reuse it.
 - A task is done when its acceptance boxes are proved by a test or a report you ran and read,
   not when the code exists. Say which test proves which box, in the backlog task's notes.
 - A box with no way to prove it without a human stays open: append ` (blocked: <reason>)` to
