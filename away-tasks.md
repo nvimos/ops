@@ -11,35 +11,35 @@ task is set to Done by the agent: `Needs Test` at most.
 
 ## Counted tasks
 
-- [ ] TASK-407: verify remote branches in the picker, Changes and Pull request
+- [x] TASK-407: verify remote branches in the picker, Changes and Pull request
   (`task-407 - ops-verify-remote-branches-picker-changes-pr.md`; source tasks 257, 259, 260, 261).
   Done when: each Verify box of the source tasks is proved by a widget, TestNvim or plain test
   that ran and passed, or by a verify case that is written and listed (its real-window run is a
   separate box marked blocked), or is left open with one line why; analyze is clean; evidence is
   in the source tasks' notes.
-- [ ] TASK-408: verify remote branches in History (filter and fetch)
+- [x] TASK-408: verify remote branches in History (filter and fetch)
   (`task-408 - ops-verify-remote-branches-history.md`; source tasks 262, 263).
   Done when: as for TASK-407, with fetch proved against a bare repo.
-- [ ] TASK-409: verify Settings search, page keys and the per-project rail
+- [x] TASK-409: verify Settings search, page keys and the per-project rail
   (`task-409 - ops-verify-settings-keys-rail.md`; source tasks 258, 254, 249).
   Done when: as for TASK-407; read `verify-settings-search` against the boxes first.
-- [ ] TASK-410: verify the History stack view, the unmerged map and hooks opt-in
+- [x] TASK-410: verify the History stack view, the unmerged map and hooks opt-in
   (`task-410 - ops-verify-history-unmerged-hooks.md`; source tasks 190, 299, 279).
   Done when: as for TASK-407; hooks opt-in is proved by a test whose hook writes a file only
   after the opt-in.
-- [ ] TASK-411: sweep the other Needs Test Ops tasks
+- [x] TASK-411: sweep the other Needs Test Ops tasks
   (`task-411 - ops-needs-test-sweep.md`).
   Done when: the table of task, box, proof is in the task's notes; no status was set to Done.
-- [ ] TASK-416: move and tag the proving tests of TASK-407 to 411 into the verify suite
+- [x] TASK-416: move and tag the proving tests of TASK-407 to 411 into the verify suite
   (`task-416 - move-and-tag-proving-tests.md`; suite: `test/verify/README.md`, TASK-414).
   Done when: each proving test is in `test/verify/`, tagged, one-off or regression decided,
   `make test-verify` passes, `make test` no longer runs them. Do this after TASK-407 to 411.
-- [ ] TASK-412: full suite and analyze before release
+- [x] TASK-412: full suite and analyze before release
   (`task-412 - ops-full-suite-and-analyze.md`).
   Done when: `make analyze` passes, the suite result is recorded with each failure rerun alone,
   and the `nvimos_*` temp folder count is the same before and after. Do this after TASK-407 to
   TASK-411 are done or blocked.
-- [ ] TASK-413: report for the user
+- [x] TASK-413: report for the user
   (`task-413 - final-spring-report.md`).
   Done when: `doc-wip/final-spring-report.md` lists every task of the change (TASK-396 to 412,
   including the nvim-config ones: read that repo's `away-tasks.md` and `progress.md`), what is
