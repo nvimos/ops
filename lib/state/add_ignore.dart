@@ -2,6 +2,8 @@ import 'dart:io' show ProcessException;
 
 import 'package:flutter/foundation.dart';
 
+import '../query_filter.dart';
+
 import '../backend/models.dart';
 import '../local/editors.dart';
 import '../local/git_repo.dart' show GitException;
@@ -133,6 +135,7 @@ class AddIgnoreState extends ChangeNotifier {
   ActionQueue get actions => session.actions;
 
   String filter = '';
+  bool Function(String) _filterMatcher = (_) => true;
   int cursor = 0;
   final Set<String> _selection = {};
   int? _anchor;
@@ -262,8 +265,7 @@ class AddIgnoreState extends ChangeNotifier {
     if (_visible == null || !identical(all, _visibleOf) || filter != _visibleFilter) {
       _visibleOf = all;
       _visibleFilter = filter;
-      final q = filter.trim().toLowerCase();
-      _visible = q.isEmpty ? all : [for (final row in all) if (row.path.toLowerCase().contains(q)) row];
+      _visible = filter.trim().isEmpty ? all : [for (final row in all) if (_filterMatcher(row.path.toLowerCase())) row];
     }
     return _visible!;
   }
@@ -321,6 +323,7 @@ class AddIgnoreState extends ChangeNotifier {
 
   void setFilter(String query) {
     filter = query;
+    _filterMatcher = compileQueryMatcher(query.trim().toLowerCase());
     cursor = 0;
     _anchor = null;
     _selection.clear();

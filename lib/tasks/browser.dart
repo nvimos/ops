@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
 
+import '../query_filter.dart';
+
 import 'day_clock.dart';
 import 'deadlines.dart';
 import 'inbox.dart';
@@ -12,8 +14,6 @@ import 'workspace.dart';
 import '../timing/ui_timing.dart';
 
 export 'milestones.dart' show openMilestone;
-
-part 'browser_query.dart';
 
 /// What the Tasks mode's main list shows.
 enum TView { inbox, deadlines, tasks, changes, specs, milestones }
@@ -402,7 +402,7 @@ class TaskBrowser extends ChangeNotifier {
     final span = UiTiming.instance.span('tasks.query');
     query = q;
     _q = q.toLowerCase();
-    _matcher = _compileQueryMatcher(_q);
+    _matcher = compileQueryMatcher(_q);
     notifyListeners();
     span.markPainted();
     span.end();

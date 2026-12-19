@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../query_filter.dart';
+
 import '../local/browser.dart';
 import '../local/editors.dart';
 import '../local/terminals.dart';
@@ -214,13 +216,14 @@ class SettingsState extends ChangeNotifier {
   ];
 
   String _query = '';
+  bool Function(String) _queryMatcher = (_) => true;
   List<SettingEntry>? _matches;
 
   /// What is typed in the search field.
   String get query => _query;
 
   /// Settings from every tab show instead of the open tab while there is a query.
-  bool get searching => _queryWords.isNotEmpty;
+  bool get searching => _query.trim().isNotEmpty;
 
   List<String> _queryWords = const [];
 
@@ -231,14 +234,19 @@ class SettingsState extends ChangeNotifier {
     if (value == _query) return;
     _query = value;
     _queryWords = tokenize(value);
+    _queryMatcher = compileQueryMatcher(value.trim().toLowerCase());
     _matches = null;
     notifyListeners();
   }
 
   /// The settings that match the query, in the order the tabs show them; every word of the query must
   /// start some word of a setting. Cached on the query.
-  List<SettingEntry> get matches =>
-      _matches ??= [for (final e in settingEntries) if (e.matches(_queryWords)) e];
+  List<SettingEntry> get matches => _matches ??= [
+        for (final e in settingEntries)
+          if (_queryMatcher([e.title, e.description, ...e.choices, ...e.words, e.tab.label].join(' ').toLowerCase()) ||
+              e.matches(_queryWords))
+            e,
+      ];
 
   /// The settings of [tab], in order.
   static List<SettingEntry> entriesOf(SettingsTab tab) => [for (final e in settingEntries) if (e.tab == tab) e];

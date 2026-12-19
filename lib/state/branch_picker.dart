@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../backend/models.dart';
+import '../query_filter.dart';
 
 /// What a pick does (ops-remote-branches): [pick] takes a revision (Pull request's base and head),
 /// [act] does something with a branch (Changes: checkout), [tick] ticks several (History, later).
@@ -65,6 +66,7 @@ class BranchPickerState extends ChangeNotifier {
   List<String> _names;
   RemoteBranches _remotes = RemoteBranches.none();
   String _query = '';
+  bool Function(String) _matcher = (_) => true;
   final _open = <String>{};
   List<PickRow>? _rows;
 
@@ -94,6 +96,7 @@ class BranchPickerState extends ChangeNotifier {
     final t = q.trim().toLowerCase();
     if (t == _query) return;
     _query = t;
+    _matcher = compileQueryMatcher(t);
     _rows = null;
   }
 
@@ -153,7 +156,7 @@ class BranchPickerState extends ChangeNotifier {
   List<Remote> get _sections => [..._remotes.remotes]
     ..sort((a, b) => a.name == 'origin' ? (b.name == 'origin' ? 0 : -1) : (b.name == 'origin' ? 1 : a.name.compareTo(b.name)));
 
-  bool _hit(String s) => _query.isEmpty || s.toLowerCase().contains(_query);
+  bool _hit(String s) => _query.isEmpty || _matcher(s.toLowerCase());
 
   List<PickRow> _build() {
     final rows = <PickRow>[

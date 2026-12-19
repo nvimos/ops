@@ -3,6 +3,8 @@ import 'dart:collection';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+
+import '../query_filter.dart';
 import 'package:path/path.dart' as p;
 
 import '../timing/ui_timing.dart';
@@ -171,6 +173,7 @@ class RepoBrowser extends ChangeNotifier {
   String? error;
 
   String _filter = '';
+  bool Function(String) _filterMatcher = (_) => true;
   int _index = 0;
 
   /// The `/` filter of the Browse list: a case-insensitive part of the path.
@@ -179,10 +182,9 @@ class RepoBrowser extends ChangeNotifier {
   /// The repositories the list shows: [repos] narrowed by [filter].
   List<String> get visible {
     if (_filter.isEmpty) return repos;
-    final needle = _filter.toLowerCase();
     return [
       for (final repo in repos)
-        if (repo.toLowerCase().contains(needle)) repo,
+        if (_filterMatcher(repo.toLowerCase())) repo,
     ];
   }
 
@@ -201,6 +203,7 @@ class RepoBrowser extends ChangeNotifier {
   void setFilter(String query) {
     if (query == _filter) return;
     _filter = query;
+    _filterMatcher = compileQueryMatcher(query.trim().toLowerCase());
     _index = 0;
     notifyListeners();
   }

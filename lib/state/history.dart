@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../query_filter.dart';
+
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../timing/ui_timing.dart';
@@ -144,6 +146,7 @@ class HistoryState extends ChangeNotifier {
   /// Text over subjects, authors and hashes; a path (only the commits that touched it); the root of
   /// the stack shown alone.
   String query = '';
+  bool Function(String) _queryMatcher = (_) => true;
   String path = '';
   String? stackRoot;
 
@@ -495,11 +498,10 @@ class HistoryState extends ChangeNotifier {
       final source = path.isNotEmpty ? (_pathCommits ?? const <GraphCommit>[]) : [for (final r in g.rows) r.commit];
       final stack = stackRoot == null ? null : g.stacks.where((s) => s.root == stackRoot).firstOrNull;
       final segs = stack == null ? null : {for (final s in stack.branches) s.index};
-      final q = query.toLowerCase();
       bool keepIt(GraphCommit c) {
         if (segs != null && !segs.contains(g.owners[c.sha]) && c.sha != stack!.base) return false;
-        if (q.isEmpty) return true;
-        return c.subject.toLowerCase().contains(q) || c.author.toLowerCase().contains(q) || c.sha.startsWith(q);
+        if (query.trim().isEmpty) return true;
+        return _queryMatcher('${c.subject} ${c.author} ${c.sha}'.toLowerCase());
       }
 
       shown = g.only([for (final c in source) if (keepIt(c)) c]);
@@ -524,6 +526,7 @@ class HistoryState extends ChangeNotifier {
   void setQuery(String q) {
     if (q == query) return;
     query = q;
+    _queryMatcher = compileQueryMatcher(q.trim().toLowerCase());
     _applyFilters(selectedRow?.commit.sha);
   }
 

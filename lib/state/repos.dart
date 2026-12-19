@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import '../query_filter.dart';
+
 import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import '../local/browser.dart';
@@ -71,6 +73,7 @@ class ReposState extends ChangeNotifier {
   StartDirs? dirs;
   List<ProjectHint> hints = const [];
   String filter = '';
+  bool Function(String) _filterMatcher = (_) => true;
   int cursor = 0;
   bool loading = false;
   String? error;
@@ -139,9 +142,9 @@ class ReposState extends ChangeNotifier {
 
   /// The entries the filter lets through.
   List<RepoEntry> get shownEntries {
-    final q = filter.trim().toLowerCase();
     final all = entries;
-    return q.isEmpty ? all : [for (final e in all) if (e.path.toLowerCase().contains(q)) e];
+    if (filter.trim().isEmpty) return all;
+    return [for (final e in all) if (_filterMatcher(e.path.toLowerCase())) e];
   }
 
   List<String> get shown => [for (final e in shownEntries) e.path];
@@ -224,6 +227,7 @@ class ReposState extends ChangeNotifier {
 
   void setFilter(String q) {
     filter = q;
+    _filterMatcher = compileQueryMatcher(q.trim().toLowerCase());
     cursor = 0;
     notifyListeners();
   }
