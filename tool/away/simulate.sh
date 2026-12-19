@@ -30,8 +30,12 @@ if [ -f doc-wip/away-runs/pm.sim.md ]; then
 fi
 { cat tool/away/simulate.prompt.md; printf '\n===== WORK PROMPT =====\n'; cat away-prompt.md; } > "$out.in"
 pf=$(rec_prompt "simulation" "$sim_model" "simulation-$run_id" "$out.in")
-if timeout 600 opencode run -m "$sim_model" "$(cat "$out.in")" > "$out" 2>&1 && [ -s "$out" ]; then
+if timeout 600 opencode run -m "$sim_model" "Your full task prompt is the file $(pwd)/$out.in. Read it completely first, then follow it exactly." > "$out" 2>&1 && [ -s "$out" ]; then
   rec_done "$pf" "simulation" "$sim_model" "ok" "$out"
+  # keep the final answer, not the tool-call transcript: the builder's prompt file embeds it, and
+  # the whole output was 29 KB once (the archive above has the full text)
+  sed 's/\x1b\[[0-9;]*m//g' "$out" | awk '/^> build/{buf=""; next} {buf=buf $0 "\n"} END{printf "%s", buf}' | head -c 16000 > "$out.tmp"
+  [ -s "$out.tmp" ] && mv "$out.tmp" "$out" || rm -f "$out.tmp"
 else
   echo "(simulation failed or timed out)" >> "$out"
   rec_done "$pf" "simulation" "$sim_model" "**FAILED** (timeout, quota or protocol error; no simulation)" "$out"

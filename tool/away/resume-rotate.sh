@@ -34,7 +34,8 @@ for m in $chain; do
     "$m" "$effort" "$run_id" "$maxrt" "$(cat away-prompt.md)" "$sim" "$(cat "$sim" 2>/dev/null || echo none)" > "$pfile"
   arch=$(rec_prompt "builder" "$m" "away-resume-$run_id" "$pfile")
   log=doc-wip/away-runs/$run_id.$short.log; rc=$log.rc; rm -f "$rc"
-  { opencode run -m "$m" "$(cat "$pfile")" 2>&1; echo $? > "$rc"; } | tee "$log"
+  # the prompt goes in as a file: a command line over ~32 KB fails on Windows (Argument list too long)
+  { opencode run -m "$m" "Your full task prompt is the file $(pwd)/$pfile. Read it completely first, then follow it exactly." 2>&1; echo $? > "$rc"; } | tee "$log"
   if [ "$(cat "$rc" 2>/dev/null)" = 0 ] && [ -s "$log" ]; then
     rec_done "$arch" "builder" "$m" "ok" "$log"; exit 0
   fi
