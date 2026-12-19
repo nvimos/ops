@@ -31,7 +31,7 @@ Start every run with a cheap check, before reading anything else:
 
 ## Hard rules for this machine
 
-- **Real windows are allowed in this experiment** (the user, 2026-12-19: agents test
+- **Real windows are allowed in this experiment** (see `doc-wip/experiment-agents-test-everything.md`; the user, 2026-12-19: agents test
   everything; part of the future harness proposal). The user is away: you may run
   `make test-interactive` (`case=verify-*`, needs `make dev` first when the build is stale),
   `shots-live`, `snappy-app`, `pdf-check` and the app itself, one run at a time (the harness
@@ -42,7 +42,7 @@ Start every run with a cheap check, before reading anything else:
   proved, with the report path under `results/verify/`. If the user returns, a run in progress
   finishes, then stop starting new ones when `doc-wip/stop-windows` exists. This permission
   is for this session's experiment; it does not change `CLAUDE.md`.
-- Models: build with the model you were started as (deepseek flash). If it fails from quota
+- Models: the model named in the first line of this prompt built this run (deepseek flash, or a free fallback). If a model fails from quota
   or tokens, `tool/away/resume.sh` falls back to a free contributor model on the next run;
   record any failed attempt in the report.
 - **Never** set a task to `Done`. Move to `Needs Test` when built and proved by a test or
@@ -85,7 +85,7 @@ Start every run with a cheap check, before reading anything else:
    it can be wrong; compare it with your plan under `## Compared with the simulation`.
 6. Update the backlog task in `../nvimos-meta` (notes, boxes, status `Needs Test`) and commit it
    there on `main` with explicit paths only. Tick the box in `away-tasks.md`, last.
-6. Several steps at once: at most 2 agents run in Ops or nvim-config work, so do not spawn more
+7. Several steps at once: at most 2 agents run in Ops or nvim-config work, so do not spawn more
    than one helper. Cheap models only (`opencode-go/*`, never `opencode/*` or other providers).
 
 ## Stopping

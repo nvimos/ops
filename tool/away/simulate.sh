@@ -10,10 +10,11 @@ out=doc-wip/away-runs/$run_id.sim.md
 sim_model=${sim_model:-opencode-go/subq-savant-1.4-free}
 mkdir -p doc-wip/away-runs
 if [ -f "$last" ]; then
-  lh=$(sed -n 's/^ *head: *//p' "$last" | head -1)
-  nx=$(sed -n 's/^ *next: *//p' "$last" | head -1 | cut -d' ' -f1)
-  h=$(git rev-parse --short HEAD)
-  if [ -n "$lh" ] && [ "$lh" = "$h" ] && [ -z "$(git status --porcelain away-tasks.md)" ] &&
+  lh=$(sed -n 's/^ *head: *//p' "$last" | head -1 | tr -d '\r ')
+
+  nx=$(sed -n 's/^ *next: *//p' "$last" | head -1 | cut -d' ' -f1 | tr -d '\r')
+  h=$(git rev-parse HEAD); lf=$(git rev-parse -q --verify "$lh^{commit}" 2>/dev/null)
+  if [ -n "$lh" ] && [ -n "$lf" ] && [ "$lf" = "$h" ] && [ -z "$(git status --porcelain away-tasks.md)" ] &&
      { [ "$nx" = blocked ] || [ "$nx" = idle ]; }; then
     echo "skip: nothing changed since the last run (head $lh, next: $nx)"
     exit 10

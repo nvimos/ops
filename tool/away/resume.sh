@@ -23,4 +23,5 @@ $(cat "$sim" 2>/dev/null || echo none)"
   echo "away: $m failed (see $log); trying the next model" >&2
   printf '%s %s failed\n' "$(date -u +%FT%TZ)" "$m" >> doc-wip/away-runs/failed-models.log
 done
-exit 0
+sleep 120
+exit 1
