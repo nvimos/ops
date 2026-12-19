@@ -40,8 +40,8 @@ task is set to Done by the agent: `Needs Test` at most.
   and the `nvimos_*` temp folder count is the same before and after. Do this after TASK-407 to
   TASK-411 are done or blocked.
 - [x] TASK-413: report for the user
-  (`task-413 - final-spring-report.md`).
-  Done when: `doc-wip/final-spring-report.md` lists every task of the change (TASK-396 to 412,
+  (`task-413 - final-sprint-report.md`).
+  Done when: `doc-wip/final-sprint-report.md` lists every task of the change (TASK-396 to 412,
   including the nvim-config ones: read that repo's `away-tasks.md` and `progress.md`), what is
   proved, what is open and why, the real-window runs waiting for the user with their commands,
   and the guessed decisions as recommendations. Do this last.
@@ -52,3 +52,10 @@ Allowed in this run (the user, 2026-12-19, experiment for the future harness): r
 existing verify cases with `make test-interactive case=verify-*`, as the prompt says. Each
 task above includes its own real-window run; a box is proved by the report in
 `results/verify/`. Stop starting windows when `doc-wip/stop-windows` exists.
+
+## Post-release tasks (tracked here for away)
+
+- [ ] TASK-417: no-flashing-terms (away probe console windows)
+- [ ] TASK-418: ops merge view layout and wrapping
+- [ ] TASK-419: away admin permissions and README
+- [ ] TASK-420: history lanes horizontal scroll / drag
