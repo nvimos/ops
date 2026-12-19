@@ -86,8 +86,18 @@ function Run-Case {
 
   $root = Get-UiaRoot $App.MainWindowHandle
   $tip = "head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn't update it"
-  Move-Uia $App $root 'merge'
-  $s = Wait-Status { param($s) Test-Text $s $tip } 5000
+  # A tooltip appears once the pointer rests on the button; a lost focus or a pointer already there
+  # can make one hover miss, so move off and hover again rather than call a good tooltip failed.
+  function Hover-Tip([string]$name, [string]$message) {
+    for ($try = 0; $try -lt 3; $try++) {
+      if ($try -gt 0) { Move-Uia $App $root 'FILES CHANGED'; Wait-Idle 200 }
+      Move-Uia $App $root $name
+      $s = Wait-Status { param($s) Test-Text $s $message } 3000
+      if ($null -ne $s) { return $s }
+    }
+    return $null
+  }
+  $s = Hover-Tip 'merge' $tip
   Assert-Check 'tooltip-merge' ($null -ne $s) "hovering merge shows the blocking tooltip: $tip" `
     "texts=$((Get-Status).texts -join ' | ')"
   Save-Shot $App 'merge-tooltip'
@@ -95,8 +105,7 @@ function Run-Case {
   # Move off the button so the merge tooltip goes, then hover rebase.
   Move-Uia $App $root 'FILES CHANGED'
   [void](Wait-Status { param($s) -not (Test-Text $s $tip) } 5000)
-  Move-Uia $App $root 'rebase'
-  $s = Wait-Status { param($s) Test-Text $s $tip } 5000
+  $s = Hover-Tip 'rebase' $tip
   Assert-Check 'tooltip-rebase' ($null -ne $s) "hovering rebase shows the blocking tooltip: $tip" `
     "texts=$((Get-Status).texts -join ' | ')"
 

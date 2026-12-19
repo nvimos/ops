@@ -1,0 +1,72 @@
+{
+  "run": {
+    "started": "2026-12-19T13:50:24",
+    "commit": "bdf1119-dirty",
+    "checkout": "bdf1119 tests: prove per-repository Track it end to end",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-verify-remote-branches\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-pr-remote-refs",
+      "task": "TASK-261",
+      "proposal": "ops-remote-branches",
+      "verdict": "verified",
+      "started": "2026-12-19T13:50:31",
+      "ms": 17261,
+      "info": {
+        "box": "base `origin/main`, head `m1/mac-run/main`: the file list is the comparison; Merge and Rebase dimmed with a clear tooltip",
+        "did": "Pull request: i, Down, Escape, typed origin/main, Enter; typed m1/mac-run/main, Enter; hovered merge and rebase; clicked both",
+        "expected": "FILES CHANGED lists from-mac.txt; hovering merge and rebase shows \"head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops does not update it\"; clicking either changes nothing",
+        "notCovered": "picking the remote rows with the mouse; a local branch named like a remote one (widget test); a Neovim backend",
+        "keep": "keep: a remote base or head is new, and a dimmed Merge that still ran would write to the remote"
+      },
+      "declared": [
+        "files",
+        "tooltip-merge",
+        "tooltip-rebase",
+        "inert"
+      ],
+      "checks": [
+        {
+          "id": "files",
+          "held": true,
+          "expected": "the file list is origin/main..m1/mac-run/main (from-mac.txt)",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-c9fcc14d/verify-pr-remote-refs/repo | main | Unified | Split | Merge | Tags | base | branch, tag or sha | merge | rebase | head | FILES CHANGED | 1 | +1 −0 | + | from-mac.txt | COMMITS | 99f5fcd | from mac | +1 | −0 | Line 1   +1 | only on m1 | local"
+        },
+        {
+          "id": "tooltip-merge",
+          "held": true,
+          "expected": "hovering merge shows the blocking tooltip: head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn't update it",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-c9fcc14d/verify-pr-remote-refs/repo | main | Unified | Split | Merge | Tags | base | branch, tag or sha | merge | head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn't update it | rebase | head | FILES CHANGED | 1 | +1 −0 | + | from-mac.txt | COMMITS | 99f5fcd | from mac | +1 | −0 | Line 1   +1 | only on m1 | local"
+        },
+        {
+          "id": "tooltip-rebase",
+          "held": true,
+          "expected": "hovering rebase shows the blocking tooltip: head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn't update it",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-c9fcc14d/verify-pr-remote-refs/repo | main | Unified | Split | Merge | Tags | base | branch, tag or sha | merge | rebase | head m1/mac-run/main is a remote branch and base origin/main is a remote branch: Ops doesn't update it | head | FILES CHANGED | 1 | +1 −0 | + | from-mac.txt | COMMITS | 99f5fcd | from mac | +1 | −0 | Line 1   +1 | only on m1 | local"
+        },
+        {
+          "id": "inert",
+          "held": true,
+          "expected": "clicking the dimmed merge and rebase changes nothing (no commit, branch, dialog or notice)",
+          "happened": "head cc8448e -> cc8448e branches='main' dialogOpen=False notice=''"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-pr-remote-refs-files-7.png",
+        "verify-pr-remote-refs-merge-tooltip-7.png"
+      ],
+      "log": [
+        {
+          "time": "13:50:30",
+          "title": "scanned C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-c9fcc14d/verify-pr-remote-refs/repo  232 ms  depth 7  1 dir(s), 1 repo(s), 1 skipped",
+          "error": false,
+          "detail": "origin: RepoBrowser.scan -> Directory.list"
+        }
+      ]
+    }
+  ]
+}
