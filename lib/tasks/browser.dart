@@ -13,6 +13,8 @@ import '../timing/ui_timing.dart';
 
 export 'milestones.dart' show openMilestone;
 
+part 'browser_query.dart';
+
 /// What the Tasks mode's main list shows.
 enum TView { inbox, deadlines, tasks, changes, specs, milestones }
 
@@ -261,6 +263,9 @@ class TaskBrowser extends ChangeNotifier {
 
   /// [query] lowercased, once per keystroke rather than once per item.
   String _q = '';
+
+  /// Compiled matcher for [_q]; rebuilt in [setQuery]. Defaults to match everything.
+  bool Function(String) _matcher = (_) => true;
   /// Task id (String), ChangeKey, SpecKey or MilestoneKey; setting it notifies [selection].
   Object? get selected => selection.value;
   set selected(Object? key) => selection.value = key;
@@ -397,6 +402,7 @@ class TaskBrowser extends ChangeNotifier {
     final span = UiTiming.instance.span('tasks.query');
     query = q;
     _q = q.toLowerCase();
+    _matcher = _compileQueryMatcher(_q);
     notifyListeners();
     span.markPainted();
     span.end();
@@ -589,10 +595,10 @@ class TaskBrowser extends ChangeNotifier {
 
   static bool isOpen(Task t) => !t.archived && t.status != 'Done' && t.status != 'Dropped';
 
-  bool _matches(String text) => _q.isEmpty || text.toLowerCase().contains(_q);
+  bool _matches(String text) => _matcher(text.toLowerCase());
 
   /// [_matches] for text that is lowercased already (`Task.searchText`, `Change.searchText`).
-  bool _matchesLower(String lower) => _q.isEmpty || lower.contains(_q);
+  bool _matchesLower(String lower) => _matcher(lower);
 
   List<Task> get visibleTasks {
     _byHint = creationSuspicious;
