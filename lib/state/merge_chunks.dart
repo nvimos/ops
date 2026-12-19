@@ -146,6 +146,102 @@ bool _same(List<String> a, List<String> b) {
   return true;
 }
 
+/// Both sides of conflict [c] combined line by line: diff3 makes one region of changes that touch
+/// neighbouring lines, so "take both" also copies each side's old copy of the lines only the other
+/// side changed. Here line n of the region takes the side that changed it (ours on `b -> B`, theirs on
+/// `d -> d2`), the shared change when both made the same, and both, ours first, when both changed it
+/// differently. Each side is lined up with the base first (lines it kept are matched, so a line
+/// inserted before a kept one stays an insertion); a run of base lines a side changed takes that
+/// side's lines one per base line, and the lines left over go after the run. Insertions at one spot
+/// from both sides are both kept, ours first. A suggestion the user sees and can undo (found by the
+/// merge view trials, TASK-310).
+List<String> combineLines(MergeChunk c) {
+  final b = c.base;
+  final so = _sideParts(b, c.ours), st = _sideParts(b, c.theirs);
+  final out = <String>[];
+  void pick(List<String> base, List<String> o, List<String> t) {
+    if (_same(o, t)) {
+      out.addAll(o);
+    } else if (_same(o, base)) {
+      out.addAll(t);
+    } else if (_same(t, base)) {
+      out.addAll(o);
+    } else {
+      // both changed it: what they agree on at the start once, then ours' rest, then theirs'
+      var p = 0;
+      while (p < o.length && p < t.length && o[p] == t[p]) {
+        p++;
+      }
+      out
+        ..addAll(o)
+        ..addAll(t.sublist(p));
+    }
+  }
+
+  for (var i = 0; i <= b.length; i++) {
+    pick(const [], so.before[i], st.before[i]);
+    if (i < b.length) pick([b[i]], so.line[i], st.line[i]);
+  }
+  return out;
+}
+
+/// What one [side] made of each base line: [before] holds the lines it inserted before base line i
+/// (the last entry, i == base.length, the lines at the end), [line] what it put in base line i's
+/// place: the line itself when kept, its replacement, or nothing when deleted.
+({List<List<String>> before, List<List<String>> line}) _sideParts(List<String> base, List<String> side) {
+  final m = matchLines(base, side);
+  final before = [for (var i = 0; i <= base.length; i++) <String>[]];
+  final line = [for (var i = 0; i < base.length; i++) <String>[]];
+  var j = 0, i = 0;
+  while (i < base.length) {
+    if (m[i] != null) {
+      before[i].addAll(side.sublist(j, m[i]!));
+      line[i].add(side[m[i]!]);
+      j = m[i]! + 1;
+      i++;
+      continue;
+    }
+    // a run of base lines this side changed or deleted, up to the next one it kept
+    var i2 = i;
+    while (i2 < base.length && m[i2] == null) {
+      i2++;
+    }
+    final end = i2 < base.length ? m[i2]! : side.length;
+    final got = side.sublist(j, end);
+    for (var k = 0; k < i2 - i && k < got.length; k++) {
+      line[i + k].add(got[k]);
+    }
+    // lines left over belong to the run's last line, so a side's block stays together and ours
+    // comes before theirs (DeepSeek's grade: before the next line they split the other side's)
+    if (got.length > i2 - i) line[i2 - 1].addAll(got.sublist(i2 - i));
+    j = end;
+    i = i2;
+  }
+  before[base.length].addAll(side.sublist(j < side.length ? j : side.length));
+  return (before: before, line: line);
+}
+
+/// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
+/// wins when both did. The view joined its lines with a newline always, so a file that lost its
+/// final newline on one side got it back (found by the merge view trials, TASK-310).
+/// A side that is missing (the file deleted there, or added on the other side only) has no say.
+bool endsWithNewline(String base, String ours, String theirs) {
+  bool nl(String s) => s.isEmpty || s.endsWith('\n');
+  final b = base.isEmpty ? (ours.isEmpty ? nl(theirs) : nl(ours)) : nl(base);
+  final o = ours.isEmpty ? b : nl(ours), t = theirs.isEmpty ? b : nl(theirs);
+  return o != b ? o : t;
+}
+
+/// The merged file's line ending: the base's, unless a side changed it (ours wins when both did).
+/// The lines are split without their `\r`, so the view wrote every result with `\n`, turning a
+/// Windows file's endings over (found by the merge view trials, TASK-310).
+String lineEnding(String base, String ours, String theirs) {
+  bool crlf(String s) => s.contains('\r\n');
+  final b = base.isEmpty ? (ours.isEmpty ? crlf(theirs) : crlf(ours)) : crlf(base);
+  final o = ours.isEmpty ? b : crlf(ours), t = theirs.isEmpty ? b : crlf(theirs);
+  return (o != b ? o : t) ? '\r\n' : '\n';
+}
+
 /// The lines a still open conflict leaves in the result: git's markers around both sides (and the
 /// base, as zdiff3 shows it), so the file stays marked until a pick or an edit resolves it.
 List<String> conflictMarkers(MergeChunk c, {String oursName = 'ours', String theirsName = 'theirs'}) => [

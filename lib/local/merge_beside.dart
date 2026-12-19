@@ -654,13 +654,10 @@ class LocalMerge {
     );
   }
 
-  /// Write the merge view's result to [file] in the worktree; the file's line ends stay (CRLF
-  /// when it had them).
-  void write(String path, String file, String text) {
-    final f = File('$path/$file');
-    final crlf = f.existsSync() && f.readAsStringSync().contains('\r\n');
-    f.writeAsStringSync(crlf ? text.replaceAll('\n', '\r\n') : text);
-  }
+  /// Write the merge view's result to [file] in the worktree, as it is: the view picks the line
+  /// ending from the three sides (`lineEnding`). Converting here too doubled the CR of a CRLF file
+  /// (DeepSeek's grade of the merge view trials, 2026-12-10).
+  void write(String path, String file, String text) => File('$path/$file').writeAsStringSync(text);
 
   /// Mark [file] resolved, refused while it has a conflict marker at the start of a line.
   Future<void> add(String path, String file) async {

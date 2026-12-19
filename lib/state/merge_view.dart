@@ -121,18 +121,38 @@ class MergeViewState extends ChangeNotifier {
             ? ChunkResult(c, conflictMarkers(c), Resolved.open)
             : ChunkResult(c, List.of(c.safe!), c.kind == ChunkKind.stable ? Resolved.picked : Resolved.safe),
     ];
+    finalNewline = endsWithNewline(s.base, s.ours, s.theirs);
+    eol = lineEnding(s.base, s.ours, s.theirs);
     cursor = _next(-1);
   }
 
+  /// The merged file ends with a newline ([endsWithNewline]).
+  bool finalNewline = true;
+
+  /// The merged file's line ending ([lineEnding]).
+  String eol = '\n';
+
   /// The result file as the chunks make it.
-  String get text => '${[for (final r in results) ...r.lines].join('\n')}\n';
+  String get text {
+    final lines = [for (final r in results) ...r.lines];
+    if (lines.isEmpty) return '';
+    return '${lines.join(eol)}${finalNewline ? eol : ''}';
+  }
 
   /// Conflicts still open in this file.
   int get openCount => results.where((r) => r.open).length;
 
+  /// What the result column shows for chunk [i]: its lines, except an open conflict, which shows the
+  /// base's lines (in the conflict colour, with the pick buttons), as Meld's middle pane does. The
+  /// file still gets git's markers for it ([text]); on screen they only repeated the ours and
+  /// theirs columns (the user, 2026-12-10, `ops-merge-view-trials` task 2.1).
+  List<String> shownLines(int i) => shownOf(results[i]);
+
+  static List<String> shownOf(ChunkResult r) => r.open ? r.chunk.base : r.lines;
+
   /// Lines one row of [r] takes: the longest of the columns shown.
   int rowLines(ChunkResult r) {
-    var n = r.lines.length;
+    var n = shownOf(r).length;
     if (r.chunk.ours.length > n) n = r.chunk.ours.length;
     if (r.chunk.theirs.length > n) n = r.chunk.theirs.length;
     if (showBase && r.chunk.base.length > n) n = r.chunk.base.length;
@@ -148,6 +168,10 @@ class MergeViewState extends ChangeNotifier {
 
   void takeOurs(int i) => _set(i, results[i].chunk.ours, Resolved.picked, 'ours');
   void takeTheirs(int i) => _set(i, results[i].chunk.theirs, Resolved.picked, 'theirs');
+
+  /// Both sides combined line by line ([combineLines]): each side's change, not its old copy of the
+  /// other side's lines.
+  void takeCombined(int i) => _set(i, combineLines(results[i].chunk), Resolved.picked, 'combined');
 
   /// Both sides, ours first unless [theirsFirst].
   void takeBoth(int i, {bool theirsFirst = false}) {

@@ -120,7 +120,8 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
               the gutter between a side and the result carries the band, with an arrow that takes
               that side (Alt+Left / Alt+Right)
             - per changed chunk in the result: take both, ours first or theirs first (Alt+Down /
-              Alt+Up), a suggestion when one exists, and back to the open conflict; "undo" steps
+              Alt+Up), combine line by line (Alt+C: the side that changed each line, both where
+              both did), a suggestion when one exists, and back to the open conflict; "undo" steps
               back through picks and edits
             - tier 2, when the tool finder found Mergiraf: in the background after a file opens,
               Mergiraf merges its three sides by syntax tree (copies in the merge worktree's git
@@ -130,8 +131,9 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
               silently; another file opened meanwhile drops the answer
             - tier 3 (an agent proposes): TODO, the hand-off to an agent session is not decided
             - "Meld", when the tool finder found Meld: opens the file's merge in Meld, ours | the
-              file in the merge worktree | theirs, saved into the file
-              (`meld --output=<file> <ours> <file> <theirs>`); no Meld, no button (Settings → Git →
+              base, which Meld merges itself where it can | theirs, saved into the file
+              (`meld --auto-merge --output=<file> <ours> <base> <theirs>`, as git's mergetool
+              does); no Meld, no button (Settings → Git →
               Merge tools says where it looked)
             - the result is editable text; it is written to the file in the merge worktree a moment
               after each change; an open conflict keeps git's markers there, so add still refuses

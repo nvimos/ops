@@ -172,6 +172,7 @@ class _ResultActions extends StatelessWidget {
       children: [
         if (r.took.isNotEmpty || r.how == Resolved.safe)
           Text(r.how == Resolved.safe ? 'safe ' : '${r.took} ', style: T.tiny),
+        _Act(Icons.call_merge, 'Combine line by line: each side\'s change (Alt+C)', () => state.takeCombined(index)),
         _Act(Icons.vertical_align_bottom, 'Take both, ours first (Alt+Down)', () => state.takeBoth(index)),
         _Act(Icons.vertical_align_top, 'Take both, theirs first (Alt+Up)', () => state.takeBoth(index, theirsFirst: true)),
         if (s != null) _Act(Icons.auto_fix_high, 'Take the ${s.source} suggestion: ${s.reason}', () => state.takeSuggestion(index)),

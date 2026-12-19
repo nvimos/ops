@@ -66,6 +66,7 @@ Pull request
 | `zb` | merge view: show or hide the base (common ancestor) column; ]c [c move between conflicts |
 | `Alt+{left}  Alt+{right}` | merge view: take ours or theirs into the result |
 | `Alt+{down}  Alt+{up}` | merge view: take both, ours first or theirs first |
+| `Alt+C` | merge view: combine line by line, each side's change |
 | `zw` | toggle text wrapping |
 | `zh` | toggle hunk headers |
 | `Enter` | on a commit: show only that commit |

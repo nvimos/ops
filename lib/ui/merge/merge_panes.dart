@@ -71,9 +71,20 @@ class _MergePanesState extends State<MergePanes> {
     super.dispose();
   }
 
+  /// The panes took the keyboard once the file loaded.
+  bool _tookKeys = false;
+
   void _changed() {
+    // a file opened in the view: its keys (Alt+C, ]c, ...) work at once, without a click into a
+    // result line first (found by the window case verify-merge-view-combine, TASK-310)
+    if (_state.loaded && !_tookKeys) {
+      _tookKeys = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_state.resolvedOutside) _focus.requestFocus();
+      });
+    }
     for (final e in _texts.entries) {
-      final text = _state.results[e.key].lines.join('\n');
+      final text = _state.shownLines(e.key).join('\n');
       if (e.value.text != text) e.value.text = text;
     }
     _autoCommit();
@@ -93,7 +104,7 @@ class _MergePanesState extends State<MergePanes> {
   }
 
   TextEditingController _text(int i) =>
-      _texts.putIfAbsent(i, () => TextEditingController(text: _state.results[i].lines.join('\n')));
+      _texts.putIfAbsent(i, () => TextEditingController(text: _state.shownLines(i).join('\n')));
 
   void _next() {
     _state.nextConflict();
@@ -127,6 +138,7 @@ class _MergePanesState extends State<MergePanes> {
         LogicalKeyboardKey.arrowRight => () => _state.takeTheirs(at),
         LogicalKeyboardKey.arrowDown => () => _state.takeBoth(at),
         LogicalKeyboardKey.arrowUp => () => _state.takeBoth(at, theirsFirst: true),
+        LogicalKeyboardKey.keyC => () => _state.takeCombined(at),
         _ => null,
       };
       pick?.call();
@@ -155,7 +167,19 @@ class _MergePanesState extends State<MergePanes> {
   Widget _rows() => Focus(
     focusNode: _focus,
     onKeyEvent: _onKey,
-    child: ListView.builder(
+    // a click on a row outside a result line gives the panes the keys too
+    child: Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (_) => _takeKeys(),
+      child: _list(),
+    ),
+  );
+
+  void _takeKeys() {
+    if (!_focus.hasFocus) _focus.requestFocus();
+  }
+
+  Widget _list() => ListView.builder(
       controller: _scroll,
       itemCount: _state.results.length,
       itemExtentBuilder: (i, _) => i < _state.results.length ? _state.rowLines(_state.results[i]) * mergeLineHeight : null,
@@ -164,8 +188,7 @@ class _MergePanesState extends State<MergePanes> {
         index: i,
         result: MergeResultCell(state: _state, index: i, controller: _text(i)),
       ),
-    ),
-  );
+    );
 }
 
 /// The merge view's own tools: conflict moves, the base column, undo, auto commit, Meld.
