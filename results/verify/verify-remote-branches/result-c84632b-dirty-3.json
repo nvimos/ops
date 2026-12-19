@@ -1,0 +1,65 @@
+{
+  "run": {
+    "started": "2026-12-19T13:38:27",
+    "commit": "c84632b-dirty",
+    "checkout": "c84632b away: fix the skip check, fail loudly when every model fails, name the permission",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-pr-remote-fast-forward",
+      "task": "TASK-261",
+      "proposal": "ops-remote-branches",
+      "verdict": "verified",
+      "started": "2026-12-19T13:38:44",
+      "ms": 8645,
+      "info": {
+        "box": "base `main` behind `origin/main`: the bar asks; Fast-forward moves `main`, the list updates",
+        "did": "Pull request on main..topic with main 1 behind origin/main; clicked Fast-forward",
+        "expected": "the bar reads \"main is 1 behind origin/main\" and the list shows upstream.txt; after the click main is at origin/main, the bar goes and upstream.txt leaves the comparison",
+        "notCovered": "Cancel and the close button (widget test); a dirty base (widget and verify-remote-fast-forward); a Neovim backend",
+        "keep": "keep: the bar is offered from a local base, and a fast-forward of a base not on screen would leave the file list stale"
+      },
+      "declared": [
+        "bar",
+        "moved",
+        "list-updates"
+      ],
+      "checks": [
+        {
+          "id": "bar",
+          "held": true,
+          "expected": "the bar reads \"main is 1 behind origin/main\" and the file list shows topic.txt and upstream.txt",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-b9058f44/verify-pr-remote-fast-forward/repo | main | Unified | Split | Merge | Tags | main is 1 behind origin/main | Fast-forward | base | branch, tag or sha | merge | rebase | head | FILES CHANGED | 2 | +2 −0 | + | topic.txt | 1 | upstream.txt | COMMITS | b77fa2f | topic work | 76176d2 | upstream change | +1 | −0 | Line 1   +1 | on topic | local"
+        },
+        {
+          "id": "moved",
+          "held": true,
+          "expected": "Fast-forward moves main to origin/main and leaves it checked out",
+          "happened": "main=76176d2 origin/main=76176d2 branch='main'"
+        },
+        {
+          "id": "list-updates",
+          "held": true,
+          "expected": "the bar goes and the comparison reloads without upstream.txt",
+          "happened": "texts=C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-b9058f44/verify-pr-remote-fast-forward/repo | main | Unified | Split | Merge | Tags | base | branch, tag or sha | merge | rebase | head | FILES CHANGED | 1 | +1 −0 | + | topic.txt | COMMITS | b77fa2f | topic work | +1 | −0 | Line 1   +1 | on topic | local"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-pr-remote-fast-forward-bar-3.png",
+        "verify-pr-remote-fast-forward-forwarded-3.png"
+      ],
+      "log": [
+        {
+          "time": "13:38:42",
+          "title": "scanned C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-b9058f44/verify-pr-remote-fast-forward/repo  496 ms  depth 7  1 dir(s), 1 repo(s), 1 skipped",
+          "error": false,
+          "detail": "origin: RepoBrowser.scan -> Directory.list"
+        }
+      ]
+    }
+  ]
+}

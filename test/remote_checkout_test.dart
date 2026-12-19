@@ -235,6 +235,16 @@ void main() {
       expect(m.st.fetchRemotes, isFalse);
     });
 
+    test('Track it for one repository only: there it tracks, another repository still detaches', () {
+      final m = settings();
+      m.st.setRemotePickOwn(true);
+      m.st.setRemotePick(RemotePick.track);
+      expect((m.s.remotePick, m.st.remotePickOwn), (RemotePick.track, true));
+      expect(m.s.prefs.scopedText(Settings.remotePickKey), isNull, reason: 'the global pick stays Detach');
+      m.s.repo = RepoInfo({'cwd': '/b', 'root': '/b'});
+      expect((m.s.remotePick, m.st.remotePickOwn), (RemotePick.detach, false));
+    });
+
     testWidgets('the Git tab: both entries say remote, the box is one tap target', (t) async {
       final m = settings();
       m.st.setTab(SettingsTab.git);
