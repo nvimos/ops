@@ -133,6 +133,14 @@ jobs:
           $coverage = @(if ($env:COVERAGE -eq 'true') { '--coverage' })
           ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --file-reporter "json:$env:RUNNER_TEMP/tests.json" @coverage
           exit $LASTEXITCODE
+      - name: verify suite
+        if: inputs.files == ''
+        shell: pwsh
+        env:
+          NVIMOS_BACKEND: ${{ github.workspace }}/relay
+        run: |
+          ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --tags=verify
+          exit $LASTEXITCODE
       # Times and coverage of the whole suite, one file a run (tool/ci_metrics.md). Neither step can
       # fail the job. The `keep` job below puts the file where it stays.
       - name: record the run's times
