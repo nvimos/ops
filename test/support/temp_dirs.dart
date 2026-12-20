@@ -8,7 +8,14 @@ final _made = <Directory>[];
 /// and git and Neovim report the real one, so paths compared in a test would never match.
 T keepForCleanup<T extends FileSystemEntity>(T d) {
   if (d is! Directory) return d;
-  final real = d.existsSync() ? Directory(d.resolveSymbolicLinksSync()) : d;
+  Directory real = d;
+  if (d.existsSync()) {
+    try {
+      real = Directory(d.resolveSymbolicLinksSync());
+    } on FileSystemException {
+      real = d; // some filesystems (e.g. RAM disks) cannot resolve links
+    }
+  }
   _made.add(real);
   return real as T;
 }
