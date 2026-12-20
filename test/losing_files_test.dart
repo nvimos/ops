@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // OpenSpec change `ops-ask-before-losing-work`, cases 5 and 6: moving the checkout never writes over
 // an ignored file unasked; and case 7's question keeps the keys on Cancel. Real git and real files,
 // driven through the views and questions as in the app.

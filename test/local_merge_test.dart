@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // Merging beside the checkout in the local backend (lib/local/merge_beside.dart): the same cases as
 // the relay's test_14_merge.lua.
 import 'dart:convert';

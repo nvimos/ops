@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // OpenSpec change `ops-ask-before-losing-work`, cases 1 to 3: an open merge is not thrown away
 // unasked. Real git and real files; the questions are answered as in the app, then the bytes checked.
 import 'dart:io';

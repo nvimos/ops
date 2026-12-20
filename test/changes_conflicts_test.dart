@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // The CONFLICTS group of Changes (TASK-150): the files git marks unmerged in this checkout, after a
 // merge run in a terminal stopped on a conflict. Both backends: local and Neovim (the relay's status).
 import 'dart:io';

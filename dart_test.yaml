@@ -13,3 +13,5 @@ timeout: 11s
 tags:
   verify:
   oneoff:
+  integration:
+    timeout: 60s

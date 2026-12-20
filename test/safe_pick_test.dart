@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // A conflict pick keeps the file's bytes and drops the diff3 base; a hunk discard takes only the
 // lines that were on screen.
 import 'dart:convert';

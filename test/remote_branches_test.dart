@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // The cases that open a [GitTape] check what the app makes of git's answers and run on saved ones
 // (test/support/git_tape.dart); what git does, what happens to files and the cache of the remote part
 // run on real git.

@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // TASK-246: staging (or adding, ignoring) the selected file keeps the selection in its list, on the
 // next file, else the one above; only a list left empty lets it follow the file.
 import 'dart:io';

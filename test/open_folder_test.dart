@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 import 'package:nvimos_poc/local/external_editor.dart';
 import 'dart:io';
 

@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // Actions that threw work away without a word: they ask first, or show what goes.
 import 'dart:io';
 

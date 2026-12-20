@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // Linked worktrees in the local backend (lib/local/local_worktrees.dart), with real git: which
 // branches are checked out in one, what is uncommitted there, and detaching it.
 import 'dart:io';

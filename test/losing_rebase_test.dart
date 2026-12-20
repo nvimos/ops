@@ -1,3 +1,6 @@
+@Tags(['integration'])
+library;
+
 // OpenSpec change `ops-ask-before-losing-work`: a rebase never writes over or removes an ignored file
 // unasked. Real git and real files, driven through the buttons as in the app.
 import 'dart:io';

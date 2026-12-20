@@ -1,8 +1,10 @@
+@Tags(['integration'])
+@Timeout(Duration(seconds: 30))
+library;
+
 // Pull request with remote branches (ops-remote-branches, TASK-261): a remote base or head, Merge and
 // Rebase only for two local sides, the fast-forward bar. Real git through the local backend.
 // Single cases take about 9 s on a busy machine, close to dart_test.yaml's 11 s.
-@Timeout(Duration(seconds: 30))
-library;
 
 import 'dart:async';
 import 'dart:io';
