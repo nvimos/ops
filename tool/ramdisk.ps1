@@ -14,9 +14,21 @@ switch ($Mode) {
   }
   'create' {
     if (Test-Path $disk) { Write-Host "already present: $disk"; return }
+    $osf = Get-Command OSFMount.com -ErrorAction SilentlyContinue
+    if (-not $osf) { $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue }
     $imdisk = Get-Command imdisk -ErrorAction SilentlyContinue
-    if (-not $imdisk) { throw 'imdisk not found; install ImDisk Toolkit or pass a different tool' }
-    & imdisk -a -t vm -m $disk -s $Size
+    if (-not $osf -and -not $imdisk) {
+      Write-Host 'RAM disk utility not found; installing OSFMount via winget...'
+      winget install --id PassMark.OSFMount --silent --accept-package-agreements --accept-source-agreements
+      $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue
+    }
+    if ($osf) {
+      & $osf -a -t vm -m $disk -s $Size
+    } elseif ($imdisk) {
+      & imdisk -a -t vm -m $disk -s $Size
+    } else {
+      throw 'no RAM disk utility available'
+    }
     # format NTFS on demand (not at boot/login)
     & format.com $disk /FS:NTFS /Q /Y /V:$Label | Out-Null
     New-Item -ItemType Directory -Force (Join-Path $disk $Label) | Out-Null
@@ -24,7 +36,10 @@ switch ($Mode) {
   }
   'remove' {
     if (-not (Test-Path $disk)) { Write-Host "absent: $disk"; return }
-    & imdisk -d -m $disk
+    $osf = Get-Command OSFMount.com -ErrorAction SilentlyContinue
+    if (-not $osf) { $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue }
+    $imdisk = Get-Command imdisk -ErrorAction SilentlyContinue
+    if ($osf) { & $osf -d -m $disk } elseif ($imdisk) { & imdisk -d -m $disk } else { throw 'no RAM disk utility available' }
     Write-Host "removed $disk"
   }
 }

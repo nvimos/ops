@@ -3,6 +3,7 @@
 .PHONY: ramdisk ramdisk-remove ramdisk-status test-ram
 
 size ?= 220m
+letter ?= R
 
 # Create an on-demand RAM disk (default 220m) and point the tests at it.
 # Usage: make ramdisk size=1g
