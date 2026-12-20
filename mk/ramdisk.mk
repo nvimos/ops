@@ -16,5 +16,5 @@ ramdisk-status: ## show whether the RAM disk is present
 	pwsh -NoProfile -File tool/ramdisk.ps1 -Mode status -Letter '$(letter)'
 
 # Run the suite with TEMP/TMP/TMPDIR on the RAM disk.
-test-ram: ## run tests on the RAM disk (ramdisk must exist)
+test-integration-ram: ## run tests on the RAM disk (ramdisk must exist)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' -TestTemp '$(letter):/nvimos-tmp' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration
