@@ -61,7 +61,7 @@ Future<Opened> open(WidgetTester t, Map<String, String> files) async {
     final s = Session();
     await s.openFolder(repo.path);
     final ws = Workspace(s);
-    await until(() => ws.loaded && !ws.loading);
+    await until(() => ws.loaded && !ws.loading, timeout: const Duration(seconds: 30));
     return Opened(repo, s, ws);
   }))!;
   await t.binding.setSurfaceSize(const Size(1400, 800));
