@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show DragStartBehavior, PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../../state/history.dart';
@@ -85,7 +86,17 @@ class _BodyState extends State<_Body> {
   /// The branches whose pill shows its whole name (a click toggles it).
   final _whole = <String>{};
 
+  /// The lanes' sideways scroll: the scrollbar shows it and a mouse drag pans it. The list's own
+  /// scroll keeps its default.
+  final _sideways = ScrollController();
+
   LanesMap get map => widget.map;
+
+  @override
+  void dispose() {
+    _sideways.dispose();
+    super.dispose();
+  }
 
   void _toggle(LaneBranch b) => setState(() => _whole.remove(b.name) || _whole.add(b.name));
 
@@ -120,17 +131,35 @@ class _BodyState extends State<_Body> {
     final g = LanesGeometry(map);
     // The pills that show their whole name come last, so they are drawn over their neighbours.
     final ordered = [...map.branches.where((b) => !_whole.contains(b.name)), ...map.branches.where((b) => _whole.contains(b.name))];
-    return SingleChildScrollView(
+    final behavior = ScrollConfiguration.of(context);
+    // The wheel stays the list's: the sideways view is the inner one, but it claims the wheel
+    // only when it has a sideways delta to use (a trackpad's dx, or shift flipping a vertical
+    // one), so a plain wheel falls through to the list. history_view_test pins it.
+    return Scrollbar(
+      controller: _sideways,
+      thumbVisibility: true,
+      // The lanes' own scroll, not the list's: only the sideways notifications move the thumb.
+      notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
       child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: SizedBox(
-          width: g.width,
-          height: g.height,
-          child: Stack(
-            children: [
-              Positioned.fill(child: CustomPaint(painter: _LinePainter(g))),
-              for (final b in ordered) _placed(g, b),
-            ],
+        child: ScrollConfiguration(
+          // A mouse drag pans the lanes; desktop leaves the mouse out of the drag devices.
+          behavior: behavior.copyWith(dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse}),
+          child: SingleChildScrollView(
+            controller: _sideways,
+            scrollDirection: Axis.horizontal,
+            // From the pointer's down: a fast mouse drag can arrive as one big move, and the
+            // slop before the drag is accepted would be dropped (the content would not follow).
+            dragStartBehavior: DragStartBehavior.down,
+            child: SizedBox(
+              width: g.width,
+              height: g.height,
+              child: Stack(
+                children: [
+                  Positioned.fill(child: CustomPaint(painter: _LinePainter(g))),
+                  for (final b in ordered) _placed(g, b),
+                ],
+              ),
+            ),
           ),
         ),
       ),

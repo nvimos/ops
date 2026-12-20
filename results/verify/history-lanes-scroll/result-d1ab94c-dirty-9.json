@@ -1,0 +1,57 @@
+{
+  "run": {
+    "started": "2026-12-20T01:57:11",
+    "commit": "d1ab94c-dirty",
+    "checkout": "d1ab94c Rename final-spring report to final-sprint",
+    "exe": "C:\\Users\\jazzo\\ws\\nvimos-ops-history-lanes-scroll\\build\\windows\\x64\\runner\\Debug\\ops.exe",
+    "stale": ""
+  },
+  "finished": true,
+  "cases": [
+    {
+      "case": "verify-history-lanes-scroll",
+      "task": "TASK-420",
+      "proposal": "ops-history-lanes",
+      "verdict": "verified",
+      "started": "2026-12-20T01:57:24",
+      "ms": 11997,
+      "info": {
+        "box": "the lanes exceed the view: dragging with the mouse pans them",
+        "did": "History (Alt+4), v to the Lanes view; dragged a pill in the middle of the pane left 200 px, then right 200 px",
+        "expected": "the pill moves left with the first drag and right again with the second",
+        "notCovered": "the wheel (the key sender has no wheel token); dragging the scrollbar thumb; the pill tap and its menu after a drag",
+        "keep": "keep: with many branches the far columns are reachable only by panning, and a drag over the pills is easy to lose to their tap"
+      },
+      "declared": [
+        "panned",
+        "back"
+      ],
+      "checks": [
+        {
+          "id": "panned",
+          "held": true,
+          "expected": "the pill b12 moves left with the drag (was 198.044677734375)",
+          "happened": "now -1087.35532226563, 1 try(ies)"
+        },
+        {
+          "id": "back",
+          "held": true,
+          "expected": "the pill b2 moves right with the drag (was 228.982568359375)",
+          "happened": "now 335.382568359378, 1 try(ies)"
+        }
+      ],
+      "problem": "",
+      "shots": [
+        "verify-history-lanes-scroll-panned-9.png"
+      ],
+      "log": [
+        {
+          "time": "01:57:23",
+          "title": "scanned C:/Users/jazzo/AppData/Local/Temp/nvimos-interactive-9d054c1c/verify-history-lanes-scroll/repo  451 ms  depth 7  1 dir(s), 1 repo(s), 1 skipped",
+          "error": false,
+          "detail": "origin: RepoBrowser.scan -> Directory.list"
+        }
+      ]
+    }
+  ]
+}
