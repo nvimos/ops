@@ -301,6 +301,7 @@ remaining: away-remaining
 # other; that target lists the file's own section.
 include mk/snapshot.mk
 include mk/mac.mk
+-include mk/ramdisk.mk
 
 # pdf=on|off (pdfrx + PDFium, slow; default off), markdown=on|off, html=on|off, asciidoc=on|off
 # (default on); kept until changed; none given: prints them.

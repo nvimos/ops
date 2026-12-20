@@ -5,6 +5,7 @@
 param(
   [Parameter(Mandatory)][string]$Flutter,
   [string]$Reporter = 'silent',
+  [string]$TestTemp = '',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$TestArgs
 )
 $ErrorActionPreference = 'Continue'
@@ -145,6 +146,12 @@ if (-not ($TestArgs -match '^--reporter')) { $TestArgs += "--reporter=$Reporter"
 try { $run = Start-Recording } catch { Write-NotRecorded $_ }
 
 $oldPath = $env:PATH
+if ($TestTemp) {
+  $null = New-Item -ItemType Directory -Force $TestTemp
+  $env:TEMP = $TestTemp
+  $env:TMP = $TestTemp
+  $env:TMPDIR = $TestTemp
+}
 $gitFolder = Get-RealGitFolder
 if ($gitFolder) { $env:PATH = "$gitFolder;$env:PATH" }
 try {
