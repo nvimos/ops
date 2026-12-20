@@ -7,6 +7,13 @@ param(
   [string]$Label = 'nvimos-tmp'
 )
 $ErrorActionPreference = 'Stop'
+# RAM disk creation/removal needs admin rights; re-launch elevated if needed.
+$isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $isAdmin -and $Mode -in 'create','remove') {
+  $argList = "-NoProfile -File `"$PSCommandPath`" -Mode $Mode -Size $Size -Letter $Letter -Label $Label"
+  $p = Start-Process pwsh -ArgumentList $argList -Verb RunAs -Wait -PassThru
+  exit $p.ExitCode
+}
 $disk = "$Letter`:"
 switch ($Mode) {
   'status' {
