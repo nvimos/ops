@@ -41,7 +41,7 @@ function Get-CoreCount {
   } else {
     @(lscpu '-p=core,socket' | Where-Object { $_ -notmatch '^#' } | Sort-Object -Unique).Count
   }
-  [Math]::Max(1, [int]$count)
+  [Math]::Max(1, [int]$count - 1)
 }
 
 # {{{ test times (tool/test_times.dart)
