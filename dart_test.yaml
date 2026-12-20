@@ -14,4 +14,4 @@ tags:
   verify:
   oneoff:
   integration:
-    timeout: 60s
+    timeout: 160s

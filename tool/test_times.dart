@@ -415,10 +415,31 @@ Map<String, String> parseArgs(List<String> args) => {
     if (a.indexOf('=') case final i when i > 0 && i < a.length - 1) a.substring(0, i): a.substring(i + 1),
 };
 
+/// Record one interactive case's time into the same store (different synthetic file).
+void recordInteractive(String folder, {required String caseName, required int ms, String result = 'pass'}) {
+  withLock(folder, () {
+    final store = loadStore(folder);
+    final files = store.putIfAbsent('files', () => <String, dynamic>{}) as Map<String, dynamic>;
+    final file = files.putIfAbsent('interactive/$caseName', () => <String, dynamic>{'runs': 0}) as Map<String, dynamic>;
+    final cases = file.putIfAbsent('cases', () => <String, dynamic>{}) as Map<String, dynamic>;
+    final record = cases.putIfAbsent(caseName, () => <String, dynamic>{'runs': 0}) as Map<String, dynamic>;
+    addTime(record, ms);
+    record.addAll({'runs': (record['runs'] as int) + 1, 'result': result, 'at': DateTime.now().toUtc().toIso8601String()});
+    // file-level time too
+    addTime(file, ms);
+    file.addAll({'runs': (file['runs'] as int) + 1, 'result': result, 'at': DateTime.now().toUtc().toIso8601String()});
+    saveStore(folder, store);
+  });
+}
+
 void main(List<String> argv) {
   final args = parseArgs(argv);
   final folder = args['store'] ?? storeFolder(Platform.environment);
   try {
+    if (argv.firstOrNull == 'record-interactive') {
+      recordInteractive(folder, caseName: args['case']!, ms: int.parse(args['ms']!), result: args['result'] ?? 'pass');
+      return;
+    }
     if (argv.firstOrNull == 'record') {
       record(
         folder,

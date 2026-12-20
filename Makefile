@@ -102,11 +102,14 @@ build:
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
 reporter ?= silent
 
-test: ## all tests but the verify suite (headless Neovim)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify
+test: ## all tests but the verify and integration suites (headless Neovim)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration
 
-test-fast: ## all tests but the verify suite, stop at the first failure
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify --fail-fast
+test-fast: ## all tests but the verify and integration suites, stop at the first failure
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration --fail-fast
+
+test-integration: ## integration tests only (real git/files, slower)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout 160s $(concurrency_flag) --tags=integration
 
 # The tests of test/verify (TASK-414): they prove a task's Verify boxes; run between releases or to
 # check a feature. oneoff=0 leaves the one-offs out, task=<n> runs test/verify/verify_task_<n>_test.dart.

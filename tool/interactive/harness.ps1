@@ -419,6 +419,10 @@ function Get-Token([string]$text) { if ($text) { return ($text -replace '\s+', '
 function Write-CaseResult([string]$name, [bool]$ok, [int]$ms = -1, [string]$detail = '') {
   $verdict = if ($ok) { 'passed' } else { 'failed' }
   Write-Host (Format-CaseLine $verdict $ms '' '' $name $detail)
+  if ($ms -ge 0) {
+    $result = if ($ok) { 'pass' } else { 'fail' }
+    try { & dart (Join-Path $PSScriptRoot '../test_times.dart') record-interactive "case=$name" "ms=$ms" "result=$result" 2>$null } catch { }
+  }
 }
 
 # Status file written by lib/ui/interactive_probe.dart when OPS_INTERACTIVE=1.
