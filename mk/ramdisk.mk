@@ -2,9 +2,11 @@
 
 .PHONY: ramdisk ramdisk-remove ramdisk-status test-ram
 
-# Create an on-demand RAM disk (default 512m) and point the tests at it.
+size ?= 220m
+
+# Create an on-demand RAM disk (default 220m) and point the tests at it.
 # Usage: make ramdisk size=1g
-ramdisk: ## create on-demand RAM disk (size=512m, letter=R)
+ramdisk: ## create on-demand RAM disk (size=220m, letter=R)
 	pwsh -NoProfile -File tool/ramdisk.ps1 -Mode create -Size '$(size)' -Letter '$(letter)'
 
 ramdisk-remove: ## remove the on-demand RAM disk
