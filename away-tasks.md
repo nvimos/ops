@@ -65,4 +65,7 @@ task above includes its own real-window run; a box is proved by the report in
   non-elevated fallback? Recommendation: option 3 (detect a disabled scheduled task and offer the
   background run) plus the README (option 1's documentation), so no run warns in a loop.
 - [x] TASK-420: history lanes horizontal scroll / drag (PR-merge-view-layout 7b5a4bf; task Needs Test)
-- [ ] TASK-421: ops tests: silence tap() hit-test warnings unless a test fails
+- [x] TASK-421: ops tests: silence tap() hit-test warnings unless a test fails (PR-tap-warnings aba4b67; task Needs Test) (blocked: a live session is finishing it)
+  Another away session (the timed-out 111727Z run, still alive) is working `../nvimos-ops-tap-warnings`:
+  it committed aba4b67 at 13:31 and was reviewing and testing at 13:36. Left untouched; clear this
+  marker if that session ends without a result.
