@@ -109,7 +109,7 @@ test-fast: ## all tests but the verify and integration suites, stop at the first
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration --fail-fast
 
 test-integration: ## integration tests only (real git/files, slower)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout 160s $(concurrency_flag) --tags=integration
+	pwsh -NoProfile -Command "$$temp = if (Test-Path '$(letter):') { '$(letter):/nvimos-tmp' } else { '' }; if ($$temp) { New-Item -ItemType Directory -Force $$temp | Out-Null }; $$args = @('-Flutter','$(flutter)','-Reporter','$(reporter)','--timeout','160s','$(concurrency_flag)','--tags=integration'); if ($$temp) { $$args += @('-TestTemp', $$temp) }; & pwsh -NoProfile -File tool/test.ps1 @args"
 
 # The tests of test/verify (TASK-414): they prove a task's Verify boxes; run between releases or to
 # check a feature. oneoff=0 leaves the one-offs out, task=<n> runs test/verify/verify_task_<n>_test.dart.
