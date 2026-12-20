@@ -4,6 +4,7 @@
 # Usage: pwsh -File tool/test.ps1 -Flutter <flutter.bat|flutter> [-- test args…]
 param(
   [Parameter(Mandatory)][string]$Flutter,
+  [string]$Reporter = 'compact',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$TestArgs
 )
 $ErrorActionPreference = 'Continue'
@@ -139,6 +140,8 @@ $TestArgs = @($TestArgs | Where-Object { $_ })
 if (-not ($TestArgs -match '^(--concurrency|-j)')) { $TestArgs += "--concurrency=$(Get-CoreCount)" }
 
 $run = $null
+# Default to the compact reporter unless the caller asked for another one.
+if (-not ($TestArgs -match '^--reporter')) { $TestArgs += "--reporter=$Reporter" }
 try { $run = Start-Recording } catch { Write-NotRecorded $_ }
 
 $oldPath = $env:PATH

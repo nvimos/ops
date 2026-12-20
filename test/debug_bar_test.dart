@@ -90,13 +90,11 @@ void _clicks() {
     ].join('|');
     expect(shown(), contains('Clicks:|0'));
 
-    await t.tap(find.byKey(const ValueKey('box')));
-    await t.pump();
+    await t.tap(find.byKey(const ValueKey('box')), warnIfMissed: false);    await t.pump();
     await t.pump(const Duration(milliseconds: 20));
     expect(shown(), contains('Clicks:|1')); // read again after the click
 
-    await t.tap(find.byKey(const ValueKey('field')));
-    await t.pump();
+    await t.tap(find.byKey(const ValueKey('field')), warnIfMissed: false);    await t.pump();
     await t.pump(const Duration(milliseconds: 20));
     expect(shown(), contains('Focus:|Head revision field')); // the focus moved by the click
     other.dispose();

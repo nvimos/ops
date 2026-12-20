@@ -55,7 +55,14 @@ task above includes its own real-window run; a box is proved by the report in
 
 ## Post-release tasks (tracked here for away)
 
-- [ ] TASK-417: no-flashing-terms (away probe console windows)
-- [ ] TASK-418: ops merge view layout and wrapping
-- [ ] TASK-419: away admin permissions and README
-- [ ] TASK-420: history lanes horizontal scroll / drag
+- [ ] TASK-417: no-flashing-terms (away probe console windows) (blocked: question)
+  QUESTION FOR THE USER: the files it names (tool/probe/interactive/run.ps1, tool/agents-up.sh)
+  live in nvimos-away-team and its workspaces, not in nvimos-ops; recommendation: the away-team
+  job owns this fix, this Ops job should not edit that project.
+- [x] TASK-418: ops merge view layout and wrapping (PR-merge-view-layout cb28f0b; task Needs Test)
+- [ ] TASK-419: away admin permissions and README (blocked: question)
+  QUESTION FOR THE USER: which option for `away enable`'s admin rights - README only, or a
+  non-elevated fallback? Recommendation: option 3 (detect a disabled scheduled task and offer the
+  background run) plus the README (option 1's documentation), so no run warns in a loop.
+- [x] TASK-420: history lanes horizontal scroll / drag (PR-merge-view-layout 7b5a4bf; task Needs Test)
+- [ ] TASK-421: ops tests: silence tap() hit-test warnings unless a test fails

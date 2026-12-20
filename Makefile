@@ -100,16 +100,18 @@ build:
 
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
+reporter ?= compact
+
 test: ## all tests but the verify suite (headless Neovim)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify
 
 test-fast: ## all tests but the verify suite, stop at the first failure
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify --fail-fast
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify --fail-fast
 
 # The tests of test/verify (TASK-414): they prove a task's Verify boxes; run between releases or to
 # check a feature. oneoff=0 leaves the one-offs out, task=<n> runs test/verify/verify_task_<n>_test.dart.
 test-verify: ## the verify suite only (oneoff=0, task=<n>)
-	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' --timeout $(test_timeout) $(concurrency_flag) --tags=verify $(verify_args)
+	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --tags=verify $(verify_args)
 	@Write-Output 'real-window cases: make test-interactive case=verify-*'
 
 verify_args = $(strip $(if $(filter 0,$(oneoff)),--exclude-tags=oneoff) $(if $(task),test/verify/verify_task_$(task)_test.dart))
