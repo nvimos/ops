@@ -2,15 +2,21 @@
 # Needs ImDisk (https://sourceforge.net/projects/imdisk-toolkit/) or OSFMount.
 param(
   [ValidateSet('create','remove','status')][string]$Mode = 'status',
-  [string]$Letter = 'R',
-  [string]$Size = '1g',
+  [ValidatePattern('^[A-Za-z]$')][string]$Letter = 'R',
+  [string]$Size = '2g',
   [string]$Label = 'nvimos-tmp'
 )
 $ErrorActionPreference = 'Stop'
+# The OS drive is never a RAM disk: creating "over" it only lies, and removing it would be fatal.
+if ($Letter -eq $env:SystemDrive.TrimEnd(':')) { throw "refusing $($Letter): it is the system drive" }
+# A native command's failure is not an error to pwsh: every one below is checked.
+function Assert-LastExit([string]$what) {
+  if ($LASTEXITCODE) { throw "$what failed (exit $LASTEXITCODE)" }
+}
 # RAM disk creation/removal needs admin rights; re-launch elevated if needed.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and $Mode -in 'create','remove') {
-  $argList = "-NoProfile -File `"$PSCommandPath`" -Mode $Mode -Size $Size -Letter $Letter -Label $Label"
+  $argList = "-NoProfile -File `"$PSCommandPath`" -Mode '$Mode' -Size '$Size' -Letter '$Letter' -Label '$Label'"
   $p = Start-Process pwsh -ArgumentList $argList -Verb RunAs -Wait -PassThru
   exit $p.ExitCode
 }
@@ -25,19 +31,21 @@ switch ($Mode) {
     if (-not $osf) { $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue }
     $imdisk = Get-Command imdisk -ErrorAction SilentlyContinue
     if (-not $osf -and -not $imdisk) {
-      Write-Host 'RAM disk utility not found; installing OSFMount via winget...'
-      winget install --id PassMark.OSFMount --silent --accept-package-agreements --accept-source-agreements
-      $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue
+      throw 'no RAM disk utility available: install OSFMount (winget install PassMark.OSFMount) or ImDisk'
     }
     if ($osf) {
       & $osf -a -t vm -m $disk -s $Size
     } elseif ($imdisk) {
       & imdisk -a -t vm -m $disk -s $Size
-    } else {
-      throw 'no RAM disk utility available'
     }
-    # format NTFS on demand (not at boot/login)
+    Assert-LastExit 'the RAM disk mount'
+    if (-not (Test-Path $disk)) { throw "the mount reported success but $disk is missing" }
+    # Only a volume without a file system is formatted: a letter that is a real drive is never wiped.
+    $vol = Get-Volume -DriveLetter $Letter -ErrorAction SilentlyContinue
+    $fs = if ($vol) { $vol.FileSystemType } else { '' }
+    if ($fs -and $fs -ne 'RAW') { throw "$disk already holds a $fs file system; refusing to format it" }
     & format.com $disk /FS:NTFS /Q /Y /V:$Label | Out-Null
+    Assert-LastExit 'the format'
     New-Item -ItemType Directory -Force (Join-Path $disk $Label) | Out-Null
     Write-Host "created $disk\$Label ($Size)"
   }
@@ -47,6 +55,8 @@ switch ($Mode) {
     if (-not $osf) { $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue }
     $imdisk = Get-Command imdisk -ErrorAction SilentlyContinue
     if ($osf) { & $osf -d -m $disk } elseif ($imdisk) { & imdisk -d -m $disk } else { throw 'no RAM disk utility available' }
+    Assert-LastExit 'the RAM disk dismount'
+    if (Test-Path $disk) { throw "$disk is still present after the dismount" }
     Write-Host "removed $disk"
   }
 }
