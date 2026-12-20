@@ -4,7 +4,7 @@
 # Usage: pwsh -File tool/test.ps1 -Flutter <flutter.bat|flutter> [-- test args…]
 param(
   [Parameter(Mandatory)][string]$Flutter,
-  [string]$Reporter = 'compact',
+  [string]$Reporter = 'silent',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$TestArgs
 )
 $ErrorActionPreference = 'Continue'
@@ -155,6 +155,7 @@ try {
 } finally {
   $code = $LASTEXITCODE
   $env:PATH = $oldPath
+  if ($code -eq 0) { [Console]::Out.WriteLine('PASS') } else { [Console]::Out.WriteLine("FAIL (exit $code)") }
   # in finally: a run stopped with Ctrl+C still records the cases that finished
   if ($run) { try { Save-Times $run } catch { Write-NotRecorded $_ } }
 }

@@ -100,7 +100,7 @@ build:
 
 # test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
-reporter ?= compact
+reporter ?= silent
 
 test: ## all tests but the verify suite (headless Neovim)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify
