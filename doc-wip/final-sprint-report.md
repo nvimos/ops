@@ -84,7 +84,7 @@ Allowed by the user's 2026-12-19 experiment and run one at a time with the inter
 - Run `make -C C:/Users/jazzo/ws/nvimos-ops test-interactive case=verify-settings-search` and record report-13.
 - Run `make -C C:/Users/jazzo/ws/nvimos-ops test-interactive case=verify-history-stack,verify-history-dirty-map,verify-hooks-optin` and record whether TASK-190/TASK-299/TASK-279 are built.
 - Close the one remaining AC in TASK-414 and TASK-415.
-- Re-run `make -C C:/Users/jazzo/ws/nvimos-ops test` and `make -C C:/Users/jazzo/ws/nvimos-ops analyze` after the filter changes and record the result (TASK-412).
+- Re-run `make -C C:/Users/jazzo/ws/nvimos-ops test` and `make -C C:/Users/jazzo/ws/nvimos-ops analyze` after the filter changes and record the result (TASK-412). **Done 2026-12-20:** full suite passed (1345 tests, 1 skipped) with `GIT_SSH` unset; analyze clean. Result saved in `~/tmp/unset-ssh`.
 - Confirm the `nvimos_*` temp folder count is unchanged before and after the full suite.
 - Smoke-test the new filter syntax in History, branch picker, repos/directories, add-ignore, local browser and settings.
 - `make dev` PATH fix done (tool/dev_build.ps1); verify on a clean machine.
