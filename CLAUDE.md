@@ -11,6 +11,10 @@ second grader, one-way doors, corrections become checks): read it before buildin
 
 ## Working with the user
 
+- When the user's intention is clear, do the task directly instead of asking for confirmation.
+- Tone and formatting of replies: follow `~/.claude/CLAUDE.md` "Reply voice: Data" and
+  "Reply layout" (the user, 2026-12-16).
+
 - Don't add Makefile targets on your own (the user, 2026-12-07). A target needs the project owner
   asking for it, or instructions that clearly imply it. "The project has targets for this kind of
   thing" is no reason, and temporary work gets none: run the command directly. When one seems worth
@@ -478,6 +482,14 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     uncommitted, 2026-12-09)
   Two forks that touch the same file (a test one deletes, another edits) give a modify/delete
   conflict at the merge: carry the edits into the surviving file.
+- A rebase that conflicts in a generated file (`plan-md/keys.md`): take main's side, fix the source
+  (`lib/ui/key_catalog.dart`), then run `dart tool/gen_keys.dart`; never merge the table by hand.
+  Dart is `C:/tools/flutter/bin/cache/dart-sdk/bin/dart.exe`.
+- `remote_branches_test` "fetch runs without a prompt" fails when the shell exports `GIT_SSH`
+  (2026-12-19, TASK-412); unset it before a run. A test that unsets it is a follow-up.
+- Away runs (`away` CLI, `tool/away/*.sh`): a builder prompt goes in as a file path, never as an
+  argument ("Argument list too long" failed a whole run, 2026-12-19). The away job needs literal
+  `away-resume:` and `away-remaining:` rules in the Makefile.
 - Tags: lightweight, `v<yyyy-mm-dd>`, with `-HHMM` when asked for a timestamp
   (`v2026-11-28-0414`); local only unless asked to push.
 - A new git query goes into both backends: `RepoBackend` (`lib/backend/repo_backend.dart`),
