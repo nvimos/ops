@@ -3,7 +3,7 @@
 param(
   [ValidateSet('create','remove','status')][string]$Mode = 'status',
   [string]$Letter = 'R',
-  [string]$Size = '220m',
+  [string]$Size = '1g',
   [string]$Label = 'nvimos-tmp'
 )
 $ErrorActionPreference = 'Stop'
