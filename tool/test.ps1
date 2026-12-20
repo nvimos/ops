@@ -155,9 +155,19 @@ if ($TestTemp) {
 $gitFolder = Get-RealGitFolder
 if ($gitFolder) { $env:PATH = "$gitFolder;$env:PATH" }
 try {
+  $lastProgress = [DateTime]::Now
   & $Flutter test @TestArgs 2>&1 | ForEach-Object {
     $text = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" }
-    [Console]::Out.WriteLine((Shorten-TestPaths $text))
+    $short = Shorten-TestPaths $text
+    # Keep failures and summaries; collapse per-test progress lines to one every 25 s.
+    if ($short -match '^\d+:\d+\s+\+\d+:') {
+      if (([DateTime]::Now - $lastProgress).TotalSeconds -ge 25) {
+        [Console]::Out.WriteLine($short)
+        $lastProgress = [DateTime]::Now
+      }
+    } else {
+      [Console]::Out.WriteLine($short)
+    }
   }
 } finally {
   $code = $LASTEXITCODE
