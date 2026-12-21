@@ -1,16 +1,21 @@
 // Shared filter-query matcher used by every mode's text filter.
 //
-// Supports plain substrings, regular expressions, brace ranges
-// (`TASK-{407..413}`), glob wildcards (`*`, `?`) and boolean composition
-// (`OR`, `AND`, `NOT`, parentheses). See
-// doc/implementation/task-mode-input-filter.md for the full syntax.
+// The query is trimmed and lowercased here; callers pass lowercased text (every call site does).
+// Supports plain substrings, regular expressions, brace ranges (`TASK-{407..413}`), glob
+// wildcards (`*`, `?`), boolean composition (`OR`, `AND`, `NOT`, parentheses) and literal
+// paths (a leading `/` that does not close a regex, a drive path, two or more backslashes).
+// See doc/implementation/task-mode-input-filter.md for the full syntax.
 
+/// Compile [q] (trimmed and lowercased here) into a matcher for lowercased texts; every call
+/// site passes lowercased text. The query is compiled eagerly, so a failure falls back to a
+/// substring test on the whole query instead of throwing on the first match.
 bool Function(String) compileQueryMatcher(String q) {
-  final trimmed = q.trim();
+  final trimmed = q.trim().toLowerCase();
   if (trimmed.isEmpty) return (_) => true;
   try {
     final parser = _QueryParser(trimmed);
     final node = parser.parse();
+    node.compile();
     return (text) => node.matches(text);
   } catch (_) {
     return (text) => text.contains(trimmed);
@@ -19,6 +24,10 @@ bool Function(String) compileQueryMatcher(String q) {
 
 abstract class _QueryNode {
   bool matches(String text);
+
+  /// Compile every atom now, so [compileQueryMatcher] can fall back on a failure instead of
+  /// throwing on the first [matches].
+  void compile() {}
 }
 
 class _Or extends _QueryNode {
@@ -26,6 +35,10 @@ class _Or extends _QueryNode {
   final List<_QueryNode> children;
   @override
   bool matches(String text) => children.any((c) => c.matches(text));
+  @override
+  void compile() {
+    for (final c in children) { c.compile(); }
+  }
 }
 
 class _And extends _QueryNode {
@@ -33,6 +46,10 @@ class _And extends _QueryNode {
   final List<_QueryNode> children;
   @override
   bool matches(String text) => children.every((c) => c.matches(text));
+  @override
+  void compile() {
+    for (final c in children) { c.compile(); }
+  }
 }
 
 class _Not extends _QueryNode {
@@ -40,6 +57,8 @@ class _Not extends _QueryNode {
   final _QueryNode child;
   @override
   bool matches(String text) => !child.matches(text);
+  @override
+  void compile() => child.compile();
 }
 
 class _Atom extends _QueryNode {
@@ -57,6 +76,9 @@ class _Atom extends _QueryNode {
     return text.contains(_literal ?? '');
   }
 
+  @override
+  void compile() => _compile();
+
   void _compile() {
     _compiled = true;
     var pattern = raw.trim();
@@ -64,16 +86,18 @@ class _Atom extends _QueryNode {
       _literal = '';
       return;
     }
-    // Regex literal: /pattern/
-    if (pattern.startsWith('/') && pattern.length > 2) {
-      final last = pattern.lastIndexOf('/');
-      if (last > 0) {
-        final body = pattern.substring(1, last);
-        try {
-          _re = RegExp(body, caseSensitive: false);
-          return;
-        } catch (_) {}
-      }
+    // A path as written is a substring, never a pattern: '/a/b', 'c:/a/b', '//srv/share', 'a\b\c'.
+    if (_isPathLiteral(pattern)) {
+      _literal = pattern;
+      return;
+    }
+    // Regex literal: /pattern/flags, the closing slash ending the atom.
+    if (_isSlashRegex(pattern)) {
+      final body = pattern.substring(1, _slashClose(pattern));
+      try {
+        _re = RegExp(body, caseSensitive: false);
+        return;
+      } catch (_) {}
     }
     // Brace expansion: {407..413} or {a,b}.
     pattern = _expandBraces(pattern);
@@ -114,16 +138,29 @@ String _expandBraces(String s) {
     final inner = m.group(1)!;
     final rm = RegExp(r'^(-?\d+)\.\.(-?\d+)$').firstMatch(inner.trim());
     if (rm != null) {
-      final a = int.parse(rm.group(1)!);
-      final b = int.parse(rm.group(2)!);
-      final lo = a <= b ? a : b;
-      final hi = a <= b ? b : a;
-      final width = rm.group(1)!.length > rm.group(2)!.length ? rm.group(1)!.length : rm.group(2)!.length;
-      final parts = <String>[];
-      for (var n = lo; n <= hi; n++) {
-        parts.add(n.toString().padLeft(width, '0'));
+      final written = [rm.group(1)!, rm.group(2)!];
+      final values = [for (final w in written) BigInt.parse(w)];
+      final ascending = values[0] <= values[1];
+      final lo = ascending ? values[0] : values[1];
+      final hi = ascending ? values[1] : values[0];
+      // Cap the span before expanding anything, so a huge range returns at once.
+      if (hi - lo >= BigInt.from(10000)) return r'\d+';
+      final loText = ascending ? written[0] : written[1];
+      final hiText = ascending ? written[1] : written[0];
+      // Zero-pad only when an endpoint is zero-padded, to that endpoint's width.
+      int paddedWidth(String endpoint) {
+        final digits = endpoint.startsWith('-') ? endpoint.substring(1) : endpoint;
+        return digits.length > 1 && digits.startsWith('0') ? digits.length : 0;
       }
-      if (parts.length > 10000) return r'\d+';
+
+      final widths = [paddedWidth(loText), paddedWidth(hiText)];
+      final width = widths[0] > widths[1] ? widths[0] : widths[1];
+      final parts = <String>[];
+      for (var n = lo; n <= hi; n += BigInt.one) {
+        final negative = n < BigInt.zero;
+        final digits = (negative ? -n : n).toString().padLeft(width, '0');
+        parts.add('${negative ? '-' : ''}$digits');
+      }
       return '(?:${parts.join('|')})';
     }
     if (inner.contains(',')) {
@@ -136,6 +173,38 @@ String _expandBraces(String s) {
 
 bool _hasRegexMeta(String s) {
   return RegExp(r'[\\\[\](){}|^$+*?]').hasMatch(s);
+}
+
+/// The index of the unescaped `/` closing a regex literal at the start of [p], or -1.
+int _slashClose(String p) {
+  for (var i = 1; i < p.length; i++) {
+    if (p[i] == r'\') {
+      i++;
+    } else if (p[i] == '/') {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/// Whether [p] is a regex literal `/body/flags`: a closing slash with only flag letters after it.
+bool _isSlashRegex(String p) {
+  if (!p.startsWith('/')) return false;
+  final close = _slashClose(p);
+  if (close <= 1) return false;
+  final tail = p.substring(close + 1);
+  return tail.split('').every((c) => 'imsx'.contains(c));
+}
+
+/// Whether [p] reads as a path instead of a pattern: a leading `/` that does not close a regex
+/// (`/a/b`), a drive path (`c:/a/b`), or two or more backslashes. Such an atom matches as a
+/// literal substring, so a path filter is not hijacked by its separators; a bare regex with
+/// two or more backslashes needs the `/.../` form.
+bool _isPathLiteral(String p) {
+  if (p.startsWith('//')) return true;
+  if (p.startsWith('/') && !_isSlashRegex(p)) return true;
+  if (RegExp(r'^[a-z]:[\\/]').hasMatch(p)) return true;
+  return p.split(r'\').length > 2;
 }
 
 class _QueryParser {
@@ -178,6 +247,8 @@ class _QueryParser {
     while (true) {
       if (!_matchKeyword('or')) break;
       _consumeKeyword('or');
+      _skipSpaces();
+      if (i >= s.length || s[i] == ')') break; // a dangling OR: the left side stands
       final rhs = _and();
       node = _Or([node, rhs]);
     }
@@ -203,6 +274,8 @@ class _QueryParser {
   _QueryNode _not() {
     if (_matchKeyword('not')) {
       _consumeKeyword('not');
+      _skipSpaces();
+      if (i >= s.length || s[i] == ')') return _Atom(''); // a dangling NOT: no operand, matches all
       return _Not(_not());
     }
     return _primary();
@@ -224,15 +297,26 @@ class _QueryParser {
   String _readAtom() {
     _skipSpaces();
     if (i < s.length && s[i] == '/') {
-      final start = i;
-      i++; // opening slash
-      while (i < s.length && s[i] != '/') {
-        if (s[i] == '\\' && i + 1 < s.length) { i += 2; } else { i++; }
+      // A regex literal only when a closing slash ends the atom (flag letters after it alone);
+      // the body may hold spaces and parentheses. '/a/b' is a path, read whole below.
+      var close = -1;
+      for (var j = i + 1; j < s.length; j++) {
+        if (s[j] == r'\') {
+          j++;
+        } else if (s[j] == '/') {
+          close = j;
+          break;
+        }
       }
-      if (i < s.length) i++; // closing slash
-      // optional flags
-      while (i < s.length && 'imsx'.contains(s[i])) { i++; }
-      return s.substring(start, i).trim();
+      if (close > i + 1) {
+        var k = close + 1;
+        while (k < s.length && 'imsx'.contains(s[k])) { k++; }
+        if (k >= s.length || s[k].trim().isEmpty || s[k] == '(' || s[k] == ')') {
+          final start = i;
+          i = k;
+          return s.substring(start, i).trim();
+        }
+      }
     }
     final start = i;
     while (i < s.length) {

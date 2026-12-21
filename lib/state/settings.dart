@@ -52,8 +52,10 @@ class SettingEntry {
     [title, description, ...choices, ...words, tab.label].join(' '),
   );
 
-  /// Whether every word of [queryWords] starts some word of this setting.
-  bool matches(List<String> queryWords) => queryWords.every((q) => tokens.any((t) => t.startsWith(q)));
+  /// Whether every word of [queryWords] starts some word of this setting. An empty list matches
+  /// nothing, so a punctuation-only query (which tokenizes to no words) does not return everything.
+  bool matches(List<String> queryWords) =>
+      queryWords.isNotEmpty && queryWords.every((q) => tokens.any((t) => t.startsWith(q)));
 }
 
 /// The settings, in the order the tabs show them.
@@ -234,7 +236,7 @@ class SettingsState extends ChangeNotifier {
     if (value == _query) return;
     _query = value;
     _queryWords = tokenize(value);
-    _queryMatcher = compileQueryMatcher(value.trim().toLowerCase());
+    _queryMatcher = compileQueryMatcher(value);
     _matches = null;
     notifyListeners();
   }

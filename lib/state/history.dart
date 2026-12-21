@@ -501,7 +501,9 @@ class HistoryState extends ChangeNotifier {
       bool keepIt(GraphCommit c) {
         if (segs != null && !segs.contains(g.owners[c.sha]) && c.sha != stack!.base) return false;
         if (query.trim().isEmpty) return true;
-        return _queryMatcher('${c.subject} ${c.author} ${c.sha}'.toLowerCase());
+        // Fields joined with newlines, so a phrase (or a '.' pattern) cannot match across
+        // subject, author and sha; the full sha is its own field, searched within itself.
+        return _queryMatcher('${c.subject}\n${c.author}\n${c.sha}'.toLowerCase());
       }
 
       shown = g.only([for (final c in source) if (keepIt(c)) c]);
@@ -526,7 +528,7 @@ class HistoryState extends ChangeNotifier {
   void setQuery(String q) {
     if (q == query) return;
     query = q;
-    _queryMatcher = compileQueryMatcher(q.trim().toLowerCase());
+    _queryMatcher = compileQueryMatcher(q);
     _applyFilters(selectedRow?.commit.sha);
   }
 

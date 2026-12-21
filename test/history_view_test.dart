@@ -1215,6 +1215,25 @@ void main() {
       expectMerge(t, 'x1', merge: false);
     });
 
+    testWidgets('the text filter cannot match across subject, author and sha', (t) async {
+      final commits = [
+        {...c('s1', [], 'ends with foo'), 'author': 'Mira'},
+      ];
+      await mount(t, with_: FakeHistoryBackend(commits: commits, branches: const [{'name': 'main', 'sha': 's1'}]));
+      state.setQuery('foo mira'); // the phrase spans the subject/author boundary: no match
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), isEmpty);
+      state.setQuery('/foo.mira/'); // '.' does not cross the field boundary either
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), isEmpty);
+      state.setQuery('mira'); // within the author field
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), ['s1']);
+      state.setQuery('s1'); // within the sha field (the full sha is its own field)
+      await t.pump();
+      expect(state.shown!.rows.map((r) => r.commit.sha), ['s1']);
+    });
+
     testWidgets('a path filter goes by the real parents, as does the merge switch', (t) async {
       final b = FakeHistoryBackend(
         byPath: {

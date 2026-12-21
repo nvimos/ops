@@ -323,7 +323,7 @@ class AddIgnoreState extends ChangeNotifier {
 
   void setFilter(String query) {
     filter = query;
-    _filterMatcher = compileQueryMatcher(query.trim().toLowerCase());
+    _filterMatcher = compileQueryMatcher(query);
     cursor = 0;
     _anchor = null;
     _selection.clear();

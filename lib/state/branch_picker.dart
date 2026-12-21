@@ -96,7 +96,7 @@ class BranchPickerState extends ChangeNotifier {
     final t = q.trim().toLowerCase();
     if (t == _query) return;
     _query = t;
-    _matcher = compileQueryMatcher(t);
+    _matcher = compileQueryMatcher(q);
     _rows = null;
   }
 

@@ -203,7 +203,7 @@ class RepoBrowser extends ChangeNotifier {
   void setFilter(String query) {
     if (query == _filter) return;
     _filter = query;
-    _filterMatcher = compileQueryMatcher(query.trim().toLowerCase());
+    _filterMatcher = compileQueryMatcher(query);
     _index = 0;
     notifyListeners();
   }

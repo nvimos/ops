@@ -326,6 +326,8 @@ void main() {
       expect(found('remote'), ['remotePick', 'fetchRemotes'], reason: 'the description and the label');
       expect(found('files delete'), ['delete', 'confirm'], reason: 'the tab name counts');
       expect(found('zzz'), isEmpty);
+      expect(found('---'), isEmpty, reason: 'a punctuation-only query tokenizes to no words and returns nothing');
+      expect(found('///'), isEmpty);
     });
 
     test('every setting is found by its own title, and every id has an entry', () {

@@ -261,10 +261,8 @@ class TaskBrowser extends ChangeNotifier {
   String groupBy = 'status';
   String query = '';
 
-  /// [query] lowercased, once per keystroke rather than once per item.
-  String _q = '';
 
-  /// Compiled matcher for [_q]; rebuilt in [setQuery]. Defaults to match everything.
+  /// Compiled matcher for the query; rebuilt in [setQuery]. Defaults to match everything.
   bool Function(String) _matcher = (_) => true;
   /// Task id (String), ChangeKey, SpecKey or MilestoneKey; setting it notifies [selection].
   Object? get selected => selection.value;
@@ -401,8 +399,7 @@ class TaskBrowser extends ChangeNotifier {
   void setQuery(String q) {
     final span = UiTiming.instance.span('tasks.query');
     query = q;
-    _q = q.toLowerCase();
-    _matcher = compileQueryMatcher(_q);
+    _matcher = compileQueryMatcher(q);
     notifyListeners();
     span.markPainted();
     span.end();

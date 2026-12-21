@@ -227,7 +227,7 @@ class ReposState extends ChangeNotifier {
 
   void setFilter(String q) {
     filter = q;
-    _filterMatcher = compileQueryMatcher(q.trim().toLowerCase());
+    _filterMatcher = compileQueryMatcher(q);
     cursor = 0;
     notifyListeners();
   }
