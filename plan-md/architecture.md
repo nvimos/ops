@@ -131,7 +131,8 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `connect.dart`, `pr_view.dart`, `changes_view.dart`, `tasks/`: the views below (aka Modes)
   - `diff_view.dart`, `file_tree.dart`, `widgets.dart`, `theme.dart`: shared pieces; `HoverRow`
     declares its pointer handlers and assembles its content and decoration from named pieces
-  - `nav_history.dart`: the back stack (`NavHistory`, `NavScope`) behind the mouse's back button
+  - `nav_history.dart`: the back stack (`NavHistory`, `NavScope`) behind the mouse's back button;
+    its forward stack exists, but no jump records how to repeat itself yet (TASK-422)
   - `syntax.dart`: syntax colors of the diff's code (highlight.js through the `re_highlight` package)
   - `confirm_dialog.dart`, `checkout_dialog.dart`, `commit_message_dialog.dart`, `error_view.dart`:
     the question modals, the large commit message modal, and the error pane, snackbars and the Done
