@@ -161,6 +161,7 @@ void main() {
     FakeHistoryBackend? with_,
     String? root,
     double width = 1400,
+    double height = 800,
     ValueChanged<String>? onPutInBase,
     ValueChanged<String>? onPutInHead,
   }) async {
@@ -174,7 +175,7 @@ void main() {
       s.dispose();
       ses.dispose();
     });
-    await t.binding.setSurfaceSize(Size(width, 800));
+    await t.binding.setSurfaceSize(Size(width, height));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(
       MaterialApp(
@@ -1499,6 +1500,104 @@ void main() {
       await key(t, LogicalKeyboardKey.escape);
       await t.pump();
     });
+
+    // The app is a Windows one: the scrollbar's thumb is interactive there (on a phone it is not).
+    testWidgets('a narrow Lanes view pans by mouse drag and has a scrollbar; the wheel still scrolls the list', (t) async {
+      // Four stacks of ten chained branches: wider and taller than the pane.
+      final commits = <Map<String, Object?>>[
+        for (var i = 0; i < 4; i++)
+          for (var j = 0; j < 10; j++)
+            c('c$i$j', [j == 0 ? 'm' : 'c$i${j - 1}'], 'c $i $j', ['s$i-$j']),
+        c('m', [], 'root', ['main']),
+      ];
+      final branches = <Map<String, Object?>>[
+        {'name': 'main', 'sha': 'm'},
+        for (var i = 0; i < 4; i++)
+          for (var j = 0; j < 10; j++) {'name': 's$i-$j', 'sha': 'c$i$j'},
+      ];
+      await mount(t, with_: FakeHistoryBackend(commits: commits, branches: branches), width: 500, height: 500);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pumpAndSettle(); // the lanes load, and the scrollbar fades in
+      expect(find.byType(LanesView), findsOneWidget);
+
+      final scrollables = find.descendant(of: find.byType(LanesView), matching: find.byType(Scrollable));
+      expect(scrollables, findsNWidgets(2)); // the list down, the lanes sideways
+      ScrollableState down() => t.state<ScrollableState>(scrollables.first);
+      ScrollableState sideways() => t.state<ScrollableState>(scrollables.last);
+      expect(sideways().position.axis, Axis.horizontal);
+      expect(sideways().position.maxScrollExtent, greaterThan(0), reason: 'the lanes exceed the view');
+      expect(down().position.maxScrollExtent, greaterThan(0), reason: 'the stacks exceed the view');
+
+      // the scrollbar is the lanes' own, and it has a thumb to show
+      final bar = t.widgetList<Scrollbar>(find.descendant(of: find.byType(LanesView), matching: find.byType(Scrollbar)))
+          .firstWhere((s) => s.controller != null && s.controller!.positions.any((p) => p.axis == Axis.horizontal));
+      expect(bar.thumbVisibility, isTrue);
+      expect(bar.controller!.position.maxScrollExtent, greaterThan(0));
+
+      // the thumb is painted: along the bottom edge, at the left while the lanes are not panned
+      ScrollbarPainter thumb() => t
+          .widgetList<CustomPaint>(find.descendant(of: find.byWidget(bar), matching: find.byType(CustomPaint)))
+          .map((p) => p.foregroundPainter)
+          .whereType<ScrollbarPainter>()
+          .first;
+      final barSize = t.getSize(find.byWidget(bar));
+      final onThumb = Offset(4, barSize.height - 4);
+      expect(thumb().hitTestOnlyThumbInteractive(onThumb, PointerDeviceKind.mouse), isTrue, reason: 'the thumb is at the bottom left');
+
+      // a mouse drag pans the lanes, and leaves the list where it was; it starts on a pill, whose
+      // tap must lose to it
+      final anyPill = find.byWidgetPredicate((w) => w is Text && RegExp(r'^s\d-\d+$').hasMatch(w.data ?? '')).hitTestable().first;
+      final name = t.widget<Text>(anyPill).data!;
+      final pill = find.text(name);
+      final x0 = t.getTopLeft(pill).dx;
+      await t.dragFrom(t.getCenter(anyPill), const Offset(-200, 0), kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      expect(sideways().position.pixels, greaterThan(0));
+      expect(t.getTopLeft(pill).dx, lessThan(x0), reason: 'the pills moved with the pan');
+      expect(down().position.pixels, 0);
+
+      // A real mouse can deliver the whole pre-slop movement as one move: the pan still follows.
+      final before = sideways().position.pixels;
+      final next = find.byWidgetPredicate((w) => w is Text && RegExp(r'^s\d-\d+$').hasMatch(w.data ?? '')).hitTestable().first;
+      final gesture = await t.startGesture(t.getCenter(next), kind: PointerDeviceKind.mouse);
+      await gesture.moveBy(const Offset(-100, 0));
+      await gesture.up();
+      await t.pumpAndSettle();
+      final pos = sideways().position;
+      expect(pos.pixels, before + 100 > pos.maxScrollExtent ? pos.maxScrollExtent : before + 100, reason: 'one coalesced move pans the whole way');
+      expect(thumb().hitTestOnlyThumbInteractive(onThumb, PointerDeviceKind.mouse), isFalse, reason: 'the thumb moved with the pan');
+
+      // the wheel goes down, not sideways: the list scrolls and the lanes stay
+      final pan = sideways().position.pixels;
+      final pointer = TestPointer(1, PointerDeviceKind.mouse);
+      pointer.hover(t.getCenter(find.byType(LanesView)));
+      await t.sendEventToBinding(pointer.scroll(const Offset(0, 120)));
+      await t.pump();
+      expect(down().position.pixels, greaterThan(0), reason: 'the wheel scrolled the list');
+      expect(sideways().position.pixels, pan, reason: 'the wheel did not pan the lanes');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('a Lanes view that fits does not pan', (t) async {
+      await mount(t);
+      await t.tap(find.descendant(of: find.byType(ViewBar), matching: find.text('Lanes')));
+      await t.pump();
+      await t.pump();
+      final sideways = t.state<ScrollableState>(find.descendant(of: find.byType(LanesView), matching: find.byType(Scrollable)).last);
+      expect(sideways.position.maxScrollExtent, 0);
+      await t.dragFrom(t.getCenter(find.byType(LanesView)), const Offset(-200, 0), kind: PointerDeviceKind.mouse);
+      await t.pump();
+      expect(sideways.position.pixels, 0);
+      // nothing to scroll: no thumb
+      final bar = t.widgetList<Scrollbar>(find.descendant(of: find.byType(LanesView), matching: find.byType(Scrollbar)))
+          .firstWhere((s) => s.controller != null && s.controller!.positions.any((p) => p.axis == Axis.horizontal));
+      final painter = t
+          .widgetList<CustomPaint>(find.descendant(of: find.byWidget(bar), matching: find.byType(CustomPaint)))
+          .map((p) => p.foregroundPainter)
+          .whereType<ScrollbarPainter>()
+          .first;
+      final size = t.getSize(find.byWidget(bar));
+      expect(painter.hitTestOnlyThumbInteractive(Offset(4, size.height - 4), PointerDeviceKind.mouse), isFalse);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('the keys L and T open the lanes and the worktrees from the graph; Esc goes back', (t) async {
       await mount(t);
