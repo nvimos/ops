@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
 import '../backend/repo_backend.dart';
@@ -33,6 +35,12 @@ class MergeConflict {
   /// The file open in the conflict view, and its hunks.
   String? file;
   List<ConflictHunk> hunks = const [];
+
+  /// The open file's text as Ops last read or wrote it: a different text on disk is an outside change.
+  String? fileText;
+
+  /// Bumped when the open file changed outside Ops, so the merge view reads it again.
+  int revision = 0;
 
   /// Committed in its worktree (Commit), not yet in base: it waits there for testing.
   bool committed = false;
@@ -109,6 +117,130 @@ class ConflictController extends ChangeNotifier {
   /// Why the open file's hunks could not be read, or null.
   String? loadError;
 
+  /// Why the last abort failed, or null. Shown in the conflict view with retry and leave it.
+  String? abortError;
+
+  /// Forgetting the open merge when the backend changes; nothing is written to git.
+  void reset() {
+    final had = current != null || abortError != null || loadError != null || _prefs.layout == DiffLayout.conflict;
+    current = null;
+    abortError = null;
+    loadError = null;
+    _refreshing = false;
+    _refreshAgain = false;
+    if (had) {
+      _prefs.setLayout(DiffLayout.unified);
+      notifyListeners();
+    }
+  }
+
+  void dismissAbortError() {
+    if (abortError == null) return;
+    abortError = null;
+    notifyListeners();
+  }
+
+  /// The merge view wrote [file]; the watcher's next hint is not an outside change.
+  void noteFileWritten(String file, String text) {
+    final c = current;
+    if (c != null && c.file == file) c.fileText = text;
+  }
+
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
+  /// Read the merge worktree again after a git hint or watcher event: an outside edit or add follows,
+  /// and a merge whose folder is gone closes the view.
+  Future<String?> refreshExternal() async {
+    final c = current;
+    if (c == null) return null;
+    if (_refreshing) {
+      _refreshAgain = true;
+      return null;
+    }
+    _refreshing = true;
+    _refreshAgain = false;
+    List<String>? unmerged;
+    List<ConflictHunk>? hunks;
+    String? text;
+    var haveText = false;
+    String? err;
+    try {
+      err = await _run((x) async {
+        unmerged = await x.mergeUnmerged(c.path);
+        final file = c.file;
+        if (file != null) {
+          hunks = await x.mergeHunks(c.path, file);
+          try {
+            text = (await x.mergeSides(c.path, file)).result;
+            haveText = true;
+          } catch (_) {
+            haveText = false;
+          }
+        }
+      });
+    } finally {
+      _refreshing = false;
+      if (_refreshAgain && current == c) {
+        _refreshAgain = false;
+        unawaited(Future<void>.microtask(refreshExternal));
+      }
+    }
+    if (current != c) return err;
+    if (err != null) {
+      if (err.contains('merge worktree is gone')) {
+        reset();
+        return null;
+      }
+      return err;
+    }
+    var changed = false;
+    final now = unmerged;
+    if (now != null && !_sameStrings(c.unresolved, now)) {
+      c.unresolved = List.of(now);
+      changed = true;
+    }
+    final file = c.file;
+    if (file != null) {
+      if (haveText && text != null) {
+        final known = c.fileText;
+        if (known == null) {
+          c.fileText = text;
+        } else if (known != text) {
+          c.fileText = text;
+          c.revision++;
+          changed = true;
+        }
+      }
+      final h = hunks;
+      if (h != null && !_sameHunks(c.hunks, h)) {
+        c.hunks = h;
+        if (!haveText) {
+          c.revision++;
+          changed = true;
+        }
+      }
+    }
+    if (changed) notifyListeners();
+    return null;
+  }
+
+  static bool _sameStrings(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  static bool _sameHunks(List<ConflictHunk> a, List<ConflictHunk> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (!_sameStrings(a[i].ours, b[i].ours) || !_sameStrings(a[i].theirs, b[i].theirs)) return false;
+    }
+    return true;
+  }
+
   /// Merge head into base. The pre-flight looks for conflicts first: without one the merge runs at
   /// once; with one, the merge is started in its worktree and the conflict layout opens. [how]
   /// says what happens to my edits in the merged files when base is checked out here. A merge that
@@ -144,6 +276,7 @@ class ConflictController extends ChangeNotifier {
   }
 
   Future<String?> _show(String file) {
+    abortError = null;
     _prefs.setLayout(DiffLayout.conflict);
     return openFile(file);
   }
@@ -267,6 +400,11 @@ class ConflictController extends ChangeNotifier {
     final err = await _action((x, c) async {
       c.file = file;
       c.hunks = await x.mergeHunks(c.path, file);
+      try {
+        c.fileText = (await x.mergeSides(c.path, file)).result;
+      } catch (_) {
+        c.fileText = null;
+      }
     });
     loadError = err;
     notifyListeners();
@@ -277,6 +415,11 @@ class ConflictController extends ChangeNotifier {
   Future<String?> pickHunk(int index, String side) => _action((x, c) async {
     await x.mergePick(c.path, c.file!, index, side);
     c.hunks = await x.mergeHunks(c.path, c.file!);
+    try {
+      c.fileText = (await x.mergeSides(c.path, c.file!)).result;
+    } catch (_) {
+      c.fileText = null;
+    }
   });
 
   /// Mark a file resolved (refused while it has a conflict marker).
@@ -380,10 +523,12 @@ class ConflictController extends ChangeNotifier {
 
   /// Throw the merge away: the worktree is removed, base is not touched.
   Future<String?> abort() async {
+    abortError = null;
     final err = await _action((x, c) async {
       await x.mergeAbort(c.path);
       current = null;
     });
+    if (err != null) abortError = err;
     if (current == null) _prefs.setLayout(DiffLayout.unified);
     notifyListeners();
     return err;

@@ -9,6 +9,7 @@ import 'error_view.dart';
 import 'merge_dialogs.dart';
 import 'merge/merge_panes.dart';
 import 'merge_steps.dart';
+import 'theme.dart';
 import 'widgets.dart';
 
 /// The conflict layout, in Changes and Pull request alike: the open merge's files on the left, the
@@ -69,6 +70,8 @@ class _ConflictPaneState extends State<ConflictPane> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _ConflictBar(controller: widget.controller, conflict: c),
+            if (widget.controller.abortError case final err?)
+              _AbortErrorBar(controller: widget.controller, message: err),
             Expanded(
               child: Row(
                 children: [
@@ -89,6 +92,35 @@ class _ConflictPaneState extends State<ConflictPane> {
 Future<void> _run(BuildContext context, Future<String?> Function() action) async {
   final err = await action();
   if (context.mounted) showActionError(context, err);
+}
+
+/// Abort and let the view's error bar carry a failure; no duplicate snackbar.
+Future<void> _abort(ConflictController controller) => controller.abort();
+
+/// An abort that could not remove the worktree: the error stays here with retry and leave it,
+/// and the merge view stays usable behind it.
+class _AbortErrorBar extends StatelessWidget {
+  const _AbortErrorBar({required this.controller, required this.message});
+
+  final ConflictController controller;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    color: C.red.withValues(alpha: 0.08),
+    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+    child: Row(
+      children: [
+        Icon(Icons.error_outline, size: 15, color: C.red),
+        const SizedBox(width: 8),
+        Expanded(child: Text(shortError(message), style: T.body)),
+        const SizedBox(width: 8),
+        SmallButton('retry', onPressed: () => _abort(controller)),
+        const SizedBox(width: 6),
+        SmallButton('leave it', onPressed: controller.dismissAbortError),
+      ],
+    ),
+  );
 }
 
 /// Finish the open merge with the same questions as Merge (lib/ui/merge_dialogs.dart). When base
@@ -157,7 +189,7 @@ class _ConflictBar extends StatelessWidget {
             message: conflict.committed
                 ? 'Throw the merge away with its folder and branch; ${conflict.base} is not touched'
                 : 'Throw the merge away; ${conflict.base} is not touched',
-            child: SmallButton('abort', icon: Icons.close, onPressed: () => _run(context, controller.abort)),
+            child: SmallButton('abort', icon: Icons.close, onPressed: () => _abort(controller)),
           ),
         ],
       ),

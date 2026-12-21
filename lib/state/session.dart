@@ -478,6 +478,7 @@ class Session extends ChangeNotifier {
         changedPaths.value = asList(ev.data['paths']).map(str).toSet();
         gitChanged.value++;
         if (movesHistory(ev.reason, ev.data)) historyChanged.value++;
+        unawaited(conflicts.refreshExternal());
         _notify();
     }
   }
@@ -504,6 +505,7 @@ class Session extends ChangeNotifier {
     editor = null;
     conn = Conn.disconnected;
     cursor = null;
+    conflicts.reset();
     if (b != null) {
       epoch++;
       if (!_disposed) {

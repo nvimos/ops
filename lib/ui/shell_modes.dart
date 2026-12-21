@@ -181,8 +181,10 @@ mixin _ShellModes on _ShellFields {
     if (m != _mode) _rememberFocus();
     if (m != Mode.repos) _dirs?.showStart(false); // coming back to Repos shows its list
     _graph?.active(m == Mode.history);
-    SessionScope.read(context).shownMode.value = m.name; // hidden modes skip git hints until shown
+    final session = SessionScope.read(context);
+    session.shownMode.value = m.name; // hidden modes skip git hints until shown
     setState(() => _mode = m);
+    unawaited(session.conflicts.refreshExternal());
     WidgetsBinding.instance.addPostFrameCallback((_) => _focusShownMode(m));
   }
 
