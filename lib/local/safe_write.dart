@@ -4,11 +4,18 @@ library;
 
 import 'dart:io';
 
+import 'paths.dart';
+
 /// The text goes to a file beside [file] first, which then takes its place. Windows refuses the
 /// rename while another program holds the file; after a few tries the file is written in place, as
-/// before. A link is followed, so the link stays a link.
+/// before. A link is followed, so the link stays a link; a link whose target the file system
+/// cannot resolve (a RAM disk) is written through in place instead.
 Future<void> replaceFile(File file, String text) async {
-  final target = await FileSystemEntity.isLink(file.path) ? File(await file.resolveSymbolicLinks()) : file;
+  final target = await _linkTarget(file);
+  if (target == null) {
+    await file.writeAsString(text, flush: true);
+    return;
+  }
   final tmp = _beside(target);
   try {
     await tmp.writeAsString(text, flush: true);
@@ -28,7 +35,11 @@ Future<void> replaceFile(File file, String text) async {
 
 /// [replaceFile] for a caller that cannot wait: one try, then in place.
 void replaceFileSync(File file, String text) {
-  final target = FileSystemEntity.isLinkSync(file.path) ? File(file.resolveSymbolicLinksSync()) : file;
+  final target = _linkTargetSync(file);
+  if (target == null) {
+    file.writeAsStringSync(text, flush: true);
+    return;
+  }
   final tmp = _beside(target);
   try {
     tmp.writeAsStringSync(text, flush: true);
@@ -49,6 +60,21 @@ const _attempts = 5;
 const tempFileSuffix = '.nvimos-tmp';
 
 File _beside(File file) => File('${file.path}$tempFileSuffix');
+
+/// What a link at [file] points at, for the rename: [file] itself when it is no link, and null
+/// when the file system cannot resolve the link (a RAM disk), so the caller writes through it.
+Future<File?> _linkTarget(File file) async {
+  if (!await FileSystemEntity.isLink(file.path)) return file;
+  final resolved = await resolvedPathOrNull(file.path);
+  return resolved == null ? null : File(resolved);
+}
+
+/// The sync form of [_linkTarget].
+File? _linkTargetSync(File file) {
+  if (!FileSystemEntity.isLinkSync(file.path)) return file;
+  final resolved = resolvedPathOrNullSync(file.path);
+  return resolved == null ? null : File(resolved);
+}
 
 final _queues = <String, Future<void>>{};
 

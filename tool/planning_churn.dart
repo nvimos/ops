@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:nvimos_poc/local/paths.dart';
+
 /// Plays an agent at work on a planning folder (TASK-266): at a random interval it ticks or unticks
 /// one checkbox (`- [ ]` / `- [x]`) in a random task file (`backlog/tasks/*.md`) or open change
 /// (`openspec/changes/*/tasks.md`, `proposal.md`), the way an editor saves: the whole file, in place.
@@ -87,7 +89,7 @@ class PlanningChurn {
       return Platform.isWindows ? t.toLowerCase() : t;
     }
 
-    final temp = Directory.systemTemp.resolveSymbolicLinksSync();
+    final temp = resolvedPathSync(Directory.systemTemp.path);
     return norm(path).startsWith(norm(temp)) || norm(path).startsWith(norm(Directory.systemTemp.path));
   }
 

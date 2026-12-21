@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'git_preflight.dart';
 import 'git_repo.dart';
+import 'paths.dart';
 import 'system.dart';
 
 /// Every git process of the app is built here, so no call site can forget the flags that keep a
@@ -220,7 +221,7 @@ class GitCommand {
       for (final file in dir.listSync().whereType<File>())
         if (_hookNames.contains(file.uri.pathSegments.last)) file.uri.pathSegments.last,
     ]..sort();
-    if (names.isEmpty || !_toldHooks.add(dir.resolveSymbolicLinksSync().toLowerCase())) return;
+    if (names.isEmpty || !_toldHooks.add(resolvedPathSync(dir.path).toLowerCase())) return;
     tell(
       'Ops does not run git hooks (${names.join(', ')}); to run them, commit in Neovim or a terminal',
       'hooks in ${dir.path}',

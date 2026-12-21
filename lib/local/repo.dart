@@ -36,10 +36,10 @@ class Repo {
   }) async {
     final command = git ?? GitCommand(runner);
     try {
-      final folder = await Directory(path).absolute.resolveSymbolicLinks();
+      final folder = await resolvedPath(Directory(path).absolute.path);
       final found = await command.run(const ['rev-parse', '--show-toplevel'], cwd: folder);
       if (!found.ok) throw GitException(found.stderr.trim());
-      final root = await Directory(found.stdout.trim()).resolveSymbolicLinks();
+      final root = await resolvedPath(found.stdout.trim());
       return Repo._(root, git: command);
     } on ProcessException catch (error) {
       throw GitException('git could not be started: ${error.message}');

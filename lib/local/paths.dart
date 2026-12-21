@@ -32,3 +32,34 @@ String canonicalPath(String path, {bool? windows}) {
 /// Absolute path of [relative] inside [root], in the canonical form above.
 String pathIn(String root, String relative) =>
     canonicalPath(hostPaths.join(canonicalPath(root), relative));
+
+/// [path] with symbolic links resolved, or null when the file system cannot
+/// resolve them (some RAM disks fail where a normal folder succeeds). A path
+/// that does not exist is not such a case: that error is passed on.
+Future<String?> resolvedPathOrNull(String path) async {
+  try {
+    return await Directory(path).resolveSymbolicLinks();
+  } on FileSystemException {
+    if (!Directory(path).existsSync()) rethrow;
+    return null;
+  }
+}
+
+/// The sync form of [resolvedPathOrNull].
+/// The sync form of [resolvedPathOrNull].
+String? resolvedPathOrNullSync(String path) {
+  try {
+    return Directory(path).resolveSymbolicLinksSync();
+  } on FileSystemException {
+    if (!Directory(path).existsSync()) rethrow;
+    return null;
+  }
+}
+
+/// [path] with symbolic links resolved; on a file system that cannot resolve
+/// them, the absolute path as written.
+Future<String> resolvedPath(String path) async =>
+    await resolvedPathOrNull(path) ?? Directory(path).absolute.path;
+
+/// The sync form of [resolvedPath].
+String resolvedPathSync(String path) => resolvedPathOrNullSync(path) ?? Directory(path).absolute.path;
