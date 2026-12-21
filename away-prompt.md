@@ -49,7 +49,7 @@ Start every run with a cheap check, before reading anything else:
   finishes, then stop starting new ones when `doc-wip/stop-windows` exists. This permission
   is for this session's experiment; it does not change `CLAUDE.md`.
 - Models: the model named in the first line of this prompt built this run (one of the free contributor models, rotated per run; deepseek flash is the last resort). If a model fails from quota
-  or tokens, `tool/away/resume.sh` falls back to a free contributor model on the next run;
+  or tokens, the run tries the next model of the chain (a free contributor, deepseek flash last);
   record any failed attempt in the report.
 - **Never** set a task to `Done`. Move to `Needs Test` when built and proved by a test or
   report; the user decides Done. Never tick a box you did not prove.
@@ -98,8 +98,8 @@ Start every run with a cheap check, before reading anything else:
    a free reviewer model (rotates: subq-savant, iceman-contributor, beam-contributor) to read the
    branch and writes `doc-wip/away-runs/<run id>.review.<model>.md`. Read it. Fix a real finding
    (a test that does not prove its box, a leftover, a flaky wait) and say in the plan file which
-   findings you rejected and why. If the reviewer fails, run it again once; the next call picks
-   another model. The simulation at the end of this prompt came from the same family of helpers:
+   findings you rejected and why. If the reviewer fails, run it again once; a later call picks
+   another model (the reviewer rotates by the minute of the hour). The simulation at the end of this prompt came from the same family of helpers:
    it can be wrong; compare it with your plan under `## Compared with the simulation`.
 6. Update the backlog task in `../nvimos-meta` (notes, boxes, status `Needs Test`) and commit it
    there on `main` with explicit paths only. Tick the box in `away-tasks.md`, last.

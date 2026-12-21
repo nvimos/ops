@@ -5,6 +5,7 @@
 # exit 10: nothing changed since the last run (skip the agent); 0: go on.
 # A simulation by the PM (doc-wip/away-runs/pm.sim.md, written by the Claude session) wins; it is
 # moved to <run id>.sim.md. Otherwise a cheap model simulates read only. Both are recorded.
+set -eu
 run_id=${1:?usage: simulate.sh <run id>}
 . tool/away/record.sh
 last=doc-wip/away-last-run.md
@@ -14,7 +15,7 @@ mkdir -p doc-wip/away-runs
 if [ -f "$last" ]; then
   lh=$(sed -n 's/^ *head: *//p' "$last" | head -1 | tr -d '\r ')
   nx=$(sed -n 's/^ *next: *//p' "$last" | head -1 | cut -d' ' -f1 | tr -d '\r')
-  h=$(git rev-parse HEAD); lf=$(git rev-parse -q --verify "$lh^{commit}" 2>/dev/null)
+  h=$(git rev-parse HEAD); lf=$(git rev-parse -q --verify "$lh^{commit}" 2>/dev/null || true)
   if [ -n "$lh" ] && [ -n "$lf" ] && [ "$lf" = "$h" ] && [ -z "$(git status --porcelain away-tasks.md)" ] &&
      { [ "$nx" = blocked ] || [ "$nx" = idle ]; }; then
     echo "skip: nothing changed since the last run (head $lh, next: $nx)"

@@ -271,9 +271,10 @@ snappy-baseline: ## new snappy-app baseline
 # The resume contract of the `away` tool (nvimos-away-team): away runs `make away-resume` while
 # `make away-remaining` prints `remaining work = yes`; it wants both as literal rules in this
 # Makefile. The logic is in tool/away/*.sh, run with sh. Multi-agent flow as in nvimos-away-team:
-# a cheap model simulates the run (subq-savant), the builder works (deepseek flash), each branch
+# a cheap model simulates the run (subq-savant), the builder works (the oc3 models, rotated per run), each branch
 # is reviewed by a rotating free model (subq-savant, iceman-contributor, beam-contributor); all
 # opencode-go/*. Only wet=1 works the agent; without it the target prints the command and prompt.
+.PHONY: away-resume away-remaining away-status remaining
 
 # last-resort model (away add away-resume model=...): the builders are the oc3 models, rotated per run
 # (tool/away/resume-rotate.sh). Effort and budget are named in the prompt, the

@@ -62,3 +62,7 @@ app.*.map.json
 # Purrage
 /.claude/settings.local.json
 /build/
+
+# away runs (tool/away): prompt archives and the delegation log
+/.prompts/
+/away-progress.md
