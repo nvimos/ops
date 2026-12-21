@@ -133,10 +133,17 @@ Part of [PLAN.md](../PLAN.md). This file owns the review of two branches: picker
             - "Meld", when the tool finder found Meld: opens the file's merge in Meld, ours | the
               base, which Meld merges itself where it can | theirs, saved into the file
               (`meld --auto-merge --output=<file> <ours> <base> <theirs>`, as git's mergetool
-              does); no Meld, no button (Settings → Git →
-              Merge tools says where it looked)
+              does); the flags are passed only when Meld's `--help` lists them, and an old Meld
+              without `--output` is refused with a message (it would open and never save); no
+              Meld, no button (Settings → Git → Merge tools says where it looked)
             - the result is editable text; it is written to the file in the merge worktree a moment
               after each change; an open conflict keeps git's markers there, so add still refuses
+            - the result keeps the file's line ending and its final newline, decided from the three
+              sides: the base's, unless a side changed it, ours when both did; a file added on
+              both sides takes ours; a missing side has no say
+            - combine keeps what both sides agree on at the start and at the end once, then ours'
+              middle, then theirs'; a run replaced by one line beside a change of its last line
+              can show that change twice (pinned by a test)
             - tier 1 on open: chunks only one side changed, or both the same, are taken as they are
               ("safe", undoable); conflicts stay open; new merges use the zdiff3 conflict style
             - `]c` / `[c` and "next" / "previous" go from conflict to conflict
