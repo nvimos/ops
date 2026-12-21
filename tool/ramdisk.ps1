@@ -13,6 +13,20 @@ if ($Letter -eq $env:SystemDrive.TrimEnd(':')) { throw "refusing $($Letter): it 
 function Assert-LastExit([string]$what) {
   if ($LASTEXITCODE) { throw "$what failed (exit $LASTEXITCODE)" }
 }
+# The letter already holds something (a mounted RAM disk included): the drive root answers,
+# or the volume exists even when its root path does not.
+function Test-RamDisk([string]$letter) {
+  (Test-Path "$letter`:") -or [bool](Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue)
+}
+# A formatted volume at the letter (a real drive or a ready RAM disk): create leaves it alone.
+# A RAW one is not ready: it is what a mount leaves before the format below.
+function Test-RamDiskReady([string]$letter) {
+  $v = Get-Volume -DriveLetter $letter -ErrorAction SilentlyContinue
+  if ($v) { return [bool]$v.FileSystemType -and $v.FileSystemType -ne 'RAW' }
+  return Test-Path "$letter`:"
+}
+# Already there is not a mistake: say so and do nothing, before any elevation prompt.
+if ($Mode -eq 'create' -and (Test-RamDiskReady $Letter)) { Write-Host "already present: $($Letter): (remove it first to change the size)"; return }
 # RAM disk creation/removal needs admin rights; re-launch elevated if needed.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and $Mode -in 'create','remove') {
@@ -23,23 +37,27 @@ if (-not $isAdmin -and $Mode -in 'create','remove') {
 $disk = "$Letter`:"
 switch ($Mode) {
   'status' {
-    if (Test-Path $disk) { "ramdisk $disk present" } else { "ramdisk $disk absent" }
+    if (Test-RamDisk $Letter) { "ramdisk $disk present" } else { "ramdisk $disk absent" }
   }
   'create' {
-    if (Test-Path $disk) { Write-Host "already present: $disk"; return }
+    if (Test-RamDiskReady $Letter) { Write-Host "already present: $disk (remove it first to change the size)"; return }
     $osf = Get-Command OSFMount.com -ErrorAction SilentlyContinue
     if (-not $osf) { $osf = Get-ChildItem 'C:\Program Files\OSFMount\OSFMount.com' -ErrorAction SilentlyContinue }
     $imdisk = Get-Command imdisk -ErrorAction SilentlyContinue
     if (-not $osf -and -not $imdisk) {
       throw 'no RAM disk utility available: install OSFMount (winget install PassMark.OSFMount) or ImDisk'
     }
-    if ($osf) {
-      & $osf -a -t vm -m $disk -s $Size
-    } elseif ($imdisk) {
-      & imdisk -a -t vm -m $disk -s $Size
+    if (-not (Get-Volume -DriveLetter $Letter -ErrorAction SilentlyContinue)) {
+      if ($osf) {
+        & $osf -a -t vm -m $disk -s $Size
+      } elseif ($imdisk) {
+        & imdisk -a -t vm -m $disk -s $Size
+      }
+      $code = $LASTEXITCODE
+      # the mount can refuse because the letter is taken: that volume is used, not an error
+      if ($code -and -not (Test-RamDisk $Letter)) { throw "the RAM disk mount failed (exit $code)" }
+      if ($code) { Write-Host "already mounted: $disk (the mount said: drive letter in use)" }
     }
-    Assert-LastExit 'the RAM disk mount'
-    if (-not (Test-Path $disk)) { throw "the mount reported success but $disk is missing" }
     # Only a volume without a file system is formatted: a letter that is a real drive is never wiped.
     $vol = Get-Volume -DriveLetter $Letter -ErrorAction SilentlyContinue
     $fs = if ($vol) { $vol.FileSystemType } else { '' }

@@ -131,7 +131,8 @@ jobs:
           COVERAGE: ${{ runner.os == 'Linux' && (github.ref == 'refs/heads/main' || inputs.coverage == true) }}
         run: |
           $coverage = @(if ($env:COVERAGE -eq 'true') { '--coverage' })
-          ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --file-reporter "json:$env:RUNNER_TEMP/tests.json" @coverage
+          # --exclude-tags=verify: the verify suite has its own step below, run once, not twice.
+          ./tool/test.ps1 -Flutter flutter --timeout 45s "--concurrency=$([Environment]::ProcessorCount)" --exclude-tags=verify --file-reporter "json:$env:RUNNER_TEMP/tests.json" @coverage
           exit $LASTEXITCODE
       - name: verify suite
         if: inputs.files == ''

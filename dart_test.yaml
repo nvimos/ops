@@ -1,6 +1,7 @@
 # Every test, widget tests included, fails after 11 s instead of hanging (Flutter's default for
 # testWidgets is 10 minutes). The Neovim tests take a few seconds each.
-# Keep equal to test_timeout in the Makefile (make test passes it on the command line).
+# A bare `flutter test` gets this; make test passes its own, longer test_timeout (55s) on the command
+# line, and a test that needs longer sets its own timeout (the integration tag below).
 timeout: 11s
 
 # No concurrency here: tool/test.ps1 (make test, CI) counts the machine's physical cores. A test over

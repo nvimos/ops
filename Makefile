@@ -14,7 +14,7 @@ flutter_root ?= C:/tools/flutter
 export PUB_CACHE ?= C:/tools/pub-cache
 flutter := $(flutter_root)/bin/flutter.bat
 port    ?= 6666
-# Per-test timeout of make test; dart_test.yaml (plain flutter test) repeats it, keep the two equal.
+# Per-test timeout of make test; a bare `flutter test` uses dart_test.yaml's shorter one (11s).
 test_timeout ?= 55s
 # Test files at a time; empty: one per physical core, counted by the machine that runs them.
 test_concurrency ?=
@@ -98,9 +98,10 @@ build:
 
 ##@ test
 
-# test_timeout=Ns per test (keep dart_test.yaml equal), test_concurrency=N files at a time.
+# test_timeout=Ns per test (dart_test.yaml holds the shorter default), test_concurrency=N files at a time.
 # tool/test.ps1 shortens suite paths to basename without .dart (local and the same script in CI).
-reporter ?= silent
+# reporter ?= silent
+reporter ?= compact
 
 test: ## all tests but the verify and integration suites (headless Neovim)
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration
@@ -109,7 +110,7 @@ test-fast: ## all tests but the verify and integration suites, stop at the first
 	pwsh -NoProfile -File tool/test.ps1 -Flutter '$(flutter)' -Reporter '$(reporter)' --timeout $(test_timeout) $(concurrency_flag) --exclude-tags=verify,integration --fail-fast
 
 test-integration: ## integration tests only (real git/files, slower)
-	pwsh -NoProfile -Command "$$temp = if (Test-Path '$(letter):') { '$(letter):/nvimos-tmp' } else { '' }; if ($$temp) { New-Item -ItemType Directory -Force $$temp | Out-Null }; $$args = @('-Flutter','$(flutter)','-Reporter','$(reporter)','--timeout','160s','$(concurrency_flag)','--tags=integration'); if ($$temp) { $$args += @('-TestTemp', $$temp) }; & pwsh -NoProfile -File tool/test.ps1 @args"
+	$$temp = if (Test-Path '$(letter):') { '$(letter):/nvimos-tmp' } else { '' }; if ($$temp) { New-Item -ItemType Directory -Force $$temp | Out-Null }; $$testArgs = @('-Flutter','$(flutter)','-Reporter','$(reporter)','--timeout','160s','$(concurrency_flag)','--tags=integration'); if ($$temp) { $$testArgs += @('-TestTemp', $$temp) }; pwsh -NoProfile -File tool/test.ps1 @testArgs; exit $$LASTEXITCODE
 
 # The tests of test/verify (TASK-414): they prove a task's Verify boxes; run between releases or to
 # check a feature. oneoff=0 leaves the one-offs out, task=<n> runs test/verify/verify_task_<n>_test.dart.

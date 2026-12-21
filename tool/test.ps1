@@ -2,9 +2,12 @@
 # (status_store_test instead of C:/…/test/status_store_test.dart), and record every run's times
 # (tool/test_times.dart; ask with `make test-times`). Recording never changes the exit code.
 # Usage: pwsh -File tool/test.ps1 -Flutter <flutter.bat|flutter> [-- test args…]
+# No positional binding: a bare file argument is a test file for flutter, never the value of
+# -TestTemp (it silently became the run's TEMP folder once).
+[CmdletBinding(PositionalBinding = $false)]
 param(
   [Parameter(Mandatory)][string]$Flutter,
-  [string]$Reporter = 'silent',
+  [string]$Reporter = 'compact',
   [string]$TestTemp = '',
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$TestArgs
 )
@@ -77,8 +80,9 @@ function Get-Dart {
 # Where flutter writes this run's events: the caller's own json file reporter if there is one,
 # otherwise a file of ours in the store's pending folder (added to the arguments).
 function Start-Recording {
-  # `--exclude-tags=verify` is how make test leaves the verify suite out: still a whole run
-  $shape = @($script:TestArgs | Where-Object { $_ -cne "--exclude-tags=verify" })
+  # `--exclude-tags=verify...` (make test leaves the verify and integration suites out) is
+  # still a whole run, not a partial one: drop it before judging the shape.
+  $shape = @($script:TestArgs | Where-Object { $_ -cnotmatch '^--exclude-tags=verify' })
   $partial = [int][bool]($shape -cmatch
     '^(--name|-n|--plain-name|-N|--tags|-t|--exclude-tags|-x|--total-shards|--shard-index)\b|\.dart\?|\.dart:\d')
   $run = @{
@@ -159,8 +163,9 @@ try {
   & $Flutter test @TestArgs 2>&1 | ForEach-Object {
     $text = if ($_ -is [System.Management.Automation.ErrorRecord]) { $_.ToString() } else { "$_" }
     $short = Shorten-TestPaths $text
-    # Keep failures and summaries; collapse per-test progress lines to one every 25 s.
-    if ($short -match '^\d+:\d+\s+\+\d+:') {
+    # Keep failures and summaries; collapse other per-test progress lines to one every 25 s.
+    # Verdict lines ([E], failure, All/Some tests) are never throttled.
+    if ($short -match '^\d+:\d+\s+\+\d+:' -and $short -notmatch '\[E\]|All tests|Some tests|failure') {
       if (([DateTime]::Now - $lastProgress).TotalSeconds -ge 25) {
         [Console]::Out.WriteLine($short)
         $lastProgress = [DateTime]::Now
