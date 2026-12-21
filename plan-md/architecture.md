@@ -120,6 +120,10 @@ Everything is under `lib/`; `main.dart` reads the address and starts the app.
   - `deadlines.dart`, `day_clock.dart`: what is due and in which group, and the day moving on
   - `auto_status.dart`: the status a task moves to when its last box is ticked
 
+- `query_filter.dart`: the filter query every text filter shares (`compileQueryMatcher`): words and
+  phrases, braces, regex, globs, boolean composition and literal paths (see
+  [window.md](window.md))
+
 - `timing/ui_timing.dart`: UI timing instrumentation (see Performance)
 
 - `ui/`

@@ -56,6 +56,11 @@ mode area, which shrinks upward.
   - Alt+X in such a field does the same, and refreshes what it filters, so the filtering resets
   - Left in a filter moves the text cursor; at the leftmost edge, or in an empty field, it goes to
     the pane on the left (the mode rail; in Tasks the Facets)
+  - the query syntax is the same in every filter (Tasks, Repos, Add and Ignore, History, Settings,
+    Browse, the branch picker): plain text and phrases, `{407..413}` and `{a,b}` braces, `[..]`
+    regex (or `/.../`), `*` and `?` globs, `OR` / `AND` / `NOT` with parentheses
+    - a path (`/a/b`, `c:/a`, `a\b\c`) matches as written, never as a pattern
+    - a pattern that does not compile falls back to plain text; it never throws
 
 - Lists keep the selected row in view
   - how: the row's real position is read from the render tree (`revealIndex` in `ui/reveal.dart`);
