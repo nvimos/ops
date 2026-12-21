@@ -60,6 +60,8 @@ second grader, one-way doors, corrections become checks): read it before buildin
   written only when it exists: a missing path must still fail, or a real process starts where an
   immediate error belonged, and a widget test waits on it forever (fake async never completes
   real I/O).
+- `tool/test.ps1` binds no parameter by position (`[CmdletBinding(PositionalBinding = $false)]`):
+  a bare argument is a test file; `-TestTemp` and the rest only by name.
 - Run them through the script, so their times are recorded (a bare `flutter test` records
   nothing): `pwsh -NoProfile -File tool/test.ps1 -Flutter C:/tools/flutter/bin/flutter.bat
   test/a_test.dart test/b_test.dart`
