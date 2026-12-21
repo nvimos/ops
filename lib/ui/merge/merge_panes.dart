@@ -47,11 +47,20 @@ class _MergePanesState extends State<MergePanes> {
   final _texts = <int, TextEditingController>{};
   late final KeySequence _keys;
   bool _committing = false;
+  late int _rev;
 
   @override
   void initState() {
     super.initState();
-    _state = MergeViewState(widget.controller.run, path: widget.conflict.path, file: widget.file, structural: widget.structural)
+    _rev = widget.conflict.revision;
+    widget.controller.addListener(_controllerChanged);
+    _state = MergeViewState(
+      widget.controller.run,
+      path: widget.conflict.path,
+      file: widget.file,
+      structural: widget.structural,
+      onWrite: (text) => widget.controller.noteFileWritten(widget.file, text),
+    )
       ..addListener(_changed)
       ..load();
     _keys = KeySequence({']c': _next, '[c': _previous, 'zb': _state.toggleBase});
@@ -59,6 +68,7 @@ class _MergePanesState extends State<MergePanes> {
 
   @override
   void dispose() {
+    widget.controller.removeListener(_controllerChanged);
     _state
       ..removeListener(_changed)
       ..dispose();
@@ -73,6 +83,14 @@ class _MergePanesState extends State<MergePanes> {
 
   /// The panes took the keyboard once the file loaded.
   bool _tookKeys = false;
+
+  /// An outside change bumped the conflict's revision: read the file again (a stale view is dropped).
+  void _controllerChanged() {
+    if (!mounted || widget.controller.current != widget.conflict) return;
+    if (widget.conflict.revision == _rev) return;
+    _rev = widget.conflict.revision;
+    _state.reloadFromDisk();
+  }
 
   void _changed() {
     // a file opened in the view: its keys (Alt+C, ]c, ...) work at once, without a click into a

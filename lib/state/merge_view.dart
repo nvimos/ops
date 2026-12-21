@@ -47,6 +47,7 @@ class MergeViewState extends ChangeNotifier {
     required this.file,
     this.saveDelay = const Duration(milliseconds: 400),
     this.structural,
+    this.onWrite,
   });
 
   final RunAction _run;
@@ -54,6 +55,9 @@ class MergeViewState extends ChangeNotifier {
   /// Tier 2: a structural merge of the whole file (Mergiraf), or null when there is none; run in
   /// the background after the load, its parts become the conflicts' suggestions.
   final Future<String?> Function(MergeSides sides)? structural;
+
+  /// Called after this view writes [file], so its text is not taken for an outside change.
+  final void Function(String text)? onWrite;
 
   /// The merge worktree and the file in it.
   final String path, file;
@@ -85,6 +89,9 @@ class MergeViewState extends ChangeNotifier {
   Timer? _save;
   bool _disposed = false;
 
+  /// The file's text as last read or written here.
+  String? _diskText;
+
   Future<void> load() async {
     MergeSides? sides;
     error = await _run((x) async => sides = await x.mergeSides(path, file));
@@ -111,10 +118,9 @@ class MergeViewState extends ChangeNotifier {
 
   void _build(MergeSides s) {
     final result = splitLines(s.result);
-    if (!hasMarkers(result)) {
-      resolvedOutside = true;
-      outside = s.result;
-    }
+    resolvedOutside = !hasMarkers(result);
+    if (resolvedOutside) outside = s.result;
+    _diskText = s.result;
     results = [
       for (final c in diff3(splitLines(s.base), splitLines(s.ours), splitLines(s.theirs)))
         c.kind == ChunkKind.conflict
@@ -124,6 +130,25 @@ class MergeViewState extends ChangeNotifier {
     finalNewline = endsWithNewline(s.base, s.ours, s.theirs);
     eol = lineEnding(s.base, s.ours, s.theirs);
     cursor = _next(-1);
+    _undo.clear();
+  }
+
+  /// Read the file again after it changed outside Ops; a pending save is dropped.
+  Future<void> reloadFromDisk() async {
+    _save?.cancel();
+    _save = null;
+    MergeSides? sides;
+    final err = await _run((x) async => sides = await x.mergeSides(path, file));
+    final s = sides;
+    if (s != null) {
+      _build(s);
+      error = null;
+    } else if (err != null) {
+      error = err;
+    }
+    loaded = true;
+    _notify();
+    if (s != null && structural != null && openCount > 0) unawaited(_suggest(s));
   }
 
   /// The merged file ends with a newline ([endsWithNewline]).
@@ -140,7 +165,7 @@ class MergeViewState extends ChangeNotifier {
   }
 
   /// Conflicts still open in this file.
-  int get openCount => results.where((r) => r.open).length;
+  int get openCount => resolvedOutside ? 0 : results.where((r) => r.open).length;
 
   /// What the result column shows for chunk [i]: its lines, except an open conflict, which shows the
   /// base's lines (in the conflict colour, with the pick buttons), as Meld's middle pane does. The
@@ -228,11 +253,36 @@ class MergeViewState extends ChangeNotifier {
   /// Write the result to the file in the merge worktree now.
   Future<String?> save() async {
     _save?.cancel();
+    _save = null;
     if (resolvedOutside) return null;
-    final err = await _run((x) => x.mergeWrite(path, file, text));
+    final value = text;
+    if (_diskText != null) {
+      MergeSides? now;
+      final readErr = await _run((x) async => now = await x.mergeSides(path, file));
+      if (readErr != null) {
+        error = readErr;
+        _notify();
+        return readErr;
+      }
+      if (now != null && now!.result != _diskText) {
+        final msg = 'nvimos: $file changed in the merge folder outside Ops; the stale view was not saved';
+        _build(now!);
+        error = msg;
+        _notify();
+        return msg;
+      }
+    }
+    final err = await _run((x) => x.mergeWrite(path, file, value));
     if (err != null) {
       error = err;
       _notify();
+    } else {
+      _diskText = value;
+      if (error != null) {
+        error = null;
+        _notify();
+      }
+      onWrite?.call(value);
     }
     return err;
   }
@@ -241,7 +291,23 @@ class MergeViewState extends ChangeNotifier {
   void editOutside(String value) {
     outside = value;
     _save?.cancel();
-    _save = Timer(saveDelay, () => _run((x) => x.mergeWrite(path, file, outside)));
+    _save = Timer(saveDelay, _saveOutside);
+  }
+
+  Future<void> _saveOutside() async {
+    final value = outside;
+    final err = await _run((x) => x.mergeWrite(path, file, value));
+    if (err != null) {
+      error = err;
+      _notify();
+    } else {
+      _diskText = value;
+      if (error != null) {
+        error = null;
+        _notify();
+      }
+      onWrite?.call(value);
+    }
   }
 
   // Moves ----------------------------------------------------------------------------------------

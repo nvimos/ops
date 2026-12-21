@@ -5,6 +5,7 @@ import '../backend/models.dart';
 import '../backend/repo_backend.dart';
 import 'git_command.dart';
 import 'git_repo.dart';
+import 'paths.dart';
 import 'repo.dart';
 import 'system.dart';
 
@@ -79,11 +80,120 @@ class LocalMerge {
   /// The branch a committed merge of [head] is on until it goes into base.
   static String branchFor(String head) => 'merge/$head';
 
-  Future<void> _removeWorktree(String path) async {
-    await _run(['worktree', 'remove', '--force', path], ok: {0, 128});
-    await _run(['worktree', 'prune']);
-    final d = Directory(path);
-    if (d.existsSync()) d.deleteSync(recursive: true);
+  // Short pauses before a removal that found the folder held is tried again.
+  static const _removeWaits = [Duration(milliseconds: 40), Duration(milliseconds: 80), Duration(milliseconds: 160)];
+
+  static String _worktreeKey(String path) {
+    final normalized = canonicalPath(path);
+    return Platform.isWindows ? normalized.toLowerCase() : normalized;
+  }
+
+  static bool _isLiveWorktree(String path) =>
+      Directory(path).existsSync() && FileSystemEntity.typeSync('$path/.git') != FileSystemEntityType.notFound;
+
+  // Worktrees git lists, by normalized folder, with the branch each has checked out (empty when detached).
+  Future<Map<String, String>> _worktreePaths() async {
+    final map = <String, String>{};
+    String? path;
+    var branch = '';
+    void flush() {
+      if (path != null) map[_worktreeKey(path!)] = branch;
+      path = null;
+      branch = '';
+    }
+    for (final line in [..._lines(await _out(['worktree', 'list', '--porcelain'])), '']) {
+      if (line.startsWith('worktree ')) {
+        flush();
+        path = line.substring(9);
+      } else if (line.startsWith('branch refs/heads/')) {
+        branch = line.substring('branch refs/heads/'.length);
+      } else if (line.isEmpty) {
+        flush();
+      }
+    }
+    return map;
+  }
+
+  static String _briefReason(String? text) {
+    if (text == null) return '';
+    final lines = _lines(text);
+    return lines.isEmpty ? text.trim() : lines.last;
+  }
+
+  // A folder another process uses as its working directory cannot be renamed on Windows. Check
+  // that before git worktree remove touches it, so a refused abort leaves the worktree whole.
+  Future<void> _checkRemovable(String path) async {
+    final probe = '$path.nvimos-check-${DateTime.now().microsecondsSinceEpoch}';
+    try {
+      Directory(path).renameSync(probe);
+    } on FileSystemException catch (e) {
+      final why = e.osError?.message ?? e.message;
+      throw GitException(
+        'nvimos: cannot remove merge worktree $path: the folder is in use ($why); '
+        'close any program using it and retry',
+        detail: '$e',
+      );
+    }
+    try {
+      Directory(probe).renameSync(path);
+    } on FileSystemException catch (e) {
+      throw GitException('nvimos: the merge worktree was moved to $probe and could not be put back: ${e.message}', detail: '$e');
+    }
+  }
+
+  /// Remove the merge worktree at [path] without half-deleting one git still lists: a held folder
+  /// is retried briefly, then reported by name; an empty one left when the holder has gone is removed.
+  Future<void> _removeWorktree(String path, {bool checked = false}) async {
+    final normalized = canonicalPath(path);
+    final dir = Directory(normalized);
+    final key = _worktreeKey(normalized);
+    if (!dir.existsSync()) {
+      await _git.run(['worktree', 'prune'], cwd: root);
+      return;
+    }
+    var registered = (await _worktreePaths()).containsKey(key);
+    String? reason;
+    if (registered) {
+      if (!checked) await _checkRemovable(normalized);
+      for (var attempt = 0; attempt <= _removeWaits.length; attempt++) {
+        final r = await _git.run(['worktree', 'remove', '--force', normalized], cwd: root);
+        if (r.exitCode == 0) {
+          reason = null;
+          break;
+        }
+        reason = r.stderr.trim().isNotEmpty ? r.stderr.trim() : r.stdout.trim();
+        registered = (await _worktreePaths()).containsKey(key);
+        if (!registered || !dir.existsSync()) break;
+        if (attempt < _removeWaits.length) await Future<void>.delayed(_removeWaits[attempt]);
+      }
+      registered = (await _worktreePaths()).containsKey(key);
+    }
+    if (registered && dir.existsSync()) {
+      final why = _briefReason(reason);
+      throw GitException(
+        'nvimos: cannot remove merge worktree $normalized: ${why.isEmpty ? 'the folder is still in use' : why}; '
+        'close any program using it and retry',
+        detail: reason,
+      );
+    }
+    await _git.run(['worktree', 'prune'], cwd: root);
+    for (var attempt = 0; attempt <= _removeWaits.length; attempt++) {
+      if (!dir.existsSync()) return;
+      try {
+        dir.deleteSync(recursive: true);
+        return;
+      } on FileSystemException catch (e) {
+        reason = e.message;
+        if (attempt >= _removeWaits.length) {
+          throw GitException(
+            'nvimos: cannot remove merge worktree $normalized: ${_briefReason(reason)}; '
+            'close any program using it and retry',
+            detail: '$e',
+          );
+        }
+        await Future<void>.delayed(_removeWaits[attempt]);
+      }
+    }
   }
 
   // Move base from [old] to [commit], guarded by [old]. The text is what Ops looks for to offer a rebase.
@@ -530,7 +640,11 @@ class LocalMerge {
     await _run(['branch', '-D', branchFor(head)], ok: {0, 1});
   }
 
-  Future<List<String>> unmerged(String path) async => _lines(await _out(['diff', '--name-only', '--diff-filter=U'], cwd: path));
+  Future<List<String>> unmerged(String path) async {
+    if (!Directory(path).existsSync()) throw GitException('nvimos: the merge worktree is gone: $path');
+    if (!_isLiveWorktree(path)) throw GitException('nvimos: the merge worktree is not readable: $path');
+    return _lines(await _out(['diff', '--name-only', '--diff-filter=U'], cwd: path));
+  }
 
   // What [start] left in the merge worktree, one line per path: `C` for a conflicted one (`-` else),
   // the hash of its bytes (`-`: no file) and the path. In the worktree's git dir, so it goes with it.
@@ -764,10 +878,13 @@ class LocalMerge {
   }
 
   // Remove the merge worktree at [path], and its branch.
-  Future<void> _dropMerge(String path) async {
-    final branch = await _out(['branch', '--show-current'], cwd: path);
-    await _removeWorktree(path);
-    if (branch.isNotEmpty) await _run(['branch', '-D', branch], ok: {0, 1});
+  Future<void> _dropMerge(String path, {bool checked = false}) async {
+    final branch = (await _worktreePaths())[_worktreeKey(path)] ?? '';
+    try {
+      await _removeWorktree(path, checked: checked);
+    } finally {
+      if (branch.isNotEmpty) await _git.run(['branch', '-D', branch], cwd: root);
+    }
   }
 
   /// Make the committed merge at [path] again on base as it is now, then pick the commits that were
@@ -902,8 +1019,12 @@ class LocalMerge {
 
   /// Throw the merge away: `merge --abort`, remove the worktree and the branch of a committed one.
   Future<void> abort(String path) async {
-    await _run(['merge', '--abort'], cwd: path, ok: {0, 128});
-    await _dropMerge(path);
+    final live = _isLiveWorktree(path);
+    if (live) {
+      await _checkRemovable(canonicalPath(path));
+      await _run(['merge', '--abort'], cwd: path, ok: {0, 128});
+    }
+    await _dropMerge(path, checked: live);
   }
 
   /// Rebase [head] onto [base] beside the checkout (a worktree of its own); see RepoBackend.

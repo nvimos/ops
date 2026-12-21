@@ -82,6 +82,7 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
 
   RepoWatcher? _watcher;
   StreamSubscription<RepoChange>? _watchSub;
+  final _mergeWatchers = <String, ({RepoWatcher watcher, StreamSubscription<RepoChange> sub})>{};
   int _gitSeq = 0;
 
   /// The watcher of this repository while [watch] is on; History subscribes to its `changes` for
@@ -116,6 +117,86 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
     });
   }
 
+  // The merge worktree is watched on its own: the main watcher sees its index under `.git/worktrees`,
+  // not edits to the files in it. Its changes arrive as git hints, so the open conflict refreshes.
+  void _watchMerge(String path) {
+    if (_closed) return;
+    final normalized = canonicalPath(path);
+    if (_mergeWatchers.containsKey(normalized)) return;
+    final watcher = RepoWatcher(normalized);
+    final sub = watcher.changes.listen((c) {
+      if (_closed) return;
+      _events.add(NvimEvent('git', 'changed', ++_gitSeq, {
+        'cwd': root,
+        'root': root,
+        'head': _watcher?.head(),
+        'detached': _watcher?.detached(),
+        'paths': const <String>[],
+        'refs': c.refs,
+        'index': c.index,
+        'merge': normalized,
+      }));
+      if (!Directory(normalized).existsSync()) unawaited(_unwatchMerge(normalized));
+    });
+    _mergeWatchers[normalized] = (watcher: watcher, sub: sub);
+  }
+
+  Future<void> _unwatchMerge(String path) async {
+    final normalized = canonicalPath(path);
+    final m = _mergeWatchers.remove(normalized);
+    if (m == null) return;
+    await m.sub.cancel();
+    await m.watcher.close();
+  }
+
+  @override
+  Future<MergeStart> mergeStart(String base, String head) async {
+    final s = await merges.start(base, head);
+    _watchMerge(s.path);
+    return s;
+  }
+
+  @override
+  Future<MergeWaiting?> mergeWaiting(String base, String head) async {
+    final w = await merges.waiting(base, head);
+    if (w != null && w.path.isNotEmpty) _watchMerge(w.path);
+    return w;
+  }
+
+  @override
+  Future<void> mergeAbort(String path) async {
+    await merges.abort(path);
+    await _unwatchMerge(path);
+  }
+
+  @override
+  Future<MergeOutcome> mergeFinish(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async {
+    final r = await merges.finish(base, head, path, how);
+    await _unwatchMerge(path);
+    return r;
+  }
+
+  @override
+  Future<MergeOutcome> mergeInto(String base, String head, String path, {MergeHow how = MergeHow.refuse}) async {
+    final r = await merges.into(base, head, path, how);
+    await _unwatchMerge(path);
+    return r;
+  }
+
+  @override
+  Future<BackStep> mergeBack(String base, String head, String path, BackWay way) async {
+    final r = await merges.back(base, head, path, way);
+    if (r.done) await _unwatchMerge(path);
+    return r;
+  }
+
+  @override
+  Future<BackStep> mergeBackContinue(String base, String head, String path) async {
+    final r = await merges.backContinue(base, head, path);
+    if (r.done) await _unwatchMerge(path);
+    return r;
+  }
+
   /// Makes the planning watcher; for tests.
   PlanningWatcher Function(String root) get makePlanningWatcher => _planning.makeWatcher;
   set makePlanningWatcher(PlanningWatcher Function(String root) value) => _planning.makeWatcher = value;
@@ -135,6 +216,9 @@ class LocalBackend with LocalMergeCalls, LocalWorktreeCalls implements RepoBacke
     await _watchSub?.cancel();
     await _watcher?.close();
     _watcher = null;
+    for (final p in [..._mergeWatchers.keys]) {
+      await _unwatchMerge(p);
+    }
     await _planning.close();
     await files.close();
     _cancelJobs();
