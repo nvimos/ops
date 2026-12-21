@@ -6,6 +6,37 @@ import '../backend/models.dart';
 import 'editors.dart' show startFailure;
 import 'tool_finder.dart';
 
+/// The command line for Meld: [ours] | [base] | [theirs], the merge saved into [target]. A flag
+/// is left out when this Meld does not know it ([meldOptions]).
+List<String> meldArgs({
+  required String target,
+  required String ours,
+  required String base,
+  required String theirs,
+  bool autoMerge = true,
+  bool output = true,
+}) => [
+  if (autoMerge) '--auto-merge',
+  if (output) '--output=$target',
+  ours,
+  base,
+  theirs,
+];
+
+/// Which of `--auto-merge` and `--output` the Meld at [meld] knows, read from its help text (as
+/// git's own mergetool setup detects them). An old Meld without `--output` would open and never
+/// save, so its caller refuses instead of pretending it merged.
+Future<({bool autoMerge, bool output})> meldOptions(String meld) async {
+  try {
+    final r = await Process.run(meld, ['--help']);
+    final text = '${r.stdout}${r.stderr}';
+    if (text.trim().isEmpty) return (autoMerge: true, output: true); // no help text: the known form
+    return (autoMerge: text.contains('--auto-merge'), output: text.contains('--output'));
+  } on ProcessException {
+    return (autoMerge: true, output: true);
+  }
+}
+
 /// The merge view's outside tools (OpenSpec change `ops-merge-view`): Meld for one file's merge,
 /// and Mergiraf for tier 2, a merge by syntax tree. Each works on copies of the file's three
 /// sides, kept in the merge worktree's git dir (they go with it); the copies keep the file's name,
@@ -42,10 +73,18 @@ class MergeTools {
   Future<String?> openInMeld(String path, String file, MergeSides s) async {
     final meld = await finder.find(Tool.meld);
     if (meld == null) return 'Meld was not found; looked in ${Tool.meld.searched}';
+    final options = await meldOptions(meld);
+    // Without --output Meld opens and never saves: say so instead of a silent no-op.
+    if (!options.output) return 'this Meld has no --output; update Meld so its merge is saved into the file';
     final (base, ours, theirs) = _write(await _scratch(path, 'ops-meld'), file, s);
     final target = '$path/$file';
     try {
-      await Process.start(meld, ['--auto-merge', '--output=$target', ours, base, theirs], workingDirectory: path, mode: ProcessStartMode.detached);
+      await Process.start(
+        meld,
+        meldArgs(target: target, ours: ours, base: base, theirs: theirs, autoMerge: options.autoMerge),
+        workingDirectory: path,
+        mode: ProcessStartMode.detached,
+      );
       return null;
     } on ProcessException catch (e) {
       return startFailure('the merge tool', meld, e);

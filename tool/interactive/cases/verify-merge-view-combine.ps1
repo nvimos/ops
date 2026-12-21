@@ -83,18 +83,27 @@ function Run-Case {
 
     # no click first: opening the file gives the merge panes the keys
     Send-AhkKeys $App @('alt+c')
-    $ok = Wait-Status { ((Get-FixtureFile $wt 'backup.sh') -replace "`r", '') -eq $global:BackupMerged } 8000
-    $text = (Get-FixtureFile $wt 'backup.sh') -replace "`r", '' -replace "`n", ' / '
+    # exact text: the fixture is LF, so a stray CR (a double conversion) must fail the check
+    $ok = Wait-Status { (Get-FixtureFile $wt 'backup.sh') -eq $global:BackupMerged } 8000
+    $text = (Get-FixtureFile $wt 'backup.sh') -replace "`n", ' / '
     Assert-Check 'combined' ($null -ne $ok) "the saved result is $($global:BackupMerged -replace "`n", ' / ')" "backup.sh='$text' focus=$((Get-Status).focus)"
     Save-Shot $App 'combined'
   } finally {
     # the merge worktrees live outside the repository (%TEMP%\nvimos-ops\<repo name>\merge-<branch>):
-    # take them away with the case, also when the case stopped before it found one
+    # take them away with the case, also when the case stopped before it found one. Only a folder
+    # this repository registered as its worktree is touched: another repository with the same
+    # leaf name may have a merge waiting there.
     if (-not $wt) { $wt = Get-MergeWorktree $Repo }
     if ($wt) { try { Invoke-Git $Repo worktree remove --force $wt | Out-Null } catch {} }
+    $norm = { param($p) "$p".Replace('\', '/').TrimEnd('/').ToLower() }
+    $registered = @((Invoke-Git $Repo worktree list --porcelain) -split "`n" |
+      Where-Object { $_ -like 'worktree *' } | ForEach-Object { & $norm $_.Substring(9).Trim() })
     $mine = Join-Path (Join-Path $env:TEMP 'nvimos-ops') (Split-Path -Leaf $Repo)
     foreach ($b in 'merge-feature', 'merge-main') {
-      Remove-Item -LiteralPath (Join-Path $mine $b) -Recurse -Force -ErrorAction SilentlyContinue
+      $dir = Join-Path $mine $b
+      if ($registered -notcontains (& $norm $dir)) { continue }
+      try { Invoke-Git $Repo worktree remove --force $dir | Out-Null } catch {}
+      if (Test-Path -LiteralPath $dir) { Remove-Item -LiteralPath $dir -Recurse -Force -ErrorAction SilentlyContinue }
     }
     if ((Test-Path -LiteralPath $mine) -and -not (Get-ChildItem -LiteralPath $mine)) { Remove-Item -LiteralPath $mine -Force }
   }

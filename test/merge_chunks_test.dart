@@ -32,6 +32,40 @@ void main() {
     expect(combineLines(c(['call bank'], [], ['walk dog', 'water plants', 'call bank'])), ['walk dog', 'water plants']);
   });
 
+  test('added on both sides: ours wins the final newline and the line ending', () {
+    expect(endsWithNewline('', 'x', 'x\n'), isFalse);
+    expect(endsWithNewline('', 'x\n', 'x'), isTrue);
+    expect(lineEnding('', 'x\r\n', 'x\n'), '\r\n');
+    expect(lineEnding('', 'x\n', 'x\r\n'), '\n');
+    // one side only (the other has no file): that side is the whole answer
+    expect(endsWithNewline('', 'x', ''), isFalse);
+    expect(endsWithNewline('', '', 'x\n'), isTrue);
+  });
+
+  test('combine keeps a shared end once, and a side that kept the base is not doubled', () {
+    MergeChunk c(List<String> b, List<String> o, List<String> t) => MergeChunk(ChunkKind.conflict, b, o, t);
+    expect(combineLines(c(['old'], ['new1', 'shared'], ['new2', 'shared'])), ['new1', 'shared', 'new2']);
+    // a run replaced by one line beside a change of its last line: the subsumed change shows again
+    // (pinned: the positional lining up cannot tell it was already in the run's one line)
+    expect(combineLines(c(['b', 'c'], ['BC'], ['b', 'C'])), ['BC', 'C']);
+  });
+
+  test('combine identity laws: a side that matches the base does not change the result', () {
+    MergeChunk c(List<String> b, List<String> o, List<String> t) => MergeChunk(ChunkKind.conflict, b, o, t);
+    final cases = [
+      (['a', 'b'], ['a', 'b'], ['a', 'X', 'b']),
+      (['a', 'b'], ['a', 'b'], ['X']),
+      (['a', 'b'], ['X', 'Y'], ['a', 'b']),
+      (['a', 'b'], ['X', 'Y'], ['X', 'Y']),
+      (<String>[], <String>[], ['n']),
+    ];
+    for (final (b, o, t) in cases) {
+      if (_same(o, b) && !_same(o, t)) expect(combineLines(c(b, o, t)), t, reason: 'ours == base: $b / $t');
+      if (_same(t, b) && !_same(o, t)) expect(combineLines(c(b, o, t)), o, reason: 'theirs == base: $b / $o');
+      if (_same(o, t)) expect(combineLines(c(b, o, t)), o, reason: 'both the same: $o');
+    }
+  });
+
   test('a missing side has no say in the final newline or the line ending', () {
     expect(endsWithNewline('build/\n.env', 'build/\n.env', ''), isFalse);
     expect(lineEnding('Mon-Fri 8-16\r\nSat 10-14\r\n', 'Mon-Fri 8-16\r\nSat 10-14\r\nSun closed\r\n', ''), '\r\n');
@@ -61,6 +95,9 @@ void main() {
     state.dispose();
   });
 }
+
+/// The same lines, as a test compares two lists.
+bool _same(List<String> a, List<String> b) => a.join('\u0000') == b.join('\u0000');
 
 /// Answers mergeSides and records mergeWrite.
 class _Sides implements RepoBackend {

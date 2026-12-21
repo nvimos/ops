@@ -167,14 +167,19 @@ List<String> combineLines(MergeChunk c) {
     } else if (_same(t, base)) {
       out.addAll(o);
     } else {
-      // both changed it: what they agree on at the start once, then ours' rest, then theirs'
+      // both changed it: what they agree on at the start once, what they agree on at the end
+      // once, then ours' middle, then theirs' middle
       var p = 0;
       while (p < o.length && p < t.length && o[p] == t[p]) {
         p++;
       }
+      var s = 0;
+      while (s < o.length - p && s < t.length - p && o[o.length - 1 - s] == t[t.length - 1 - s]) {
+        s++;
+      }
       out
         ..addAll(o)
-        ..addAll(t.sublist(p));
+        ..addAll(t.sublist(p, t.length - s));
     }
   }
 
@@ -221,26 +226,32 @@ List<String> combineLines(MergeChunk c) {
   return (before: before, line: line);
 }
 
-/// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
-/// wins when both did. The view joined its lines with a newline always, so a file that lost its
-/// final newline on one side got it back (found by the merge view trials, TASK-310).
-/// A side that is missing (the file deleted there, or added on the other side only) has no say.
-bool endsWithNewline(String base, String ours, String theirs) {
-  bool nl(String s) => s.isEmpty || s.endsWith('\n');
-  final b = base.isEmpty ? (ours.isEmpty ? nl(theirs) : nl(ours)) : nl(base);
-  final o = ours.isEmpty ? b : nl(ours), t = theirs.isEmpty ? b : nl(theirs);
-  return o != b ? o : t;
+/// A property both sides carry, [read] from each text: as [base] had it, unless a side
+/// changed it; ours wins when both did. A side that is missing (the file deleted there, or
+/// added on the other side only) has no say. With no base (added on both sides), the property
+/// a text kept is the one that does not count as a change.
+bool _threeWay(String base, String ours, String theirs, bool Function(String) read) {
+  // added on both sides: no base value to keep, both sides chose the whole file, ours wins.
+  if (base.isEmpty) return ours.isEmpty ? read(theirs) : read(ours);
+  final b = read(base);
+  final o = ours.isEmpty ? b : read(ours), t = theirs.isEmpty ? b : read(theirs);
+  if (o != b) return o; // ours changed it: ours wins, even when theirs did too
+  return t; // ours kept it: theirs, changed or not
 }
 
-/// The merged file's line ending: the base's, unless a side changed it (ours wins when both did).
-/// The lines are split without their `\r`, so the view wrote every result with `\n`, turning a
-/// Windows file's endings over (found by the merge view trials, TASK-310).
-String lineEnding(String base, String ours, String theirs) {
-  bool crlf(String s) => s.contains('\r\n');
-  final b = base.isEmpty ? (ours.isEmpty ? crlf(theirs) : crlf(ours)) : crlf(base);
-  final o = ours.isEmpty ? b : crlf(ours), t = theirs.isEmpty ? b : crlf(theirs);
-  return (o != b ? o : t) ? '\r\n' : '\n';
-}
+/// Whether the merged file ends with a newline: as [base] did, unless a side changed that; ours
+/// wins when both did (see [_threeWay]). The view joined its lines with a newline always, so a
+/// file that lost its final newline on one side got it back (found by the merge view trials,
+/// TASK-310). An empty text counts as ending with a newline.
+bool endsWithNewline(String base, String ours, String theirs) =>
+    _threeWay(base, ours, theirs, (s) => s.isEmpty || s.endsWith('\n'));
+
+/// The merged file's line ending: the base's, unless a side changed it (ours wins when both
+/// did, see [_threeWay]). The lines are split without their `\r`, so the view wrote every
+/// result with `\n`, turning a Windows file's endings over (found by the merge view trials,
+/// TASK-310). A text with a `\r\n` anywhere counts as CRLF.
+String lineEnding(String base, String ours, String theirs) =>
+    _threeWay(base, ours, theirs, (s) => s.contains('\r\n')) ? '\r\n' : '\n';
 
 /// The lines a still open conflict leaves in the result: git's markers around both sides (and the
 /// base, as zdiff3 shows it), so the file stays marked until a pick or an edit resolves it.

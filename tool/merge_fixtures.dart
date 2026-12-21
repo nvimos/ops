@@ -157,6 +157,10 @@ Future<void> build(Fixture f, String root) async {
   await git(dir, ['config', 'user.email', 'fixture@example.invalid']);
   await git(dir, ['config', 'core.fsmonitor', 'false']);
   await git(dir, ['config', 'core.autocrlf', 'false']);
+  // The user's global config must not fail the fixture commits (a signing key, a hook).
+  await git(dir, ['config', 'commit.gpgsign', 'false']);
+  await git(dir, ['config', 'tag.gpgsign', 'false']);
+  await git(dir, ['config', 'core.hooksPath', '$dir/.git/hooks-disabled']);
   await put(dir, f.base, const {});
   await git(dir, ['commit', '-q', '-m', 'base: ${f.what}']);
   await git(dir, ['checkout', '-q', '-b', 'feature']);
@@ -180,8 +184,10 @@ Future<void> main(List<String> args) async {
     exit(2);
   }
   final root = Directory(args.first).absolute.path.replaceAll('\\', '/');
-  final temp = Directory.systemTemp.absolute.path.replaceAll('\\', '/').toLowerCase();
-  if (!root.toLowerCase().startsWith(temp)) {
+  final temp = Directory.systemTemp.absolute.path.replaceAll('\\', '/').toLowerCase().replaceAll(RegExp(r'/+$'), '');
+  // A folder *under* temp, never temp itself: the run deletes root first, and root == TEMP
+  // would empty the whole temp folder.
+  if (!root.toLowerCase().startsWith('$temp/')) {
     stderr.writeln('refused: $root is not under $temp');
     exit(2);
   }
