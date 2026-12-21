@@ -132,6 +132,11 @@ holds across areas. A section named in the text ("Repos mode", "Keys") is in the
       backslash into a string
     - per-user folders come from the platform's convention (the user's profile or `HOME`, the app-data
       folder of the system), not from a Windows variable alone
+    - resolving a link is asked of the file system, which may not answer: an OSFMount RAM disk
+      fails every `resolveSymbolicLinks` with "Incorrect function", so use `resolvedPath` /
+      `resolvedPathSync` (`lib/local/paths.dart`), which fall back to the path as written then
+    - a path that does not exist is still an error, never a fallback: it started a real process
+      where an immediate error belonged, and a widget test waited on it forever (fake async)
     - plain paths need no abstraction of their own: Dart has it
   - programs are found the platform's own way
     - one small helper decides the file name and the search (Windows: `.exe`, then `.com`, `.bat`,

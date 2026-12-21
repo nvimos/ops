@@ -55,6 +55,11 @@ second grader, one-way doors, corrections become checks): read it before buildin
     timeout of 10 s at most: they never take longer.
 - Run only the test files that cover the change or feature, not the whole suite; analyze
   (`make analyze`) after every change.
+- A path on a file system that cannot resolve links (an OSFMount RAM disk, this machine's `R:`):
+  use `resolvedPath` / `resolvedPathSync` (`lib/local/paths.dart`). Fall back to the path as
+  written only when it exists: a missing path must still fail, or a real process starts where an
+  immediate error belonged, and a widget test waits on it forever (fake async never completes
+  real I/O).
 - Run them through the script, so their times are recorded (a bare `flutter test` records
   nothing): `pwsh -NoProfile -File tool/test.ps1 -Flutter C:/tools/flutter/bin/flutter.bat
   test/a_test.dart test/b_test.dart`
