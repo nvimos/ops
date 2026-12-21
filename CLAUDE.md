@@ -210,6 +210,9 @@ Copied from the OpenSpec change `verify-agent-work` (nvimos-meta), which holds t
     `DefaultSelectionStyle(mouseCursor: SystemMouseCursors.click)` above it: `Text` takes its
     cursor from there, and an inner `MouseRegion` does not win
   - check the new item for both before saying it is done
+- Every interactive element you add or change must be nameable in the debug bar: its `FocusNode`
+  gets a descriptive `debugLabel`, and a role `focusRoles` (`lib/ui/debug_bar.dart`) has no entry
+  for gets one. If the debug bar would show it as unlabeled, the element is not done (TASK-423).
 - Mode rail: one plain icon per mode, nothing under it (sub entries made the rail move when they
   expanded; 2026-11-19). The diff views of Pull request and Changes are the view bar
   (`lib/ui/view_bar.dart`) above all their panes: Unified, Split (side by side), Merge. Merge is

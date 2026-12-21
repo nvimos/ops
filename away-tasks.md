@@ -69,3 +69,8 @@ task above includes its own real-window run; a box is proved by the report in
   Another away session (the timed-out 111727Z run, still alive) is working `../nvimos-ops-tap-warnings`:
   it committed aba4b67 at 13:31 and was reviewing and testing at 13:36. Left untouched; clear this
   marker if that session ends without a result.
+- [ ] TASK-423: ops ui: every element the debug bar can name has a descriptive label
+  (`../nvimos-meta/backlog/tasks/task-423 - ops-debug-bar-labels.md`; change ops-polish-2026).
+  Done when: the commit element of Pull request is named in the debug bar, the audit list of other
+  unnamed focusables is in the task notes (each labeled or with one line why not), CLAUDE.md carries
+  the rule, analyze is clean.
